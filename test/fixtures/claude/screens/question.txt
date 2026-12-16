@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Sonnet 5.5 · Claude API
+ ▝▝   ▝▝   ~/.claude/jobs/7312f278/tmp/herdr-scratch
+
+
+❯ Wait for my next message.
+
+⏺ Ready when you are.
+
+✻ Sautéed for 5s · done 2:40 PM
+
+❯ Use the AskUserQuestion tool once: one question, 'Which fruit?', options Apple (crisp), Pear (soft), Plum (sweet).
+  Single choice.
+
+
+
+
+
+
+
+
+
+
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Fruit
+
+  Which fruit?
+  ❯ 1. Apple
+       crisp
+    2. Pear
+       soft
+    3. Plum
+       sweet
+    4. Type something else
+
+  ↑/↓ to navigate · enter to select · esc to cancel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────── dialogs ─

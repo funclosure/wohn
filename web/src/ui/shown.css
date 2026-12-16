@@ -1,0 +1,26 @@
+/* What a session shows you (ui/shown.ts): a slip as the asks' (asks.css), with where it's from in a small coloured
+   word, the title in bold, who sent it, Open, and × to put it away. */
+.shown-row { cursor: default; align-items: center; }
+.shown-src { flex: none; padding: 2px 6px; border-radius: 5px; font-size: 11px; font-weight: 600; letter-spacing: .01em;
+  background: var(--w-wash); color: var(--w-ink); max-width: 120px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.shown-src.s-linear { background: #eceefb; color: #4f58c4; }
+.shown-src.s-youtube { background: #fdecea; color: #c4302b; }
+.shown-src.s-github { background: #eceae6; color: #24292f; }
+.shown-src.s-claude { background: #fbeee8; color: #b85c3c; }
+.shown-src.s-file { background: #f3ecdf; color: #7a5a2e; }
+.shown-title { min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+.shown-from { flex: none; max-width: 110px; }
+.shown-row a.go { text-decoration: none; }
+.shown-row:hover a.go { background: var(--ink-c); }
+.shown-row a.go:hover, .shown-row a.go:focus-visible { background: #c2850f; }
+.shown-x { flex: none; width: 22px; height: 22px; margin-left: -2px; border: 0; border-radius: 6px; background: none; color: color-mix(in srgb, var(--ink-c) 45%, transparent);
+  font: 16px/1 var(--w-ui); cursor: pointer; }
+.shown-x:hover { background: var(--w-wash); color: var(--w-ink); }
+
+/* A new version is out (ui/reload.ts, FUN-166): the same slip, with what's new under it */
+.shown-src.s-wohn { background: #f4ead2; color: #8a5a12; }
+.reload-what { flex: none; max-width: 160px; }
+.reload-news { display: grid; gap: 2px; padding: 0 12px 9px 12px; font-size: 12px; color: var(--w-quiet); }
+.reload-news:empty { display: none; }
+.reload-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
+.reload-line b { color: var(--w-ink); font-weight: 600; margin-right: 6px; }

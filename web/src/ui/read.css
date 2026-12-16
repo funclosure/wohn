@@ -1,0 +1,5 @@
+/* Read a book (ui/read.ts, FUN-202): ⌘K's list, with each book's cover */
+.read-head { flex: none; padding: 13px 16px 9px; font-weight: 600; border-bottom: 1px solid var(--w-line, color-mix(in srgb, var(--ink-c) 10%, transparent)); }
+.read-cover { flex: none; width: 26px; height: 38px; border-radius: 3px; overflow: hidden; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18); }
+.read-cover img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.book-read { margin-right: auto; }

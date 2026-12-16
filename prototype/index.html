@@ -1,0 +1,913 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wohn · prototype 03 · first and second person, a living room through the door</title>
+<!-- Throwaway prototype (docs/02-plan.md, docs/01-direction.md). Prototype 01 is 01-room.html.
+     three.js from a CDN so nothing is installed in the repo. -->
+<script type="importmap">
+{ "imports": {
+  "three": "https://cdn.jsdelivr.net/npm/three@0.187.0/build/three.module.js",
+  "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.187.0/examples/jsm/"
+} }
+</script>
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/css/xterm.css">
+<style>
+  :root { --ink: #2a2622; --glass: rgba(250, 247, 242, 0.62); }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #d9e2e8;
+    font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: var(--ink); }
+  canvas { display: block; cursor: grab; }
+  canvas.dragging { cursor: grabbing; }
+  canvas.over { cursor: pointer; }
+  .tag { position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+    font-size: 11px; padding: 2px 7px; border-radius: 9px; background: rgba(250,247,242,.55);
+    backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: #3a342e; }
+  .tag.dim { opacity: .55; }
+  .card { position: absolute; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+    border-radius: 12px; box-shadow: 0 2px 18px rgba(40,30,20,.08); }
+  #controls { bottom: 12px; right: 12px; padding: 10px 12px; width: 248px; }
+  #controls h4 { margin: 8px 0 4px; font-size: 11px; font-weight: 600; letter-spacing: .02em; color: #7a7066; }
+  #controls h4:first-child { margin-top: 0; }
+  .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+  .chip { border: 0; background: rgba(255,255,255,.55); color: var(--ink); padding: 3px 8px; border-radius: 9px;
+    font: inherit; font-size: 12px; cursor: pointer; }
+  .chip.on { background: #2a2622; color: #faf7f2; }
+  #clock { font-variant-numeric: tabular-nums; font-size: 12px; color: #5a5048; margin-top: 4px; }
+  input[type=range] { width: 100%; }
+  #views { left: 12px; bottom: 12px; padding: 6px; }
+  #term { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(920px, 88vw); height: min(560px, 72vh);
+    padding: 10px 12px 12px; display: none; flex-direction: column; background: rgba(30, 28, 26, 0.86); color: #eee6da; }
+  #term.open { display: flex; }
+  #term .head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+  #term .head b { font-size: 13px; }
+  #term .head .note { color: #a89c8e; }
+  #term .tabs { margin-left: 12px; gap: 2px; }
+  #term .tabs .chip { background: rgba(255,255,255,.08); color: #cfc4b6; }
+  #term .tabs .chip.on { background: #eee6da; color: #1e1c1a; }
+  #term .tabs .chip:disabled { opacity: .35; cursor: default; }
+  #term .head .close { margin-left: auto; background: rgba(255,255,255,.12); color: #eee6da; }
+  #term .convo { flex: 1; min-height: 0; display: none; flex-direction: column; border-radius: 6px; background: rgba(250,247,242,.92); color: #3a342e; padding: 12px 14px; }
+  #term.convo-on .screen { display: none; }
+  #term.convo-on .convo { display: flex; }
+  #term .convo .log { flex: 1; overflow: auto; margin: 10px 0; font-size: 13px; }
+  #term .convo .log p { margin: 4px 0; }
+  #term .convo .log .me { color: #7a7066; }
+  #term .convo .note2 { font-size: 11px; color: #7a7066; }
+  #term .convo input.say { width: 100%; box-sizing: border-box; border: 0; border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; }
+  #term .screen { flex: 1; min-height: 0; border-radius: 6px; overflow: hidden; background: #1e1c1a; padding: 4px; }
+  .tag .nm { display: inline; }
+  .tag.main { font-weight: 600; background: rgba(250,247,242,.75); }
+  .tag.target { box-shadow: 0 0 0 1.5px #c96442; }
+  .said { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+  .said div { width: max-content; max-width: 300px; white-space: normal; text-align: left; font-size: 12px; line-height: 1.35; padding: 4px 8px; border-radius: 8px;
+    background: rgba(250,247,242,.85); color: #2a2622; transition: opacity 1s; }
+  .said div.old { opacity: .6; }
+  .said div.gone { opacity: 0; }
+  #say { left: 50%; bottom: 64px; transform: translateX(-50%); width: min(560px, 70vw); padding: 6px; display: none; align-items: center; gap: 6px; }
+  #say.open { display: flex; }
+  #say .to { white-space: nowrap; background: #2a2622; color: #faf7f2; }
+  #say input { flex: 1; border: 0; border-radius: 8px; padding: 7px 10px; background: rgba(255,255,255,.75); font: inherit; outline: none; }
+  #say .at { position: absolute; left: 6px; bottom: calc(100% + 6px); }
+  #say .pics { display: flex; gap: 4px; }
+  #say .pics:empty { display: none; }
+  #say .pic { position: relative; width: 34px; height: 34px; border-radius: 6px; overflow: hidden; background: #fff; }
+  #say .pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  #say .pic button { position: absolute; top: 1px; right: 1px; width: 15px; height: 15px; padding: 0; border: 0; border-radius: 50%;
+    background: rgba(30,28,26,.75); color: #fff; font-size: 10px; line-height: 15px; cursor: pointer; }
+  #say.drop { box-shadow: 0 0 0 2px #c96442; }
+  #mine { position: absolute; left: 50%; bottom: 108px; transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; pointer-events: none; }
+  #mine div { font-size: 12px; padding: 4px 9px; border-radius: 8px; background: rgba(42,38,34,.78); color: #faf7f2; max-width: 420px; transition: opacity 1s; }
+  #mine div.old { opacity: .6; } #mine div.gone { opacity: 0; }
+  #record { position: absolute; right: 12px; top: 12px; width: 280px; display: flex; flex-direction: column; gap: 4px; pointer-events: auto; }
+  #record .e { padding: 6px 9px; font-size: 12px; line-height: 1.35; border-radius: 10px; background: rgba(250,247,242,.62);
+    backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); cursor: pointer; transition: opacity 1s; max-height: 9.5em; overflow: hidden; }
+  #record .e b { font-weight: 600; } #record .e.gone { opacity: 0; }
+  #toast { left: 50%; top: 14px; transform: translateX(-50%); padding: 7px 12px; font-size: 12px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+  #toast.on { opacity: 1; }
+  #hint { left: 12px; top: 12px; padding: 6px 10px; font-size: 11px; color: #6a6058; }
+</style>
+</head>
+<body>
+<div id="tags"></div>
+
+<div id="controls" class="card">
+  <h4>Time · city</h4>
+  <div class="chips" id="cities"></div>
+  <div id="clock"></div>
+  <h4>Scrub the day (eyeballing only)</h4>
+  <input type="range" id="scrub" min="-12" max="12" step="0.25" value="0">
+  <h4>Screen shows</h4>
+  <div class="chips" id="faces"></div>
+  <h4>States</h4>
+  <div class="chips" id="demo"></div>
+  <h4>Running in Rex (wohn, wayside-55)</h4>
+  <div class="chips" id="elsewhereChips"></div>
+  <h4>Door</h4>
+  <div class="chips" id="door"></div>
+</div>
+
+<div id="views" class="card"><div class="chips" id="viewChips"></div></div>
+
+
+<div id="toast" class="card"></div>
+<div id="mine"></div>
+<div id="say" class="card"><div class="chips at"></div><button class="chip to"></button><div class="pics"></div><input placeholder="Say something…"></div>
+<div id="record"></div>
+<div id="term" class="card">
+  <div class="head"><b class="name"></b><span class="note cwd"></span><div class="chips tabs"></div><button class="chip close">Close</button></div>
+  <div class="screen"></div>
+  <div class="convo">
+    <div class="chips" id="stateChips"></div>
+    <div class="log"></div>
+    <div class="note2"></div>
+    <input class="say" placeholder="Say something to this session… (mock)">
+  </div>
+</div>
+<div id="hint" class="card">Drag to turn · scroll to zoom (second person) · V switches first / second person · tap a block to open its session · / to talk</div>
+
+<script type="module">
+import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+
+// ---------- sun: Wayside's app/src/sky/sun.ts (the NOAA model, ported from Jiyu), ported to JS ----------
+const rad = d => d * Math.PI / 180, deg = r => r * 180 / Math.PI;
+const fold = d => { const w = d % 360; return w < 0 ? w + 360 : w; };
+const SUNSET_ALTITUDE = -0.833;
+function solarPosition(jc) {
+  const L = fold(280.46646 + jc * (36000.76983 + jc * 0.0003032));
+  const M = 357.52911 + jc * (35999.05029 - 0.0001537 * jc), a = rad(M);
+  const C = Math.sin(a) * (1.914602 - jc * (0.004817 + 0.000014 * jc)) + Math.sin(2 * a) * (0.019993 - 0.000101 * jc) + Math.sin(3 * a) * 0.000289;
+  const om = 125.04 - 1934.136 * jc;
+  const eps0 = 23 + (26 + (21.448 - jc * (46.815 + jc * (0.00059 - jc * 0.001813))) / 60) / 60;
+  const e = 0.016708634 - jc * (0.000042037 + 0.0000001267 * jc);
+  const lam = fold(L + C - 0.00569 - 0.00478 * Math.sin(rad(om)));
+  const eps = eps0 + 0.00256 * Math.cos(rad(om));
+  const dec = deg(Math.asin(Math.sin(rad(eps)) * Math.sin(rad(lam))));
+  const y = Math.tan(rad(eps / 2)) ** 2, l = rad(L);
+  const eot = deg(y * Math.sin(2 * l) - 2 * e * Math.sin(a) + 4 * e * y * Math.sin(a) * Math.cos(2 * l) - 0.5 * y * y * Math.sin(4 * l) - 1.25 * e * e * Math.sin(2 * a)) * 4;
+  return { dec, eot };
+}
+function horizonAt(ms, p) {
+  const s = solarPosition((ms / 86400000 + 2440587.5 - 2451545) / 36525);
+  let sec = (ms / 1000) % 86400; if (sec < 0) sec += 86400;
+  const ha = rad((sec / 60 + s.eot + 4 * p.lon) / 4 - 180), lat = rad(p.lat), dec = rad(s.dec);
+  const alt = Math.asin(Math.min(1, Math.max(-1, Math.sin(lat) * Math.sin(dec) + Math.cos(lat) * Math.cos(dec) * Math.cos(ha))));
+  const az = Math.atan2(-Math.sin(ha) * Math.cos(dec), Math.cos(lat) * Math.sin(dec) - Math.sin(lat) * Math.cos(dec) * Math.cos(ha));
+  return { altitude: deg(alt), azimuth: fold(deg(az)) };
+}
+const smooth = x => { const t = Math.min(1, Math.max(0, x)); return t * t * (3 - 2 * t); };
+// The front window looks along -z and faces south (facing 0 puts north at +z).
+function skyLight(h) {
+  const r = rad(h.azimuth), flat = Math.cos(rad(h.altitude));
+  return {
+    sun: smooth((h.altitude - SUNSET_ALTITUDE) / 4),
+    night: 1 - smooth((h.altitude + 6) / 12),
+    glow: smooth(1 - Math.abs(h.altitude - 1) / 9),
+    dir: new THREE.Vector3(-Math.sin(r) * flat, Math.sin(rad(h.altitude)), Math.cos(r) * flat),
+  };
+}
+
+// ---------- cities (presets) ----------
+const CITIES = [
+  { name: 'Hong Kong', tz: 'Asia/Hong_Kong', lat: 22.32, lon: 114.17 },
+  { name: 'Taipei', tz: 'Asia/Taipei', lat: 25.03, lon: 121.56 },
+  { name: 'Berlin', tz: 'Europe/Berlin', lat: 52.52, lon: 13.40 },
+  { name: 'London', tz: 'Europe/London', lat: 51.51, lon: -0.13 },
+  { name: 'San Francisco', tz: 'America/Los_Angeles', lat: 37.77, lon: -122.42 },
+];
+const localTz = Intl.DateTimeFormat().resolvedOptions().timeZone;
+let city = CITIES.find(c => c.tz === localTz) || CITIES[0];
+const q = new URLSearchParams(location.search);
+
+// ---------- renderer, scene, camera ----------
+const renderer = new THREE.WebGLRenderer({ antialias: true });
+renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setSize(innerWidth, innerHeight);
+renderer.shadowMap.enabled = true;
+renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping;
+document.body.prepend(renderer.domElement);
+
+const scene = new THREE.Scene();
+scene.fog = new THREE.Fog(0xdfe8ee, 40, 300);
+const camera = new THREE.PerspectiveCamera(52, innerWidth / innerHeight, 0.03, 800);
+
+// materials
+const oak = new THREE.MeshStandardMaterial({ color: 0xc89f72, roughness: 0.62 });
+const oakDark = new THREE.MeshStandardMaterial({ color: 0xa98057, roughness: 0.7 });
+const plaster = new THREE.MeshStandardMaterial({ color: 0xf3ede4, roughness: 0.95 });
+const floorMat = new THREE.MeshStandardMaterial({ color: 0xb9a189, roughness: 0.85 });
+const felt = c => new THREE.MeshStandardMaterial({ color: c, roughness: 1 });
+function box(w, h, d, m, x, y, z, r = 0, parent = scene) {
+  const g = r ? new RoundedBoxGeometry(w, h, d, 3, r) : new THREE.BoxGeometry(w, h, d);
+  const o = new THREE.Mesh(g, m); o.position.set(x, y, z); o.castShadow = o.receiveShadow = true; parent.add(o); return o;
+}
+function canvasTex(w, h, draw) {
+  const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d'), w, h);
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t;
+}
+
+// ---------- room: three walls of windows, a back wall with a door ----------
+const RW = 5, RH = 2.8, ZF = -1.25, ZB = 2.7, T = 0.14;      // width, height, front wall z, back wall z, wall thickness
+const WY0 = 0.85, WY1 = 2.35;                                   // window sill and head heights
+box(RW, 0.05, ZB - ZF, floorMat, 0, -0.025, (ZF + ZB) / 2);
+box(RW + T, 0.12, ZB - ZF + T, plaster, 0, RH + 0.06, (ZF + ZB) / 2);  // ceiling
+// a wall along x (front/back) or z (sides) with one opening [a0,a1]×[y0,y1]
+function wallX(z, a0, a1, y0, y1) {               // spans x ∈ [-RW/2, RW/2]
+  const L = -RW / 2, R = RW / 2;
+  box(a0 - L, RH, T, plaster, (L + a0) / 2, RH / 2, z);
+  box(R - a1, RH, T, plaster, (a1 + R) / 2, RH / 2, z);
+  if (y0 > 0) box(a1 - a0, y0, T, plaster, (a0 + a1) / 2, y0 / 2, z);
+  box(a1 - a0, RH - y1, T, plaster, (a0 + a1) / 2, (RH + y1) / 2, z);
+}
+function wallZ(x, a0, a1, y0, y1) {               // spans z ∈ [ZF, ZB]
+  box(T, RH, a0 - ZF, plaster, x, RH / 2, (ZF + a0) / 2);
+  box(T, RH, ZB - a1, plaster, x, RH / 2, (a1 + ZB) / 2);
+  box(T, y0, a1 - a0, plaster, x, y0 / 2, (a0 + a1) / 2);
+  box(T, RH - y1, a1 - a0, plaster, x, (RH + y1) / 2, (a0 + a1) / 2);
+}
+function frameX(z, a0, a1, mull) {                // oak frame round a window in a front/back wall
+  box(a1 - a0 + 0.08, 0.05, 0.24, oak, (a0 + a1) / 2, WY0, z + (z < 0 ? 0.03 : -0.03));
+  box(a1 - a0 + 0.08, 0.04, 0.17, oak, (a0 + a1) / 2, WY1, z);
+  for (const x of [a0, a1]) box(0.04, WY1 - WY0, 0.17, oak, x, (WY0 + WY1) / 2, z);
+  for (const x of mull) box(0.03, WY1 - WY0, 0.1, oak, x, (WY0 + WY1) / 2, z);
+}
+function frameZ(x, a0, a1, mull, y0 = WY0, y1 = WY1) {
+  box(0.24, 0.05, a1 - a0 + 0.08, oak, x + (x < 0 ? 0.03 : -0.03), y0, (a0 + a1) / 2);
+  box(0.17, 0.04, a1 - a0 + 0.08, oak, x, y1, (a0 + a1) / 2);
+  for (const z of [a0, a1]) box(0.17, y1 - y0, 0.04, oak, x, (y0 + y1) / 2, z);
+  for (const z of mull) box(0.1, y1 - y0, 0.03, oak, x, (y0 + y1) / 2, z);
+}
+// front: wide window toward the mountain
+wallX(ZF, -1.5, 1.5, WY0, WY1); frameX(ZF, -1.5, 1.5, [-0.5, 0.5]);
+// left and right: smaller windows, beside the desk
+const SZ0 = -0.75, SZ1 = 0.25, SY0 = 1.0, SY1 = 2.05;
+wallZ(-RW / 2, SZ0, SZ1, SY0, SY1); frameZ(-RW / 2, SZ0, SZ1, [], SY0, SY1);
+wallZ(RW / 2, SZ0, SZ1, SY0, SY1); frameZ(RW / 2, SZ0, SZ1, [], SY0, SY1);
+// back: the wall behind you, with a door at x ∈ [0.55, 1.45], 2.1 high
+const DX0 = 0.55, DX1 = 1.45, DH = 2.1;
+wallX(ZB, DX0, DX1, 0, DH);
+box(0.05, DH, 0.18, oak, DX0, DH / 2, ZB); box(0.05, DH, 0.18, oak, DX1, DH / 2, ZB); box(DX1 - DX0 + 0.1, 0.05, 0.18, oak, (DX0 + DX1) / 2, DH, ZB);
+// the door leaf, hinged at DX1, opening outward
+const doorPivot = new THREE.Group(); doorPivot.position.set(DX1 - 0.03, 0, ZB + 0.06); scene.add(doorPivot);
+const doorLeaf = box(DX1 - DX0 - 0.06, DH - 0.04, 0.045, oak, -(DX1 - DX0 - 0.06) / 2, (DH - 0.04) / 2, 0, 0.008, doorPivot);
+box(0.03, 0.12, 0.05, oakDark, -(DX1 - DX0 - 0.06) + 0.08, 1.0, 0.04, 0.008, doorPivot);   // handle
+let doorOpen = q.get('door') !== 'closed', doorAngle = doorOpen ? 1 : 0;
+// ---------- through the door: the living room ----------
+const LZ0 = ZB, LZ1 = ZB + 4.2, LX0 = -1.2, LX1 = 3.6;     // its floor plan
+const lwall = new THREE.MeshStandardMaterial({ color: 0xefe4d4, roughness: 0.95 });
+box(LX1 - LX0, 0.05, LZ1 - LZ0, floorMat, (LX0 + LX1) / 2, -0.025, (LZ0 + LZ1) / 2);
+box(LX1 - LX0 + T, 0.12, LZ1 - LZ0 + T, lwall, (LX0 + LX1) / 2, RH + 0.06, (LZ0 + LZ1) / 2);
+box(T, RH, LZ1 - LZ0, lwall, LX0, RH / 2, (LZ0 + LZ1) / 2);
+box(T, RH, LZ1 - LZ0, lwall, LX1, RH / 2, (LZ0 + LZ1) / 2);
+// far wall with a window of its own
+box(1.6, RH, T, lwall, LX0 + 0.8, RH / 2, LZ1); box(LX1 - LX0 - 3.2, RH, T, lwall, LX1 - (LX1 - LX0 - 3.2) / 2, RH / 2, LZ1);
+box(1.6, 0.9, T, lwall, LX0 + 2.4, 0.45, LZ1); box(1.6, RH - 2.1, T, lwall, LX0 + 2.4, (RH + 2.1) / 2, LZ1);
+box(1.64, 0.05, 0.22, oak, LX0 + 2.4, 0.9, LZ1 - 0.03);
+// a rug, a felt sofa, a low table, a floor lamp, a plant, a shelf of books
+const rug = box(2.2, 0.01, 1.5, felt(0xc9b79a), 1.0, 0.005, LZ0 + 2.2); rug.castShadow = false;
+const SOFA = 0x7d8f86;
+box(2.0, 0.22, 0.8, felt(SOFA), 1.0, 0.26, LZ1 - 0.6, 0.06);
+box(2.0, 0.5, 0.2, felt(SOFA), 1.0, 0.55, LZ1 - 0.2, 0.08);
+for (const x of [0.05, 1.95]) box(0.18, 0.36, 0.8, felt(SOFA), x, 0.33, LZ1 - 0.6, 0.07);
+for (const x of [0.55, 1.45]) box(0.8, 0.12, 0.62, felt(0x8a9c92), x, 0.43, LZ1 - 0.62, 0.05);
+box(0.9, 0.04, 0.5, oak, 1.0, 0.36, LZ0 + 2.1, 0.01);
+for (const [x, z] of [[0.6, LZ0 + 1.9], [1.4, LZ0 + 1.9], [0.6, LZ0 + 2.3], [1.4, LZ0 + 2.3]]) box(0.04, 0.34, 0.04, oakDark, x, 0.17, z);
+box(0.03, 1.5, 0.03, oakDark, 2.55, 0.75, LZ1 - 0.45);
+const flShade = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.2, 0.26, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0xf3e6cf, roughness: 0.8, side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0.3 }));
+flShade.position.set(2.55, 1.55, LZ1 - 0.45); scene.add(flShade);
+const livingLight = new THREE.PointLight(0xffd29a, 1.2, 7, 1.4); livingLight.position.set(2.55, 1.5, LZ1 - 0.5); scene.add(livingLight);
+const pot = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.12, 0.3, 20), new THREE.MeshStandardMaterial({ color: 0xd8cbb8, roughness: 0.9 }));
+pot.position.set(-0.75, 0.15, LZ1 - 0.45); pot.castShadow = true; scene.add(pot);
+const leaves = new THREE.Mesh(new THREE.IcosahedronGeometry(0.34, 0), new THREE.MeshStandardMaterial({ color: 0x6f8a5e, roughness: 1, flatShading: true }));
+leaves.position.set(-0.75, 0.62, LZ1 - 0.45); leaves.castShadow = true; scene.add(leaves);
+box(0.32, 1.6, 1.1, oakDark, LX1 - 0.24, 0.8, LZ0 + 1.6);
+for (let i = 0; i < 4; i++) {
+  box(0.3, 0.02, 1.06, oak, LX1 - 0.26, 0.3 + i * 0.4, LZ0 + 1.6);
+  for (let j = 0; j < 7; j++) box(0.2, 0.26 + (j % 3) * 0.03, 0.05, felt([0xb3643f, 0x52678c, 0xcdb78f, 0x5f7350, 0x8c7aa6][(i + j) % 5]), LX1 - 0.3, 0.45 + i * 0.4, LZ0 + 1.2 + j * 0.12);
+}
+
+// ---------- the middle: painting and motto on the back wall, either side of the door ----------
+const painting = canvasTex(512, 384, (g, w, h) => {
+  const sky = g.createLinearGradient(0, 0, 0, h); sky.addColorStop(0, '#dfe6e3'); sky.addColorStop(1, '#f3ede2');
+  g.fillStyle = sky; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#9fb0ad'; g.beginPath(); g.moveTo(0, h * .7); g.lineTo(w * .3, h * .38); g.lineTo(w * .55, h * .62); g.lineTo(w * .75, h * .45); g.lineTo(w, h * .66); g.lineTo(w, h); g.lineTo(0, h); g.fill();
+  g.fillStyle = '#c56a4a'; g.beginPath(); g.arc(w * .72, h * .25, 22, 0, 7); g.fill();
+});
+box(0.8, 0.6, 0.025, oakDark, -0.45, 1.55, ZB - 0.085);
+const pm = new THREE.Mesh(new THREE.PlaneGeometry(0.73, 0.53), new THREE.MeshStandardMaterial({ map: painting, roughness: 0.9 }));
+pm.position.set(-0.45, 1.55, ZB - 0.1); pm.rotation.y = Math.PI; scene.add(pm);
+const motto = canvasTex(512, 256, (g, w, h) => {
+  g.fillStyle = '#f7f2e8'; g.fillRect(0, 0, w, h);
+  g.fillStyle = '#3a342e'; g.textAlign = 'center'; g.font = '500 44px Georgia, serif';
+  g.fillText('Slow is smooth,', w / 2, h / 2 - 8); g.fillText('smooth is fast.', w / 2, h / 2 + 46);
+});
+const mm = new THREE.Mesh(new THREE.PlaneGeometry(0.5, 0.25), new THREE.MeshStandardMaterial({ map: motto, roughness: 1 }));
+mm.position.set(-1.6, 1.5, ZB - 0.08); mm.rotation.y = Math.PI; mm.receiveShadow = true; scene.add(mm);
+
+// ---------- desk, chair, lamp ----------
+const DESK_Y = 0.74, DZ = -0.55;
+box(1.7, 0.045, 0.8, oak, 0, DESK_Y, DZ, 0.012);
+for (const [x, z] of [[-0.8, DZ - 0.35], [0.8, DZ - 0.35], [-0.8, DZ + 0.35], [0.8, DZ + 0.35]]) box(0.05, DESK_Y - 0.02, 0.05, oakDark, x, (DESK_Y - 0.02) / 2, z);
+box(1.5, 0.12, 0.04, oakDark, 0, DESK_Y - 0.09, DZ - 0.38);
+const TOP = DESK_Y + 0.0225;
+// chair
+const CZ = 0.22, SEAT = 0.46;
+box(0.46, 0.04, 0.44, oak, 0, SEAT, CZ, 0.01);
+for (const [x, z] of [[-0.2, CZ - 0.19], [0.2, CZ - 0.19], [-0.2, CZ + 0.19], [0.2, CZ + 0.19]]) box(0.035, SEAT, 0.035, oakDark, x, SEAT / 2, z);
+box(0.44, 0.3, 0.03, oak, 0, SEAT + 0.32, CZ + 0.21, 0.01);
+for (const x of [-0.2, 0.2]) box(0.035, 0.34, 0.035, oakDark, x, SEAT + 0.17, CZ + 0.2);
+// lamp
+const lampShade = new THREE.Mesh(new THREE.ConeGeometry(0.09, 0.1, 24, 1, true), new THREE.MeshStandardMaterial({ color: 0xf3e6cf, roughness: 0.8, side: THREE.DoubleSide, emissive: 0xffd9a0, emissiveIntensity: 0 }));
+lampShade.position.set(-0.68, TOP + 0.36, DZ - 0.23); scene.add(lampShade);
+box(0.012, 0.32, 0.012, oakDark, -0.68, TOP + 0.16, DZ - 0.23);
+box(0.12, 0.015, 0.12, oakDark, -0.68, TOP + 0.008, DZ - 0.23, 0.005);
+const lampLight = new THREE.PointLight(0xffc98a, 0, 3.5, 1.6);
+lampLight.position.set(-0.68, TOP + 0.3, DZ - 0.23); lampLight.castShadow = true; lampLight.shadow.mapSize.set(512, 512); scene.add(lampLight);
+// (nothing else on the desk yet: things are added as they're needed, the person 12-12. The tray for new sessions comes
+// back when real sessions land in it.)
+
+// ---------- you: a stand-in for Wayside's felt figure (head, body, two hands, floating apart; no face) ----------
+// The real thing ports wayside/app/src/scene/figure.js (felt wool, stitches, looks). This is only the shape.
+const me = new THREE.Group(); scene.add(me);
+const COAT = 0xcf9a3e, INNER = 0x34405a, SKIN = 0xf1c9a5, HAIR = 0x4a3426;   // Wayside's owner colours
+const body = box(0.36, 0.44, 0.24, felt(COAT), 0, SEAT + 0.3, CZ + 0.02, 0.07, me);
+box(0.14, 0.1, 0.02, felt(INNER), 0, SEAT + 0.46, CZ - 0.1, 0.02, me);                       // the collar's inner
+const head = box(0.2, 0.22, 0.2, felt(SKIN), 0, SEAT + 0.68, CZ, 0.08, me);
+const hair = box(0.215, 0.1, 0.215, felt(HAIR), 0, SEAT + 0.76, CZ + 0.012, 0.05, me);
+const handL = box(0.075, 0.04, 0.095, felt(SKIN), -0.17, TOP + 0.03, DZ + 0.33, 0.018, me);
+const handR = box(0.075, 0.04, 0.095, felt(SKIN), 0.17, TOP + 0.03, DZ + 0.33, 0.018, me);
+// thighs resting on the seat, so the figure sits
+box(0.34, 0.12, 0.3, felt(INNER), 0, SEAT + 0.08, CZ - 0.12, 0.05, me);
+
+// ---------- the far: ground all round, a lake, mountains, sky ----------
+const outsideGround = new THREE.Mesh(new THREE.PlaneGeometry(1400, 1400), new THREE.MeshStandardMaterial({ color: 0x9aa98a, roughness: 1 }));
+outsideGround.rotation.x = -Math.PI / 2; outsideGround.position.set(0, -0.5, 0); outsideGround.receiveShadow = true; scene.add(outsideGround);
+const lake = new THREE.Mesh(new THREE.PlaneGeometry(260, 60), new THREE.MeshStandardMaterial({ color: 0x8fa9b8, roughness: 0.25, metalness: 0.1 }));
+lake.rotation.x = -Math.PI / 2; lake.position.set(0, -0.48, -70); scene.add(lake);
+const mountainMat = new THREE.MeshStandardMaterial({ color: 0x7d8e96, roughness: 1, flatShading: true });
+const hillMat = new THREE.MeshStandardMaterial({ color: 0x8c9c80, roughness: 1, flatShading: true });
+const snowMat = new THREE.MeshStandardMaterial({ color: 0xf2f2ee, roughness: 1, flatShading: true });
+function peak(x, z, r, h, mat, snow) {
+  const m = new THREE.Mesh(new THREE.ConeGeometry(r, h, 7, 1), mat); m.position.set(x, h / 2 - 0.5, z); m.rotation.y = x + z; scene.add(m);
+  if (snow) { const s = new THREE.Mesh(new THREE.ConeGeometry(r * 0.28, h * 0.28, 7, 1), snowMat); s.position.set(x, h - h * 0.14 - 0.5 + 0.01, z); s.rotation.y = x + z; scene.add(s); }
+}
+peak(8, -300, 75, 46, mountainMat, true);                                 // the goal, ahead
+peak(-80, -330, 80, 30, mountainMat); peak(90, -340, 90, 26, mountainMat); peak(-25, -360, 60, 22, mountainMat);
+for (const [x, z, r, h] of [[-120, -40, 50, 9], [-140, 60, 60, 12], [130, -20, 55, 10], [150, 80, 60, 13], [-60, 140, 50, 8], [70, 150, 55, 9]]) peak(x, z, r, h, hillMat);
+// a few trees in the side windows
+const leaf = new THREE.MeshStandardMaterial({ color: 0x6f8a5e, roughness: 1, flatShading: true });
+for (const [x, z, s] of [[-9, -2, 1.4], [-12, 3, 1.1], [-7, 6, 0.9], [10, -4, 1.3], [13, 2, 1.0], [8, 7, 1.2], [6, 12, 1], [-4, 12, 1.2]]) {
+  const t = new THREE.Mesh(new THREE.ConeGeometry(1.1 * s, 3.4 * s, 7), leaf); t.position.set(x, -0.5 + 1.7 * s, z); t.castShadow = true; scene.add(t);
+}
+const skyMat = new THREE.ShaderMaterial({
+  side: THREE.BackSide, depthWrite: false, fog: false,
+  uniforms: { top: { value: new THREE.Color() }, bottom: { value: new THREE.Color() } },
+  vertexShader: 'varying vec3 p; void main(){ p = normalize(position); gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.); }',
+  fragmentShader: 'uniform vec3 top; uniform vec3 bottom; varying vec3 p; void main(){ float t = smoothstep(-0.05, 0.45, p.y); gl_FragColor = vec4(mix(bottom, top, t), 1.);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}',
+});
+scene.add(new THREE.Mesh(new THREE.SphereGeometry(600, 32, 16), skyMat));
+
+// ---------- light ----------
+const hemi = new THREE.HemisphereLight(0xdfeaf4, 0x8a7a66, 1); scene.add(hemi);
+const fill = new THREE.AmbientLight(0xfff4e6, 0.25); scene.add(fill);
+const sun = new THREE.DirectionalLight(0xfff1dc, 3);
+sun.castShadow = true; sun.shadow.mapSize.set(2048, 2048); sun.shadow.bias = -0.0004;
+Object.assign(sun.shadow.camera, { left: -4, right: 4, top: 4, bottom: -4, near: 0.5, far: 40 });
+scene.add(sun, sun.target); sun.target.position.set(0, TOP, 0.4);
+const C = h => new THREE.Color(h);
+const DAY_TOP = C(0x86b4de), DAY_BOT = C(0xe4edf2), GLOW_BOT = C(0xf2b27a), GLOW_TOP = C(0x8c8fb8), NIGHT_TOP = C(0x1b2850), NIGHT_BOT = C(0x34416a);
+let L = null;
+function applySky(t, ease) {
+  if (!L || !ease) L = { sun: t.sun, night: t.night, glow: t.glow, dir: t.dir.clone() };
+  else { const k = Math.min(1, ease); L.sun += (t.sun - L.sun) * k; L.night += (t.night - L.night) * k; L.glow += (t.glow - L.glow) * k; L.dir.lerp(t.dir, k).normalize(); }
+  const { sun: s, night: n, glow: g } = L;
+  skyMat.uniforms.top.value.copy(DAY_TOP.clone().lerp(GLOW_TOP, g * 0.6).lerp(NIGHT_TOP, n));
+  const bot = DAY_BOT.clone().lerp(GLOW_BOT, g * 0.8).lerp(NIGHT_BOT, n);
+  skyMat.uniforms.bottom.value.copy(bot); scene.fog.color.copy(bot);
+  sun.position.copy(L.dir).multiplyScalar(14).add(sun.target.position);
+  sun.intensity = 3.2 * s; sun.color.copy(C(0xfff1dc).lerp(C(0xffb070), g * 0.7));
+  hemi.intensity = 0.4 + 1.3 * (1 - n); hemi.color.copy(C(0xdfeaf4).lerp(C(0x6c7aa8), n));
+  fill.intensity = 0.18 + 0.12 * (1 - n);
+  mountainMat.color.copy(C(0x7d8e96).lerp(C(0x3a4566), n)); hillMat.color.copy(C(0x8c9c80).lerp(C(0x323c4c), n)); leaf.color.copy(C(0x6f8a5e).lerp(C(0x28323a), n));
+  lampLight.intensity = 1.4 * n; lampShade.material.emissiveIntensity = 1.2 * n;
+  renderer.toneMappingExposure = 1.05 + 0.15 * n;
+}
+
+// ---------- session blocks: felt with a cutout, a screen showing through ----------
+const SESSIONS = [
+  // `elsewhere`: an interactive session running in a Rex pane, which Wohn can only message and read (the person, 12-12:
+  // existing ones get "Message + read", and the two kinds must look different)
+  { name: 'wohn', cwd: '~/Workspace/Projects/wohn', color: 0x6f8a7a, mono: 'W', x: -0.06, z: DZ - 0.1, state: 'working', elsewhere: true },
+  { name: 'wayside-55', cwd: '~/Workspace/Projects/wayside', color: 0xb07a5a, mono: '☕', x: 0.2, z: DZ - 0.2, state: 'idle', elsewhere: true },
+  { name: 'my-app', cwd: '~/Workspace/Projects/my-app', color: 0x7a7fa8, mono: 'M', x: 0.3, z: DZ - 0.04, state: 'waiting' },
+  // the main session: Wohn's own (a bigger, softer block at your side). Live: for now the test session
+  // `claude --bg -n wohn-term` stands in for it; its state from `claude agents --json`
+  { name: 'Claude', main: true, bgName: 'wohn-term', cwd: 'Wohn · main session', color: 0xd8c6a6, mono: '', x: 0.52, z: DZ + 0.24, state: 'idle', live: true },
+];
+const STATES = ['idle', 'working', 'waiting'];
+const FACES = { project: 'Project icon', claude: 'Claude' };
+let face = q.get('face') || 'project';
+// what's on the screen: the project's mark, or a spark for Claude (a stand-in glyph, not Anthropic's logo).
+// The screen carries no status: icons come in their own colours, so colour on it means nothing (the person, 12-12).
+function screenTex(s, kind) {
+  return canvasTex(256, 176, (g, w, h) => {
+    g.fillStyle = '#ffffff'; g.fillRect(0, 0, w, h);
+    if (kind === 'claude') {
+      g.save(); g.translate(w / 2, h / 2); g.fillStyle = '#c96442';
+      for (let i = 0; i < 12; i++) { g.rotate(Math.PI / 6); g.beginPath(); g.ellipse(0, -34, 7, 30, 0, 0, 7); g.fill(); }
+      g.restore();
+    } else {
+      g.fillStyle = '#' + new THREE.Color(s.color).getHexString(); g.textAlign = 'center'; g.textBaseline = 'middle';
+      g.font = '600 110px -apple-system, "Hiragino Sans", "Helvetica Neue", sans-serif'; g.fillText(s.mono, w / 2, h / 2 + 6);
+    }
+  });
+}
+// the button's light: brightest in the middle, soft to the rim, as through frosted glass
+const diffuse = canvasTex(128, 128, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
+  r.addColorStop(0, '#ffffff'); r.addColorStop(0.55, '#d8d8d8'); r.addColorStop(1, '#6a6a6a');
+  g.fillStyle = r; g.fillRect(0, 0, w, w);
+});
+// A session running elsewhere (a Rex pane) shows it in one or both ways (the person picked these two to compare, 12-12):
+// a thin felt cord from its back, over the desk's back edge and down, as if plugged in somewhere else; and a paler felt.
+let elsewhere = q.get('elsewhere') || 'both';    // cord | pale | both | none
+const cordMat = new THREE.MeshStandardMaterial({ color: 0x3b3632, roughness: 1 });
+function cordFor(g) {
+  g.updateMatrixWorld(true);
+  const at = (x, y, z) => g.localToWorld(new THREE.Vector3(x, y, z));
+  // out of its back, round to the side (so it shows past the block), then lazily across the desk and over the edge
+  const side = g.position.x > 0.15 ? 1 : -1, edge = DZ - 0.4;
+  const a = at(0, 0.014, -BD / 2 + 0.002), b = at(0, 0.0045, -BD / 2 - 0.03), c = at(side * 0.09, 0.0045, -BD / 2 - 0.045);
+  const ex = c.x + side * 0.1;
+  const pts = [a, b, c,
+    new THREE.Vector3((c.x + ex) / 2 + side * 0.03, TOP + 0.0045, (c.z + edge) / 2 + 0.02),
+    new THREE.Vector3(ex, TOP + 0.0045, edge + 0.015),
+    new THREE.Vector3(ex, TOP - 0.01, edge - 0.012),
+    new THREE.Vector3(ex + 0.01, TOP - 0.2, edge - 0.03),
+    new THREE.Vector3(ex + 0.02, 0.006, edge - 0.08),
+    new THREE.Vector3(ex + 0.03, 0.006, edge - 0.3)];
+  const m = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(pts, false, 'catmullrom', 0.3), 120, 0.0035, 8), cordMat);
+  m.castShadow = true; scene.add(m); return m;
+}
+function applyElsewhere() {
+  for (const s of SESSIONS) {
+    const pale = s.elsewhere && (elsewhere === 'pale' || elsewhere === 'both');
+    s.body.material.color.copy(pale ? s.pale : s.solid);
+    if (s.cord) s.cord.visible = elsewhere === 'cord' || elsewhere === 'both';
+  }
+}
+const pickables = [];
+const BW = 0.13, BH = 0.1, BD = 0.11;           // block size
+const SW = 0.088, SH = 0.06;                    // cutout / screen
+const BR = 0.02;                                // the button's radius
+for (const s of SESSIONS) {
+  const g = new THREE.Group(); g.position.set(s.x, TOP, s.z); scene.add(g);
+  g.lookAt(0, TOP, CZ);                          // face the chair
+  const body = box(BW, BH, BD, felt(s.color), 0, BH / 2, 0, s.main ? 0.04 : 0.025, g);
+  s.body = body; s.solid = new THREE.Color(s.color);
+  s.pale = new THREE.Color(s.color).lerp(new THREE.Color(0xf1ebe2), 0.5);
+  // the cutout: a dark recess in the front face, the screen set back inside it
+  box(SW + 0.012, SH + 0.012, 0.02, felt(0x1e1c1a), 0, BH / 2 + 0.004, BD / 2 - 0.006, 0.006, g);
+  s.tex = { project: screenTex(s, 'project'), claude: screenTex(s, 'claude') };
+  const scrMat = new THREE.MeshStandardMaterial({ color: 0x111111, roughness: 0.35, emissive: 0xfff6ea, emissiveMap: s.tex[face], emissiveIntensity: 0.6 });
+  const scr = new THREE.Mesh(new THREE.PlaneGeometry(SW, SH), scrMat); scr.position.set(0, BH / 2 + 0.004, BD / 2 + 0.0045); g.add(scr);
+  // the button on top: a frosted disc set in a ring, lit from inside; its light is the status
+  const ring = new THREE.Mesh(new THREE.CylinderGeometry(BR + 0.005, BR + 0.006, 0.004, 40), felt(0x2a2724));
+  ring.position.set(0, BH + 0.0005, -0.012); ring.receiveShadow = true; g.add(ring);
+  const btnMat = new THREE.MeshStandardMaterial({ color: 0xece6dc, roughness: 0.95, emissive: 0xfff0d8, emissiveMap: diffuse, emissiveIntensity: 0 });
+  const btn = new THREE.Mesh(new THREE.CylinderGeometry(BR, BR, 0.006, 40), btnMat);
+  btn.position.set(0, BH + 0.004, -0.012); btn.castShadow = true; g.add(btn);
+  const glow = new THREE.PointLight(0xffe2b0, 0, 0.35, 2); glow.position.set(0, BH + 0.03, -0.012); g.add(glow);
+  // two things to tap: the block (talk to it) and, above it, the button (bring it to the front)
+  const hit = new THREE.Mesh(new THREE.BoxGeometry(0.18, 0.12, 0.18), new THREE.MeshBasicMaterial({ visible: false }));
+  hit.position.y = 0.05; hit.userData.session = s; g.add(hit); pickables.push(hit);
+  const bhit = new THREE.Mesh(new THREE.CylinderGeometry(BR + 0.012, BR + 0.012, 0.03, 16), new THREE.MeshBasicMaterial({ visible: false }));
+  bhit.position.set(0, BH + 0.01, -0.012); bhit.userData.button = s; g.add(bhit); pickables.push(bhit);
+  if (s.main) g.scale.setScalar(1.6);
+  const tag = document.createElement('div'); tag.className = 'tag' + (s.main ? ' main' : '');
+  const nm = document.createElement('span'); nm.className = 'nm'; nm.textContent = s.name;
+  const said = document.createElement('div'); said.className = 'said';
+  tag.append(said, nm); document.getElementById('tags').append(tag);
+  if (s.elsewhere) s.cord = cordFor(g);
+  Object.assign(s, { group: g, scr, btn, glow, tag, nm, said, level: 0, hue: new THREE.Color(0xfff0d8), press: 0 });
+  s.startAt = true;
+}
+const WARM = new THREE.Color(0xfff0d8), AMBER = new THREE.Color(0xff8a1a);
+const WANT = { idle: [0.1, WARM], working: [0.7, WARM], waiting: [1, AMBER] };
+function stepStatus(dt) {
+  for (const s of SESSIONS) {
+    const [lv, col] = WANT[s.state];
+    const k = s.startAt ? 1 : Math.min(1, dt * 2.5); s.startAt = false;
+    s.level += (lv - s.level) * k; s.hue.lerp(col, k);
+    s.scr.material.emissiveMap = s.tex[s.main ? 'claude' : face];
+    s.btn.material.emissive.copy(s.hue); s.btn.material.emissiveIntensity = s.level * 1.4;
+    s.glow.color.copy(s.hue); s.glow.intensity = s.level * 0.06;
+    // a tap pushes the button down a little; it comes back up
+    s.press = Math.max(0, s.press - dt * 5);
+    s.btn.position.y = BH + 0.004 - 0.003 * Math.sin(Math.min(1, s.press) * Math.PI);
+    s.tag.classList.toggle('dim', s.state === 'idle');
+  }
+}
+const toast = document.getElementById('toast'); let toastT = null;
+function say(text) { toast.textContent = text; toast.classList.add('on'); clearTimeout(toastT); toastT = setTimeout(() => toast.classList.remove('on'), 2600); }
+// One action for the whole block (the person, 12-12: "can we make it one, and can have other window to control if we want
+// other interaction"): a tap anywhere on it (screen, body or button) opens the session's window. Other ways in are
+// tabs in that window: Terminal (live sessions) and Conversation (a mock for now).
+let current = null, tab = 'terminal';
+const TABS = { terminal: 'Terminal', conversation: 'Conversation' };
+function openSession(s) {
+  s.press = 1;
+  if (current !== s) closeTerm();
+  current = s;
+  termEl.classList.add('open'); termEl.querySelector('.name').textContent = s.name; termEl.querySelector('.cwd').textContent = s.cwd;
+  showTab(canTerm(s) ? 'terminal' : 'conversation');
+}
+function canTerm(s) { return !!(s && s.live && s.bgId); }
+function renderTabs() {
+  const el = termEl.querySelector('.tabs'); el.innerHTML = '';
+  for (const [k, label] of Object.entries(TABS)) {
+    const b = document.createElement('button'); b.className = 'chip' + (k === tab ? ' on' : ''); b.textContent = label;
+    if (k === 'terminal' && !canTerm(current)) { b.disabled = true; b.title = current.elsewhere ? 'Running in a Rex pane: Wohn can only message it and read it' : 'Only a background session can be attached (this one is a mock)'; }
+    b.onclick = () => showTab(k); el.append(b);
+  }
+}
+function showTab(k) {
+  if (k === 'terminal' && !canTerm(current)) k = 'conversation';
+  tab = k; renderTabs();
+  termEl.classList.toggle('convo-on', k === 'conversation');
+  if (k === 'terminal') { if (!TERM) openTerm(current); else { TERM.fit.fit(); TERM.term.focus(); } }
+  else { open = current; renderPanel(); }
+}
+function closeWindow() { closeTerm(); current = null; open = null; termEl.classList.remove('open', 'convo-on'); }
+
+// ---------- the live terminal: xterm.js in the page, a real terminal on the server running `claude attach` ----------
+const termEl = document.getElementById('term');
+let TERM = null;     // { term, fit, ws, onResize }
+async function openTerm(s) {
+  closeTerm();
+  const [{ Terminal }, { FitAddon }] = await Promise.all([
+    import('https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/+esm'),
+    import('https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/+esm'),
+  ]);
+  const term = new Terminal({ fontFamily: 'Menlo, "SF Mono", monospace', fontSize: 13, cursorBlink: true,
+    theme: { background: '#1e1c1a', foreground: '#eee6da' }, allowProposedApi: true });
+  const fit = new FitAddon(); term.loadAddon(fit);
+  term.open(termEl.querySelector('.screen')); fit.fit(); term.focus();
+  const ws = new WebSocket(`ws://${location.host}/pty?id=${s.bgId}&cols=${term.cols}&rows=${term.rows}`);
+  ws.binaryType = 'arraybuffer';
+  ws.onmessage = e => term.write(new Uint8Array(e.data));
+  ws.onclose = e => term.write(`\r\n\x1b[2m[${e.reason || 'closed'}]\x1b[0m\r\n`);
+  const enc = new TextEncoder();
+  // Shift+Enter: a new line, not a submit. xterm.js sends \r for both, so send what Option+Enter sends (ESC, then \r),
+  // which Claude Code takes as a new line (the person: "option + enter works")
+  term.attachCustomKeyEventHandler(e => {
+    if (e.key === 'Enter' && e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+      if (e.type === 'keydown' && ws.readyState === 1) ws.send(enc.encode('\x1b\r'));
+      e.preventDefault(); return false;
+    }
+    return true;
+  });
+  term.onData(d => ws.readyState === 1 && ws.send(enc.encode(d)));
+  term.onBinary(d => ws.readyState === 1 && ws.send(Uint8Array.from(d, c => c.charCodeAt(0))));
+  const onResize = () => { fit.fit(); ws.readyState === 1 && ws.send(JSON.stringify({ cols: term.cols, rows: term.rows })); };
+  term.onResize(() => ws.readyState === 1 && ws.send(JSON.stringify({ cols: term.cols, rows: term.rows })));
+  addEventListener('resize', onResize);
+  TERM = { term, fit, ws, onResize, s };
+}
+function closeTerm() {
+  if (TERM) { removeEventListener('resize', TERM.onResize); try { TERM.ws.close(); } catch {} TERM.term.dispose(); TERM = null; }
+  termEl.querySelector('.screen').innerHTML = '';
+}
+termEl.querySelector('.close').onclick = closeWindow;
+
+// the live block's state, every 2 s, from the server's `claude agents --json`
+const STATUS = { busy: 'working', waiting: 'waiting', idle: 'idle' };
+async function pollAgents() {
+  try {
+    const list = await (await fetch('/agents')).json();
+    for (const s of SESSIONS.filter(x => x.live)) {
+      const a = list.find(x => x.name === (s.bgName || s.name) && x.kind === 'background');
+      s.bgId = a?.id; s.state = a ? (STATUS[a.status] || 'idle') : 'idle';
+      s.nm.textContent = a ? s.name : s.name + ' (not running)';
+    }
+    renderPanel();
+  } catch {}
+}
+pollAgents().then(() => { if (q.get('term')) { const s = SESSIONS.find(x => x.name === q.get('term') || x.bgName === q.get('term')); if (s) openSession(s); } }); setInterval(pollAgents, 2000);
+
+// ---------- views: first person and second person (Wayside's camera, world.js placeCamera) ----------
+// The camera sits at target + h·d, h = (sin yaw·cos el, sin el, cos yaw·cos el), looking at the target.
+// First person: the target is your eyes and d is tiny, so you look out from them. Second person: the
+// target is you, and the camera stands back. Dragging turns all the way round; tilting is kept sane.
+const HEAD = new THREE.Vector3(0, SEAT + 0.7, CZ - 0.02);
+const VIEWS = {
+  first:  { label: 'First person',  target: HEAD,                                   dist: 0.02, el: 0.32, fov: 62, el0: -0.75, el1: 1.0, me: 'hands' },
+  second: { label: 'Second person', target: new THREE.Vector3(0, SEAT + 0.55, CZ - 0.12), dist: 1.6, el: 0.62, fov: 50, el0: -0.3, el1: 1.25, me: 'all' },
+};
+let view = q.get('view') === 'first' || q.get('view') === 'eyes' ? 'first' : 'second';
+const S = { pitchRaw: 0, zoomRaw: 1, yaw: +(q.get('yaw') || 0), yawT: +(q.get('yaw') || 0), yawV: 0, pitch: 0, pitchT: 0, pitchV: 0, zoom: 1, zoomT: 1, zoomV: 0, wallK: 1 };
+const tgt = VIEWS[view].target.clone();
+let dist = VIEWS[view].dist, fov = VIEWS[view].fov;
+function showMe() { const m = VIEWS[view].me; for (const o of [body, head, hair]) o.visible = m === 'all'; }
+showMe();
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+// past an edge the view gives a little, ever more slowly, and springs back when let go (Wayside's band, world.js)
+function band(v, a, b, give) {
+  if (v < a) return a - give * (1 - 1 / ((a - v) * 0.55 / give + 1));
+  if (v > b) return b + give * (1 - 1 / ((v - b) * 0.55 / give + 1));
+  return v;
+}
+const PITCH_GIVE = 0.08, ZOOM_GIVE = 0.16, ZOOM_MIN = 0.5, ZOOM_MAX = 2.2;
+function pitchEnds() { const V = VIEWS[view]; return [V.el0 - V.el, V.el1 - V.el]; }
+function setPitch(raw) { const e = pitchEnds(); S.pitchRaw = raw; S.pitchT = band(raw, e[0], e[1], PITCH_GIVE); }
+function setZoom(raw) { S.zoomRaw = raw; S.zoomT = Math.exp(band(Math.log(Math.max(raw, 1e-3)), Math.log(ZOOM_MIN), Math.log(ZOOM_MAX), ZOOM_GIVE)); }
+let zoomLet = null;
+function spring(x, v, to, dt, k) {             // a touch under critical damping, as Wayside's
+  const c = 2 * 0.74 * Math.sqrt(k), n = Math.max(1, Math.ceil(dt / (1 / 120))), h = dt / n;
+  for (let i = 0; i < n; i++) { v += (k * (to - x) - c * v) * h; x += v * h; }
+  return [x, v];
+}
+const ROOM = { x0: -RW / 2 + 0.12, x1: RW / 2 - 0.12, z0: ZF + 0.12, z1: ZB - 0.12, y0: 0.15, y1: RH - 0.1 };
+function placeCamera(dt) {
+  const V = VIEWS[view], k = Math.min(1, dt * 4);
+  tgt.lerp(V.target, k); dist += (V.dist - dist) * k; fov += (V.fov - fov) * k;
+  let sy = spring(S.yaw, S.yawV, S.yawT, dt, 110); S.yaw = sy[0]; S.yawV = sy[1];
+  let sp = spring(S.pitch, S.pitchV, S.pitchT, dt, 110); S.pitch = sp[0]; S.pitchV = sp[1];
+  let sz = spring(S.zoom, S.zoomV, S.zoomT, dt, 170); S.zoom = sz[0]; S.zoomV = sz[1];
+  const el = clamp(V.el + S.pitch, -1.45, 1.45), yaw = S.yaw;
+  const hx = Math.sin(yaw) * Math.cos(el), hy = Math.sin(el), hz = Math.cos(yaw) * Math.cos(el);
+  let d = dist * (view === 'second' ? S.zoom : 1);
+  // the camera never backs through a wall or the ceiling: it stops at them, drawn in quickly, let out slowly
+  let dc = d;
+  if (hx < 0) dc = Math.min(dc, (tgt.x - ROOM.x0) / -hx); if (hx > 0) dc = Math.min(dc, (ROOM.x1 - tgt.x) / hx);
+  if (hz < 0) dc = Math.min(dc, (tgt.z - ROOM.z0) / -hz); if (hz > 0) dc = Math.min(dc, (ROOM.z1 - tgt.z) / hz);
+  if (hy > 0) dc = Math.min(dc, (ROOM.y1 - tgt.y) / hy); if (hy < 0) dc = Math.min(dc, (tgt.y - ROOM.y0) / -hy);
+  dc = Math.max(dc, Math.min(d, 0.15));
+  const wk = d > 0 ? dc / d : 1;
+  S.wallK += (wk - S.wallK) * Math.min(1, dt * (wk < S.wallK ? 10 : 3));
+  d *= Math.min(1, S.wallK);
+  camera.position.set(tgt.x + hx * d, tgt.y + hy * d, tgt.z + hz * d);
+  camera.fov = fov; camera.updateProjectionMatrix(); camera.lookAt(tgt);
+}
+function setView(v) {
+  if (v === view) return;
+  view = v; setPitch(0); setZoom(1); showMe(); renderViews();
+}
+
+// dragging: Wayside's (main.ts pointermove/endDrag/wheel): yaw − dx·0.006, pitch + dy·0.003 once the pointer has
+// moved 5 px; no limit on the turn; no coasting: the view follows through a spring and stops when you stop
+const cv = renderer.domElement;
+let drag = null, moved = false, lastPointer = { clientX: 0, clientY: 0 };
+cv.addEventListener('pointerdown', e => {
+  drag = { x: e.clientX, y: e.clientY, yaw: S.yawT, pitch: S.pitchRaw };
+  moved = false; lastPointer = e; cv.setPointerCapture(e.pointerId);
+});
+cv.addEventListener('pointermove', e => {
+  if (!drag) { cv.classList.toggle('over', !!pick(e)); return; }
+  const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+  if (!moved && Math.hypot(dx, dy) > 5) { moved = true; cv.classList.add('dragging'); }
+  if (moved) { S.yawT = drag.yaw - dx * 0.006; setPitch(drag.pitch + dy * 0.003); }
+});
+function letGo() {
+  cv.classList.remove('dragging');
+  const was = drag; drag = null; if (!was) return;
+  setPitch(clamp(S.pitchRaw, ...pitchEnds()));
+  if (!moved) {
+    const h = pickHit(lastPointer), d = h && h.object.userData;
+    const s = d && (d.session || d.button);
+    if (talking) { if (s) setTarget(s); else endSay(true); }
+    else if (s) openSession(s);
+  }
+}
+cv.addEventListener('pointerup', letGo); cv.addEventListener('pointercancel', letGo);
+cv.addEventListener('wheel', e => {
+  e.preventDefault(); if (view !== 'second') return;
+  const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;          // a trackpad's pinch comes as the wheel with Ctrl
+  setZoom(S.zoomRaw * Math.exp(clamp(dy, -60, 60) * (e.ctrlKey ? 0.01 : 0.0015)));
+  clearTimeout(zoomLet); zoomLet = setTimeout(() => setZoom(clamp(S.zoomRaw, ZOOM_MIN, ZOOM_MAX)), 160);
+}, { passive: false });
+addEventListener('keydown', e => { if (e.key === '/' && !talking && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) { e.preventDefault(); openSay(); return; } if ((e.key === 'v' || e.key === 'V') && !['INPUT', 'TEXTAREA'].includes(document.activeElement?.tagName)) setView(view === 'first' ? 'second' : 'first'); });
+const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
+function pickHit(e) {
+  ndc.set(e.clientX / innerWidth * 2 - 1, -(e.clientY / innerHeight) * 2 + 1); ray.setFromCamera(ndc, camera);
+  const hs = ray.intersectObjects(pickables, false);
+  return hs.find(h => h.object.userData.button) || hs[0] || null;   // the button wins where both are under the pointer
+}
+function pick(e) { const h = pickHit(e); return h && (h.object.userData.session || h.object.userData.button); }
+
+// ---------- tags follow their blocks ----------
+const v3 = new THREE.Vector3();
+function placeTags() {
+  for (const s of SESSIONS) {
+    v3.set(0, BH + 0.05, 0); s.group.localToWorld(v3); v3.project(camera);
+    s.tag.style.left = ((v3.x + 1) / 2 * innerWidth) + 'px'; s.tag.style.top = ((1 - v3.y) / 2 * innerHeight) + 'px';
+    s.tag.style.display = v3.z < 1 && Math.abs(v3.x) < 1.1 && Math.abs(v3.y) < 1.1 ? '' : 'none';
+  }
+}
+
+// ---------- the Conversation tab (mock: the real one reads the transcript and sends to the socket) ----------
+const panel = termEl.querySelector('.convo');
+let open = null;
+const MOCK = {
+  working: '<p class="me">You · Can you check the socket format?</p><p>Posting a line to the session now…</p>',
+  idle: '<p class="me">You · Thanks, that\'s all for today.</p><p>Done. The notes are in docs/.</p>',
+  waiting: '<p>Which colour should the tray be, oak or walnut?</p><p class="me">(waiting for you)</p>',
+};
+function renderPanel() {
+  if (!open || tab !== 'conversation') return;
+  renderTabs();
+  panel.querySelector('.note2').textContent = open.live ? 'The real conversation will be read from the transcript; for now use the Terminal tab.' : 'A mock session: pick a state to see its button change.';
+  const sc = document.getElementById('stateChips'); sc.innerHTML = '';
+  if (open.live) { panel.querySelector('.log').innerHTML = '<p>(conversation view not built yet)</p>'; return; }
+  for (const st of STATES) { const b = document.createElement('button'); b.className = 'chip' + (open.state === st ? ' on' : ''); b.textContent = st; b.onclick = () => { open.state = st; renderPanel(); renderDemo(); }; sc.append(b); }
+  panel.querySelector('.log').innerHTML = MOCK[open.state];
+}
+
+
+// ---------- controls ----------
+let offsetH = +(q.get('h') || 0);
+function chips(id, entries, isOn, onPick) {
+  const el = document.getElementById(id); el.innerHTML = '';
+  for (const [k, label] of entries) { const b = document.createElement('button'); b.className = 'chip' + (isOn(k) ? ' on' : ''); b.textContent = label; b.onclick = () => onPick(k); el.append(b); }
+}
+function renderCities() { chips('cities', CITIES.map(c => [c, c.name]), c => c === city, c => { city = c; renderCities(); }); }
+function renderFaces() { chips('faces', Object.entries(FACES), k => k === face, k => { face = k; renderFaces(); }); }
+function renderViews() { chips('viewChips', Object.entries(VIEWS).map(([k, v]) => [k, v.label]), k => k === view, setView); }
+function renderElsewhere() { chips('elsewhereChips', [['cord', 'Cord'], ['pale', 'Paler felt'], ['both', 'Both'], ['none', 'None']], k => k === elsewhere, k => { elsewhere = k; applyElsewhere(); renderElsewhere(); }); }
+function renderDoor() { chips('door', [[true, 'Open'], [false, 'Closed']], k => k === doorOpen, k => { doorOpen = k; renderDoor(); }); }
+let cycling = null;
+function renderDemo() {
+  const mixed = !cycling && SESSIONS.slice(0, 3).map(s => s.state).join() === 'working,idle,waiting';
+  chips('demo', [['idle', 'All idle'], ['mixed', 'Mixed'], ['live', 'Let it live']], k => k === 'live' ? !!cycling : k === 'mixed' ? mixed : !cycling && SESSIONS.filter(x => !x.live).every(s => s.state === 'idle'), k => {
+    if (k === 'live') { if (cycling) stopCycle(); else cycling = setInterval(() => { const s = SESSIONS.filter(x => !x.live)[Math.floor(Math.random() * 3)]; s.state = STATES[(STATES.indexOf(s.state) + 1) % 3]; renderPanel(); }, 2500); }
+    else { stopCycle(); if (k === 'idle') SESSIONS.filter(x => !x.live).forEach(s => s.state = 'idle'); else ['working', 'idle', 'waiting'].forEach((st, i) => SESSIONS[i].state = st); }
+    renderDemo(); renderPanel();
+  });
+}
+function stopCycle() { clearInterval(cycling); cycling = null; }
+const scrub = document.getElementById('scrub'); scrub.value = offsetH; scrub.oninput = e => { offsetH = +e.target.value; };
+renderCities(); renderFaces(); renderViews(); renderDoor(); renderDemo(); renderElsewhere(); applyElsewhere();
+
+// ---------- / to talk (Wayside's: main.ts openSay, ideation 50) ----------
+// `/` opens a line; Enter says it and keeps the line open for the next; Esc ends (what's not said is dropped);
+// clicking away says it and ends. By default you talk to the main session; tap a block while talking, or type @,
+// to talk to another. Your lines stack over the box and fade; replies stack over their block's name and fade, and
+// everything said goes down the right too (a tap on an entry opens that session).
+const sayEl = document.getElementById('say'), sayIn = sayEl.querySelector('input'), sayTo = sayEl.querySelector('.to'), atEl = sayEl.querySelector('.at');
+const mineEl = document.getElementById('mine'), recordEl = document.getElementById('record');
+const MAIN = SESSIONS.find(x => x.main);
+let talking = false, target = MAIN;
+// Picking who you talk to, made plain after the person found the first try confusing (12-12: "tapping on the label is not
+// cancelling the To selection, and ESC is cancel the input box"):
+// - the chip always names who you're talking to; to anyone but the main session it has an ×, and a tap on it goes back
+//   to the main session (no cycling);
+// - tap a block while talking, or type @, to talk to another;
+// - Backspace on an empty line goes back to the main session, as deleting a mention would;
+// - Esc steps back one thing at a time: the @ list, then the target (back to main), then the line itself. What you
+//   typed and didn't send stays as a draft for next time.
+function setTarget(s) {
+  target = s; s.press = 1;
+  sayTo.textContent = s === MAIN ? 'to ' + s.name : 'to ' + s.name + '  ×';
+  sayTo.title = s === MAIN ? 'You are talking to the main session' : 'Back to ' + MAIN.name;
+  sayIn.placeholder = `Say something to ${s.name}…` + (s === MAIN ? '   (tap a block or type @ to talk to another)' : '   (Esc: back to ' + MAIN.name + ')');
+  for (const x of SESSIONS) x.tag.classList.toggle('target', talking && x === target && x !== MAIN);
+  sayIn.focus();
+}
+function openSay() { talking = true; sayEl.classList.add('open'); setTarget(target || MAIN); sayIn.focus(); }
+function endSay(sayIt) {
+  if (sayIt && (sayIn.value.trim() || pics.length)) { send(sayIn.value); sayIn.value = ''; }
+  talking = false; sayEl.classList.remove('open'); atEl.innerHTML = ''; sayIn.blur();
+  for (const x of SESSIONS) x.tag.classList.remove('target');
+}
+sayTo.onclick = () => { if (target !== MAIN) setTarget(MAIN); else sayIn.focus(); };
+sayIn.addEventListener('keydown', e => {
+  if (e.isComposing) return;                         // the Enter that picks a word in 中文 or 日本語 is the input method's
+  if (e.key === 'Escape') {
+    e.preventDefault();
+    if (atEl.firstChild) atEl.innerHTML = '';
+    else if (target !== MAIN) setTarget(MAIN);
+    else endSay(false);
+    return;
+  }
+  if (e.key === 'Backspace' && !sayIn.value && target !== MAIN) { e.preventDefault(); setTarget(MAIN); return; }
+  if (e.key === 'Tab' && atEl.firstChild) { e.preventDefault(); atEl.firstChild.click(); return; }
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (atEl.firstChild && /^@\S*$/.test(sayIn.value)) { atEl.firstChild.click(); return; }
+    if (!sayIn.value.trim() && !pics.length) return endSay(false);
+    send(sayIn.value); sayIn.value = ''; atEl.innerHTML = '';
+  }
+});
+sayIn.addEventListener('input', () => {
+  const m = /^@(\S*)$/.exec(sayIn.value) || /^@(\S*)\s/.exec(sayIn.value);
+  atEl.innerHTML = '';
+  if (!m || /\s/.test(sayIn.value.slice(1, m[0].length)) && sayIn.value.length > m[0].length) return;
+  const qy = m[1].toLowerCase();
+  for (const x of SESSIONS.filter(x => x !== target && x.name.toLowerCase().includes(qy))) {
+    const b = document.createElement('button'); b.className = 'chip'; b.textContent = '@' + x.name;
+    b.onmousedown = ev => ev.preventDefault();
+    b.onclick = () => { setTarget(x); sayIn.value = sayIn.value.replace(/^@\S*\s?/, ''); atEl.innerHTML = ''; sayIn.focus(); };
+    atEl.append(b);
+  }
+});
+// pictures: paste one into the line, or drop one on it (or anywhere on the scene while talking); each shows as a
+// thumbnail with an ×, and goes with the next line said (Enter on a line with only pictures sends them)
+const picsEl = sayEl.querySelector('.pics');
+let pics = [];
+function addPic(file) {
+  if (!file || !/^image\/(png|jpeg|gif|webp)$/.test(file.type) || pics.length >= 6) return;
+  const r = new FileReader();
+  r.onload = () => { pics.push({ type: file.type, url: r.result, data: String(r.result).split(',')[1] }); renderPics(); sayIn.focus(); };
+  r.readAsDataURL(file);
+}
+function renderPics() {
+  picsEl.innerHTML = '';
+  pics.forEach((p, i) => {
+    const d = document.createElement('div'); d.className = 'pic';
+    const im = document.createElement('img'); im.src = p.url;
+    const x = document.createElement('button'); x.textContent = '×'; x.title = 'Remove';
+    x.onmousedown = e => e.preventDefault(); x.onclick = () => { pics.splice(i, 1); renderPics(); sayIn.focus(); };
+    d.append(im, x); picsEl.append(d);
+  });
+}
+sayIn.addEventListener('paste', e => {
+  const files = [...(e.clipboardData?.files || [])].filter(f => f.type.startsWith('image/'));
+  if (files.length) { e.preventDefault(); files.forEach(addPic); }
+});
+addEventListener('dragover', e => { if ([...e.dataTransfer.types].includes('Files')) { e.preventDefault(); sayEl.classList.add('drop'); } });
+addEventListener('dragleave', e => { if (!e.relatedTarget) sayEl.classList.remove('drop'); });
+addEventListener('drop', e => {
+  sayEl.classList.remove('drop');
+  const files = [...(e.dataTransfer?.files || [])].filter(f => f.type.startsWith('image/'));
+  if (!files.length) return;
+  e.preventDefault(); if (!talking) openSay(); files.forEach(addPic);
+});
+
+// stacks that keep three, older ones quieter, each fading after a while
+function stack(el, text, ms, cls) {
+  const d = document.createElement('div'); d.textContent = text.length > 220 ? text.slice(0, 217) + '…' : text; if (cls) d.className = cls;
+  el.append(d);
+  const kids = [...el.children]; kids.forEach((k, i) => k.classList.toggle('old', i < kids.length - 1));
+  while (el.children.length > 3) el.firstChild.remove();
+  setTimeout(() => { d.classList.add('gone'); setTimeout(() => d.remove(), 1000); }, ms);
+}
+function record(who, text, s, ms = 45000) {
+  const e = document.createElement('div'); e.className = 'e';
+  const b = document.createElement('b'); b.textContent = who; e.append(b, document.createTextNode(' · ' + text));
+  e.onclick = () => s && openSession(s);
+  recordEl.append(e); while (recordEl.children.length > 5) recordEl.firstChild.remove();
+  setTimeout(() => { e.classList.add('gone'); setTimeout(() => e.remove(), 1000); }, ms);
+}
+async function send(text) {
+  const s = target, images = pics; pics = []; renderPics();
+  const shown = (text.trim() + (images.length ? ' ' + '▣'.repeat(images.length) : '')).trim();
+  stack(mineEl, shown, 12000);
+  record('you → ' + s.name, shown, s, 30000);
+  if (!s.live) {                                     // a mock answers in a moment
+    s.state = 'working';
+    setTimeout(() => { s.state = 'idle'; const r = '(mock) Got it: "' + text.slice(0, 60) + '"'; stack(s.said, r, 12000); record(s.name, r, s); }, 1400);
+    return;
+  }
+  if (!s.bgId) return say(`${s.name}: not running`);
+  const r = await fetch('/say', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id: s.bgId, text, images: images.map(p => ({ type: p.type, data: p.data })) }) });
+  if (!r.ok) return say(`Couldn't reach ${s.name}`);
+  let { from } = await r.json(), seenBusy = false, t0 = Date.now();
+  const tick = async () => {
+    try {
+      const j = await (await fetch(`/tail?id=${s.bgId}&from=${from}`)).json();
+      for (const t of j.replies) { stack(s.said, t, 15000); record(s.name, t, s, 60000); }
+      from = j.lines;
+      if (j.status === 'busy' || j.status === 'waiting') seenBusy = true;
+      if ((seenBusy && j.status === 'idle') || Date.now() - t0 > 180000) return;
+    } catch {}
+    setTimeout(tick, 1500);
+  };
+  setTimeout(tick, 2500);
+}
+
+// (for screenshots: ?say=… opens the line and says it to the main session, ?to=name picks another)
+if (q.get('say')) setTimeout(() => { openSay(); const t = SESSIONS.find(x => x.name === q.get('to')); if (t) setTarget(t); if (q.get('say') !== '-') send(q.get('say')); }, 1200);
+// (?pic: a test picture in the line, to see the thumbnail)
+if (q.get('pic')) setTimeout(() => { const c = document.createElement('canvas'); c.width = c.height = 64; const g = c.getContext('2d'); g.fillStyle = '#c96442'; g.fillRect(0, 0, 64, 64); g.fillStyle = '#faf7f2'; g.fillRect(16, 16, 32, 32); c.toBlob(b => addPic(new File([b], 'test.png', { type: 'image/png' }))); }, 1500);
+
+// ---------- loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(0.1, (now - last) / 1000); last = now;
+  const ms = Date.now() + offsetH * 3600e3;
+  applySky(skyLight(horizonAt(ms, city)), dt * 1.6);
+  document.getElementById('clock').textContent = new Intl.DateTimeFormat('en-GB', { timeZone: city.tz, weekday: 'short', hour: '2-digit', minute: '2-digit' }).format(ms) + ' in ' + city.name + (offsetH ? ` (${offsetH > 0 ? '+' : ''}${offsetH} h)` : '');
+  doorAngle += ((doorOpen ? 1 : 0) - doorAngle) * Math.min(1, dt * 2.5);
+  doorPivot.rotation.y = -doorAngle * 1.75;           // swings outward
+  stepStatus(dt); placeCamera(dt); renderer.render(scene, camera); placeTags();
+  requestAnimationFrame(frame);
+}
+applySky(skyLight(horizonAt(Date.now() + offsetH * 3600e3, city)), 0);
+placeCamera(0.001);
+requestAnimationFrame(frame);
+addEventListener('resize', () => { camera.aspect = innerWidth / innerHeight; camera.updateProjectionMatrix(); renderer.setSize(innerWidth, innerHeight); });
+</script>
+</body>
+</html>

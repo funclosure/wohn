@@ -1,0 +1,93 @@
+/* The last few things said (ui/history.ts), at the bottom right: Wayside's .events (style.css), a pane of frosted paper;
+   each speaker's name small on its own line, what was said under it, the card's whole width (FUN-191); up to a height,
+   then it scrolls, and "↓ New messages" at its foot when you've scrolled up and more came. */
+.history { position: fixed; right: 14px; bottom: 58px; z-index: 4; width: min(300px, calc(100vw - 28px)); border-radius: 14px;
+  background: color-mix(in srgb, var(--paper-c) 66%, transparent); -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--paper-c) 50%, transparent) inset, 0 4px 18px rgba(0, 0, 0, 0.14);
+  color: var(--ink-c); font: 450 12.5px/1.4 var(--w-ui); overflow: hidden; }
+.history[hidden], .h-new[hidden] { display: none; }
+.h-list { max-height: min(36vh, 280px); overflow-y: auto; overscroll-behavior: contain; padding: 2px 13px 10px 12px;
+  scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--ink-c) 22%, transparent) transparent; }
+.h-list.more-above { -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 22px); mask-image: linear-gradient(to bottom, transparent 0, #000 22px); }
+.h-run { display: grid; padding-top: 7px; }
+.h-by { font-size: 11px; font-weight: 650; letter-spacing: 0.01em; color: color-mix(in srgb, var(--ink-c) 62%, transparent); white-space: nowrap; overflow: hidden;
+  text-overflow: ellipsis; }
+.h-run.mine .h-by { color: #8a5a06; }
+.h-ev { padding-top: 1px; cursor: pointer; border-radius: 5px; }
+.h-ev + .h-ev { padding-top: 4px; }
+.h-ev:hover .h-tx { text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--ink-c) 25%, transparent); text-underline-offset: 2px; }
+.h-tx { display: block; overflow-wrap: anywhere; }
+.h-tx p { margin: 0; display: inline; }
+.h-tx code { font: 11.5px var(--w-mono); background: color-mix(in srgb, var(--ink-c) 6%, transparent); padding: 0 3px; border-radius: 3px; }
+.h-pics { display: flex; gap: 4px; margin-top: 3px; }
+.h-pic { width: 40px; height: 40px; padding: 0; border: 0; border-radius: 6px; overflow: hidden; cursor: zoom-in; background: color-mix(in srgb, var(--ink-c) 8%, transparent);
+  box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--ink-c) 18%, transparent); }
+.h-pic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.h-pic:hover { box-shadow: 0 0 0 1.5px var(--w-lamp); }
+/* back down to what's new */
+.h-new { position: absolute; left: 50%; bottom: 8px; transform: translateX(-50%); padding: 4px 11px; border: 0; border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-c) 84%, transparent); color: var(--paper-c); font: 600 11.5px/1.3 var(--w-ui); cursor: pointer; white-space: nowrap;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.2); animation: h-new-in 0.16s ease-out; }
+.h-new:hover { background: #000; }
+@keyframes h-new-in { from { opacity: 0; transform: translate(-50%, 4px); } }
+.h-tx a { color: #8a4a1a; text-decoration: underline; text-decoration-color: rgba(138, 74, 26, 0.4); text-underline-offset: 2px; }
+/* what you sent, until the transcript has it (FUN-194): faded while it goes, solid once there, a way to try again */
+.h-ev.sending { opacity: .5; }
+.h-ev.sent, .h-ev.failed { opacity: 1; transition: opacity .25s; }
+.h-ev.failed .h-tx { color: color-mix(in srgb, var(--ink-c) 55%, transparent); }
+.h-fail { display: block; margin-top: 2px; font-size: 11.5px; color: #9a3b1e; }
+.h-again { border: 0; padding: 0; background: none; font: inherit; font-weight: 650; color: #9a3b1e; text-decoration: underline; cursor: pointer; }
+
+/* held while it sleeps (FUN-206) */
+.h-ev.held { opacity: .7; }
+.h-held { font-size: 11.5px; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 60%, transparent)); }
+/* whom you're talking to (FUN-218): its block in its colour, then its name and how it is, and under them its status
+   line (FUN-219), lined up with what's said below */
+.h-head { display: flex; align-items: center; gap: 9px; width: 100%; box-sizing: border-box; padding: 10px 13px 8px 12px; border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink-c) 9%, transparent); background: transparent; font: inherit; text-align: left; color: inherit; cursor: pointer; }
+.h-head:hover { background: color-mix(in srgb, var(--ink-c) 4%, transparent); }
+.h-head .mb { margin-top: 0; }
+.h-close { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: color-mix(in srgb, var(--ink-c) 38%, transparent); font: 400 16px/22px var(--w-ui); cursor: pointer; }
+.h-close:hover { background: color-mix(in srgb, var(--ink-c) 8%, transparent); color: var(--ink-c); }
+.h-head-text { display: grid; min-width: 0; flex: 1; gap: 1px; }
+.h-head-top { display: flex; align-items: baseline; gap: 8px; min-width: 0; }
+.h-head-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; font-weight: 650; }
+.h-head-state { margin-left: auto; flex: none; font-size: 11px; color: color-mix(in srgb, var(--ink-c) 55%, transparent); }
+.h-head-sl { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 11px; color: color-mix(in srgb, var(--ink-c) 55%, transparent); }
+.h-head-sl[hidden] { display: none; }
+/* quiet a while: it fades, as the bubbles do; a hover brings it back */
+.history { transition: opacity .9s ease, transform .9s ease; }
+.history.resting { opacity: 0; transform: translateY(6px); }
+.history.resting:hover { opacity: 1; transform: none; transition-duration: .2s; }
+.h-head-top .pj-chip { align-self: center; margin-right: -4px; font-size: 12px; }
+/* folded (FUN-229): a pill, whom you talk to and how many new; the list, its status line and × away */
+.history.folded { width: auto; max-width: min(300px, calc(100vw - 28px)); border-radius: 999px; }
+.history.folded .h-list, .history.folded .h-new, .history.folded .h-close, .history.folded .h-fold, .history.folded .h-head-sl, .history.folded .h-head-state { display: none; }
+.history.folded .h-head { padding: 6px 14px 6px 10px; border-bottom: 0; gap: 7px; }
+.history.folded .h-head .mb { margin-top: 0; }
+.h-count { flex: none; padding: 1px 7px; border-radius: 999px; background: var(--w-lamp, #e49a2c); color: #fff; font-size: 10.5px; font-weight: 650; }
+.h-count[hidden] { display: none; }
+.h-fold { width: 22px; height: 22px; padding: 0; border: 0; border-radius: 50%;
+  background: transparent; color: color-mix(in srgb, var(--ink-c) 38%, transparent); font: 400 16px/22px var(--w-ui); cursor: pointer; }
+.h-fold:hover { background: color-mix(in srgb, var(--ink-c) 8%, transparent); color: var(--ink-c); }
+.h-fold[hidden] { display: none; }
+/* the status line with ⌥ held (FUN-229) */
+body:not(.rich) .history .h-head-sl { display: none; }
+.history.folded .h-head-top { gap: 7px; }
+/* the header (FUN-229): the buttons in their own corner, the name with its line, how it is under it */
+.h-btns { position: absolute; top: 7px; right: 7px; z-index: 1; display: flex; gap: 2px; }
+.h-btns .h-close[hidden], .h-btns .h-fold[hidden] { display: none; }
+.history:not(.folded) .h-head { padding-right: 60px; }
+.history.folded .h-btns { display: none; }
+.h-head-sub { display: flex; align-items: baseline; gap: 6px; min-width: 0; font-size: 11px; color: color-mix(in srgb, var(--ink-c) 55%, transparent); }
+.h-head-sub.empty { display: none; }
+.h-head-sub .h-head-state { margin-left: 0; }
+.h-head-sub .h-head-state[hidden] { display: none; }
+.h-head-sub .h-head-sl { flex: 1; }
+.h-head-top .pj-chip { flex: none; }
+body:not(.rich) .h-head-top .pj-chip .pj-name, body:not(.rich) .h-head-top .pj-chip .pj-sep { display: none; }
+body.rich .h-head-top .pj-chip { flex: 0 1 auto; min-width: 0; max-width: 45%; overflow: hidden; }
+.history.folded .h-head-sub { display: none; }
+.h-head-top > span:empty { display: none; }
+.h-head, .history.folded .h-head { gap: 8px; }

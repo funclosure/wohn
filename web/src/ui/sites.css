@@ -1,0 +1,8 @@
+/* a site a session or a project hosts (FUN-222) */
+.site-link { color: var(--w-lamp-ink, #8a5a06); text-decoration: none; font-weight: 550; white-space: nowrap; }
+.site-link:hover { text-decoration: underline; text-underline-offset: 2px; }
+.now-site { color: var(--w-lamp-ink, #8a5a06); font-weight: 550; }
+.shelf-site { display: inline-flex; align-items: center; text-decoration: none; color: var(--w-lamp-ink, #8a5a06); }
+.shelf-acts .shelf-site { margin-left: 0; }
+.shelf-sites { display: flex; flex-wrap: wrap; gap: 8px; margin: 2px 0 10px; }
+.shelf-sites .shelf-site { margin-left: 0; }

@@ -1,0 +1,26 @@
+/* a session's project (FUN-225). Centred on the text beside it: vertical-align middle (the box's middle at the
+   x-height's), not an offset from the baseline, which put a letter (no picture) lower than a picture (FUN-229) */
+.pj-ic { display: inline-grid; place-items: center; flex: none; width: 15px; height: 15px; border-radius: 4px; overflow: hidden; vertical-align: middle;
+  font: 700 9px/1 var(--w-ui, system-ui); color: #fff; box-shadow: inset 0 0 0 0.5px rgba(0, 0, 0, 0.12); }
+.pj-ic img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.pj-chip { display: inline-flex; align-items: center; gap: 5px; flex: none; max-width: 45%; border-radius: 6px; padding: 1px 4px 1px 2px; margin-left: -2px;
+  font-weight: 550; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 60%, transparent)); cursor: pointer; white-space: nowrap; }
+.pj-chip:hover { background: color-mix(in srgb, var(--ink-c) 6%, transparent); color: var(--ink-c); }
+.pj-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.pj-sep { opacity: 0.55; font-weight: 400; }
+/* on a block's tag: the icon before its name, the project quietly under it */
+.tag .pj-ic { width: 13px; height: 13px; margin-right: 4px; border-radius: 3.5px; font-size: 8px; }
+.tag .proj { display: block; font-size: 10.5px; font-weight: 500; text-align: center; opacity: 0.68; margin-top: -1px; }
+.tag .proj:empty { display: none; }
+/* the small card for one not on the shelf */
+.pj-offer { position: fixed; z-index: 30; display: grid; gap: 6px; padding: 11px 12px; border-radius: 12px; min-width: 200px;
+  background: var(--paper-c); color: var(--ink-c); box-shadow: 0 6px 24px rgba(30, 20, 10, 0.18), 0 1px 3px rgba(30, 20, 10, 0.1); font: 13px/1.35 var(--w-ui, system-ui); }
+.pj-offer[hidden] { display: none; }
+.pj-offer-head { display: flex; align-items: center; gap: 7px; font-size: 14px; }
+.pj-offer-head .pj-ic { width: 20px; height: 20px; font-size: 11px; border-radius: 5px; }
+.pj-offer-sub { font-size: 11.5px; color: color-mix(in srgb, var(--ink-c) 55%, transparent); }
+.pj-offer .pj-add { margin: 2px 0 0; justify-self: start; }
+.pj-offer.with-topics { width: min(320px, calc(100vw - 20px)); }
+.pj-offer.with-topics .pj-add { justify-self: start; margin-top: 4px; }
+.pj-offer.with-topics { grid-template-columns: minmax(0, 1fr); }
+.pj-offer .shelf-row { min-width: 0; }

@@ -1,0 +1,43 @@
+/* An app or project on the shelf (ui/shelf.ts): its name by the pointer, and its card when tapped. */
+.shelf-tip { position: fixed; left: 0; top: 0; z-index: 14; padding: 4px 10px; border-radius: 999px; pointer-events: none;
+  background: color-mix(in srgb, var(--ink-c) 82%, transparent); color: var(--paper-c); font: 500 12.5px/1.3 var(--w-ui, system-ui); white-space: nowrap; }
+.shelf-tip[hidden], .shelf-card[hidden] { display: none; }
+.shelf-card { position: fixed; z-index: 16; width: min(320px, calc(100vw - 20px)); display: grid; gap: 8px; padding: 12px 14px 12px;
+  border-radius: 14px; background: color-mix(in srgb, var(--paper-c) 98%, transparent); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2);
+  color: var(--w-ink, var(--ink-c)); font: 13px/1.4 var(--w-ui, system-ui); animation: shelf-rise 0.16s ease-out; }
+@keyframes shelf-rise { from { opacity: 0; transform: translateY(4px); } }
+.shelf-head { display: flex; align-items: center; gap: 10px; }
+.shelf-icon { flex: none; display: grid; place-items: center; width: 40px; height: 40px; border-radius: 10px; overflow: hidden;
+  color: #fff; font: 600 20px/1 ui-rounded, system-ui; box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.08); }
+.shelf-icon img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.shelf-names { display: grid; min-width: 0; }
+.shelf-names b { font-size: 14.5px; }
+.shelf-folder { color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font: 11.5px/1.3 var(--w-mono, ui-monospace, monospace); overflow: hidden;
+  text-overflow: ellipsis; white-space: nowrap; }
+.shelf-x { margin-left: auto; align-self: flex-start; display: grid; place-items: center; width: 24px; height: 24px; border: 0;
+  border-radius: 50%; background: none; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); cursor: pointer; }
+.shelf-x:hover { background: color-mix(in srgb, var(--ink-c) 7%, transparent); }
+.shelf-x svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.shelf-about { margin: 0; color: color-mix(in srgb, var(--ink-c) 86%, transparent); }
+.shelf-sub { margin-top: 2px; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 11.5px; font-weight: 600; letter-spacing: 0.02em; }
+.shelf-list { display: grid; gap: 2px; }
+.shelf-row { display: flex; align-items: center; gap: 8px; min-height: 30px; }
+.shelf-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: #c9c2b8; }
+.shelf-dot.busy { background: #e0a43a; }
+.shelf-dot.waiting { background: #e06a1c; }
+.shelf-name { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; padding: 0; background: none;
+  color: inherit; font: inherit; font-weight: 500; cursor: pointer; text-align: left; }
+.shelf-name:hover { text-decoration: underline; }
+.shelf-where { margin-left: auto; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 12px; white-space: nowrap; }
+.shelf-btn { margin-left: auto; flex: none; padding: 5px 10px; border: 0; border-radius: 8px; background: color-mix(in srgb, var(--ink-c) 7%, transparent);
+  color: inherit; font: inherit; font-size: 12.5px; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.shelf-btn:hover:not(:disabled) { background: color-mix(in srgb, var(--ink-c) 12%, transparent); }
+.shelf-btn:disabled { opacity: 0.5; cursor: default; }
+.shelf-new { justify-self: start; margin-left: 0; }
+.shelf-acts { display: flex; align-items: center; gap: 8px; }
+.shelf-acts .shelf-new { margin-right: auto; }
+.shelf-off { margin-left: 0; background: none; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-weight: 550; }
+.shelf-off.danger { background: #9a3b1e; color: #fff; }
+/* (its rows inside the card's padding: a long name ends in … before its button, FUN-229) */
+.shelf-list, .shelf-row { min-width: 0; }
+.shelf-name { flex: 1 1 auto; }

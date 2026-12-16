@@ -1,0 +1,414 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Wohn · a character for the screen (FUN-227)</title>
+<style>
+  :root { --paper: #f4eee4; --ink: #2b2420; --quiet: #8a7f74; --line: #e3d9ca; --amber: #d99a1e; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #e9e1d4; color: var(--ink); font: 14px/1.45 -apple-system, "Helvetica Neue", sans-serif;
+    transition: background .4s, color .4s; }
+  body.night { background: #1b1916; color: #e9e1d4; --quiet: #9c9184; --line: #34302b; }
+  header { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px;
+    padding: 12px max(16px, env(safe-area-inset-left)) 12px; background: color-mix(in srgb, currentColor 4%, transparent);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); border-bottom: 1px solid var(--line); }
+  h1 { margin: 0; font-size: 16px; font-weight: 650; margin-right: auto; }
+  .seg { display: inline-flex; border-radius: 999px; padding: 2px; background: color-mix(in srgb, currentColor 8%, transparent); }
+  .seg button { border: 0; background: none; color: inherit; font: inherit; font-size: 13px; padding: 5px 12px; border-radius: 999px; cursor: pointer; }
+  .seg button.on { background: var(--paper); color: var(--ink); box-shadow: 0 1px 3px rgba(0,0,0,.12); }
+  .swatches { display: inline-flex; gap: 6px; }
+  .swatches button { width: 22px; height: 22px; border-radius: 7px; border: 2px solid transparent; cursor: pointer; }
+  .swatches button.on { border-color: currentColor; }
+  label.rm { font-size: 13px; display: inline-flex; gap: 6px; align-items: center; }
+  main { max-width: 1180px; margin: 0 auto; padding: 18px 16px 60px; }
+  .intro { color: var(--quiet); max-width: 760px; margin: 0 0 18px; }
+  section { margin: 0 0 26px; padding: 16px 16px 18px; border-radius: 18px; background: color-mix(in srgb, currentColor 4%, transparent); }
+  section h2 { margin: 0 0 2px; font-size: 18px; }
+  section h2 small { font-size: 12px; font-weight: 500; color: var(--quiet); margin-left: 6px; }
+  section p { margin: 0 0 14px; color: var(--quiet); }
+  .row { display: grid; grid-template-columns: repeat(auto-fill, minmax(196px, 1fr)); gap: 14px; }
+  .cell { display: grid; gap: 8px; justify-items: center; }
+  .cell .name { font-size: 12.5px; font-weight: 600; }
+  .cell .name span { font-weight: 400; color: var(--quiet); }
+  /* the block: felt in its colour, a dark bezel, the screen */
+  .block { position: relative; border-radius: 22px; padding: 16px 18px 18px; background: var(--felt);
+    box-shadow: inset 0 -6px 14px rgba(0,0,0,.18), inset 0 4px 10px rgba(255,255,255,.12), 0 6px 14px rgba(0,0,0,.18); transition: filter .4s; }
+  .bezel { border-radius: 10px; padding: 6px; background: #1e1c1a; }
+  canvas { display: block; border-radius: 4px; }
+  /* (at night only the felt goes dark; the screen glows by itself) */
+  body.night .block { background: color-mix(in srgb, var(--felt) 42%, #0d0b09); box-shadow: inset 0 -6px 14px rgba(0,0,0,.3), 0 6px 14px rgba(0,0,0,.4); }
+  body.night .bezel { box-shadow: 0 0 22px rgba(255, 236, 205, .22); }
+  .small { display: flex; align-items: center; gap: 8px; font-size: 11.5px; color: var(--quiet); }
+  .small .block { border-radius: 9px; padding: 6px 7px 7px; }
+  .small .bezel { border-radius: 4px; padding: 2px; }
+  .small canvas { border-radius: 2px; }
+  @media (max-width: 560px) {   /* (a phone: two to a row, so the states sit side by side) */
+    .row { grid-template-columns: 1fr 1fr; gap: 16px 10px; }
+    section { padding: 14px 10px 16px; }
+    .cell > .block { padding: 10px 11px 12px; border-radius: 16px; }
+    .cell > .block canvas { width: 124px !important; height: auto !important; }
+    .cell .name { font-size: 12px; text-align: center; }
+  }
+  footer { color: var(--quiet); font-size: 12.5px; max-width: 760px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>A character for the screen</h1>
+  <div class="seg" id="light"><button data-v="day" class="on">Day</button><button data-v="night">Night</button></div>
+  <div class="swatches" id="felt"></div>
+  <label class="rm"><input type="checkbox" id="rm"> Reduced motion</label>
+</header>
+<main>
+  <p class="intro"><b>New: Ring + dot</b>, after Loop: a thick ring in the block's colour, and a small amber dot above it
+    that does the acting. Loop, after Line, is Line closed into a loop, in two kinds, pen-drawn and smooth.</p>
+  <p class="intro">Each concept is shown idle and in the four states. Each one appears close up, and small at the size a
+    block's screen is from the chair. A character keeps the block's colour, and the project's icon stays on the name
+    tag. Waiting keeps the soft amber at the screen's edges that the room has now. Nothing here has eyes, a mouth or
+    anything else like a face.</p>
+  <div id="concepts"></div>
+  <footer>FUN-227 · a page to try, not the room. The one they pick goes on the blocks. The context gauge stays on the
+    screen's foot whichever it is.</footer>
+</main>
+<script>
+const W = 240, H = 164, FLOOR = 128;
+const AMBER = "255, 138, 42";
+const FELTS = [["#7d6d22", "olive"], ["#7a4b33", "Wayside"], ["#6b3a55", "plum"], ["#3f6a6a", "teal"], ["#b8582f", "clay"]];
+let felt = FELTS[0][0], still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+const STATES = [["idle", "idle"], ["busy", "working"], ["waiting", "waiting on you"], ["asleep", "asleep"], ["done", "just finished"]];
+const CONCEPTS = [
+  { id: "pebble", name: "Pebble", note: "One soft rounded shape at the screen's foot.",
+    says: { idle: "rests", busy: "rolls and bounces in place", waiting: "stands up tall and sways toward you", asleep: "flattens, breathes slowly", done: "one hop" } },
+  { id: "line", name: "Line", note: "One hand-drawn line.",
+    says: { idle: "lies still", busy: "scribbles", waiting: "curls into a hook", asleep: "a slow, flat wave", done: "draws a tick" } },
+  { id: "loopPen", name: "Loop", extra: "pen-drawn · new", note: "Line, closed into a loop: one hand-drawn stroke, a little wobbly, overlapping where it meets.",
+    says: { idle: "a still, slightly uneven ring", busy: "draws itself round and round, its trail fading", waiting: "stands up into a leaning teardrop", asleep: "slumps flat and breathes", done: "closes clean, fills with a tick, relaxes" } },
+  { id: "loopSmooth", name: "Loop", extra: "smooth · new", note: "The same loop as a clean circle.",
+    says: { idle: "a still ring", busy: "a bright arc runs round it", waiting: "stands up into a leaning teardrop", asleep: "slumps flat and breathes", done: "fills with a tick, relaxes" } },
+  { id: "ringDot", name: "Ring + dot", extra: "the person's pick, going on the blocks", note: "A thick, soft ring in the block's colour, its body, and a small amber dot above it, the part that acts. The dot stays amber in every colour, as the room's mark.",
+    says: { idle: "the dot rests on top, breathing faintly", busy: "the dot orbits the ring, steadily", waiting: "the dot glows and hops gently, toward you", asleep: "the dot sinks into the ring's middle, all dims", done: "the dot pops up once, a small ring of light, and settles" } },
+  { id: "dots", name: "Dots", note: "Three dots acting as one creature.",
+    says: { idle: "sit in a row", busy: "juggle", waiting: "gather and pulse", asleep: "settle", done: "pop, then come back" } },
+  { id: "sprout", name: "Sprout", extra: "a fourth, mine", note: "A small stem with a bud. It grows with the work, and it's still a plant, not a face.",
+    says: { idle: "stands", busy: "sways, its leaves opening and closing", waiting: "its bud lifts and leans toward you", asleep: "droops", done: "the bud opens into a flower, then closes" } },
+];
+
+// ---------- drawing helpers ----------
+const ease = (x) => 0.5 - 0.5 * Math.cos(Math.PI * Math.max(0, Math.min(1, x)));
+const wave = (t, p) => Math.sin((2 * Math.PI * t) / p);
+function shadow(g, x, w, a = 0.1) { g.fillStyle = `rgba(40, 28, 18, ${a})`; g.beginPath(); g.ellipse(x, FLOOR + 3, w / 2, 4, 0, 0, 7); g.fill(); }
+function edgeGlow(g, k) {     // waiting: amber at the screen's edges, as the room has it now
+  if (k <= 0) return;
+  const m = 40;
+  for (const [x0, y0, x1, y1, rx, ry, rw, rh] of [[0, 0, 0, m, 0, 0, W, m], [0, H, 0, H - m, 0, H - m, W, m], [0, 0, m, 0, 0, 0, m, H], [W, 0, W - m, 0, W - m, 0, m, H]]) {
+    const gr = g.createLinearGradient(x0, y0, x1, y1);
+    gr.addColorStop(0, `rgba(${AMBER}, ${0.55 * k})`); gr.addColorStop(1, `rgba(${AMBER}, 0)`);
+    g.fillStyle = gr; g.fillRect(rx, ry, rw, rh);
+  }
+}
+function zzz(g, x, y, t, c) {  // asleep: small z's drifting up and fading
+  g.fillStyle = c; g.textAlign = "center"; g.textBaseline = "middle";
+  for (let i = 0; i < 2; i++) {
+    const p = still ? 0.35 + i * 0.3 : ((t / 3.4) + i / 2) % 1;
+    g.globalAlpha = 0.55 * Math.sin(Math.PI * p);
+    g.font = `600 ${12 + 6 * p}px -apple-system, sans-serif`;
+    g.fillText("z", x + 10 * p + i * 4, y - 26 * p);
+  }
+  g.globalAlpha = 1;
+}
+const cyc = (t, p) => (t % p) / p;   // where in a repeating "just finished" we are (the demo plays it every few seconds)
+
+// ---------- the four ----------
+const DRAW = {
+  pebble(g, s, t, c) {
+    let w = 72, h = 50, y = 0, tilt = 0;
+    if (s === "busy") {
+      const b = still ? 0.5 : Math.abs(Math.sin(Math.PI * t / 0.95));
+      y = -10 * b; tilt = still ? 0.12 : 0.16 * Math.sin(2 * Math.PI * t / 1.9);
+      const sq = 1 - b; w *= 1 + 0.07 * sq; h *= 1 - 0.08 * sq;
+    } else if (s === "waiting") {
+      const k = still ? 0.5 : 0.5 + 0.5 * wave(t, 2.8);
+      w = 54; h = 74 + 4 * k; tilt = still ? 0.08 : 0.11 * wave(t, 2.8);
+      const sc = 1 + 0.05 * k; w *= sc; h *= sc;
+    } else if (s === "asleep") {
+      w = 90; h = 32 * (1 + (still ? 0 : 0.06 * wave(t, 4.2)));
+    } else if (s === "done") {
+      const p = still ? 0.3 : cyc(t, 3.2), hop = p < 0.32 ? Math.sin(Math.PI * p / 0.32) : 0;
+      y = -34 * hop; h *= 1 + 0.12 * hop; w *= 1 - 0.06 * hop;
+      if (p > 0.3 && p < 0.42 && !still) { const q = (p - 0.3) / 0.12; w *= 1 + 0.12 * Math.sin(Math.PI * q); h *= 1 - 0.12 * Math.sin(Math.PI * q); }
+    }
+    shadow(g, W / 2, w * (1 + y / 90), 0.12);
+    g.save(); g.translate(W / 2, FLOOR + y); g.rotate(tilt);
+    g.fillStyle = c; g.beginPath();
+    // (a pebble: rounder on top, a little flat where it sits)
+    g.moveTo(-w / 2, -h * 0.38);
+    g.bezierCurveTo(-w / 2, -h * 1.02, w / 2, -h * 1.02, w / 2, -h * 0.38);
+    g.bezierCurveTo(w / 2, -h * 0.02, w * 0.36, 0, 0, 0);
+    g.bezierCurveTo(-w * 0.36, 0, -w / 2, -h * 0.02, -w / 2, -h * 0.38);
+    g.fill();
+    g.fillStyle = "rgba(255,255,255,.16)"; g.beginPath(); g.ellipse(-w * 0.16, -h * 0.68, w * 0.16, h * 0.1, -0.4, 0, 7); g.fill();
+    g.restore();
+    if (s === "asleep") zzz(g, W / 2 + 52, FLOOR - 40, t, c);
+  },
+  line(g, s, t, c) {
+    g.strokeStyle = c; g.lineWidth = 5; g.lineCap = "round"; g.lineJoin = "round";
+    const cy = 96;
+    if (s === "idle") { g.beginPath(); g.moveTo(70, cy); g.bezierCurveTo(100, cy - 3, 140, cy + 3, 170, cy); g.stroke(); }
+    else if (s === "busy") {
+      // a pen at work: its trail fades behind it
+      const at = (u) => [W / 2 + 64 * Math.sin(2 * Math.PI * u / 2.2), cy - 8 + 16 * Math.sin(2 * Math.PI * u / 0.52) + 5 * Math.sin(2 * Math.PI * u / 0.9)];
+      const end = still ? 1.1 : t, N = 70;
+      for (let i = 1; i < N; i++) {
+        const u0 = end - 1.2 * (1 - (i - 1) / N), u1 = end - 1.2 * (1 - i / N);
+        const [x0, y0] = at(u0), [x1, y1] = at(u1);
+        g.globalAlpha = Math.pow(i / N, 1.6); g.beginPath(); g.moveTo(x0, y0); g.lineTo(x1, y1); g.stroke();
+      }
+      g.globalAlpha = 1;
+    } else if (s === "waiting") {
+      // a hook, up from the floor and over, leaning toward you
+      const sway = still ? 0.06 : 0.1 * wave(t, 2.8), lift = still ? 0 : 3 * (0.5 + 0.5 * wave(t, 2.8));
+      g.save(); g.translate(W / 2 - 6, FLOOR); g.rotate(sway);
+      g.beginPath(); g.moveTo(0, 0); g.bezierCurveTo(0, -40, -2, -70 - lift, 18, -86 - lift);
+      g.bezierCurveTo(38, -98 - lift, 52, -74 - lift, 36, -62 - lift); g.stroke();
+      g.restore();
+    } else if (s === "asleep") {
+      const a = 5 + (still ? 0 : 1.5 * wave(t, 4.2));
+      g.beginPath();
+      for (let x = 60; x <= 180; x += 3) { const y = cy + 12 + a * Math.sin(x * 0.055 - (still ? 0 : t * 2 * Math.PI / 5)); x === 60 ? g.moveTo(x, y) : g.lineTo(x, y); }
+      g.stroke(); zzz(g, 196, cy - 14, t, c);
+    } else if (s === "done") {
+      const p = still ? 1 : cyc(t, 3.4);
+      const draw = still ? 1 : Math.min(1, p / 0.28), fade = still ? 0 : p > 0.82 ? (p - 0.82) / 0.18 : 0;
+      const pts = [[88, 86], [112, 110], [156, 58]];
+      const L1 = Math.hypot(24, 24), L2 = Math.hypot(44, 52), Ld = (L1 + L2) * ease(draw);
+      g.globalAlpha = 1 - fade;
+      g.beginPath(); g.moveTo(...pts[0]);
+      if (Ld <= L1) g.lineTo(88 + 24 * Ld / L1, 86 + 24 * Ld / L1);
+      else { g.lineTo(...pts[1]); const k = (Ld - L1) / L2; g.lineTo(112 + 44 * k, 110 - 52 * k); }
+      g.stroke(); g.globalAlpha = 1;
+      if (fade > 0) { g.globalAlpha = fade; g.beginPath(); g.moveTo(70, cy); g.bezierCurveTo(100, cy - 3, 140, cy + 3, 170, cy); g.stroke(); g.globalAlpha = 1; }
+    }
+  },
+  loopPen(g, s, t, c) { loop(g, s, t, c, 1); },
+  loopSmooth(g, s, t, c) { loop(g, s, t, c, 0); },
+  ringDot(g, s, t, c) { ringDot(g, s, t, c); },
+  dots(g, s, t, c) {
+    const R = 9;
+    const dot = (x, y, r = R, ry = r) => { g.fillStyle = c; g.beginPath(); g.ellipse(x, y, r, ry, 0, 0, 7); g.fill(); };
+    g.fillStyle = c;
+    if (s === "idle") { for (let i = 0; i < 3; i++) { shadow(g, W / 2 + (i - 1) * 24, 16, 0.08); dot(W / 2 + (i - 1) * 24, FLOOR - R); } }
+    else if (s === "busy") {
+      for (let i = 0; i < 3; i++) {
+        const th = 2 * Math.PI * ((still ? 0.2 : t / 1.6) + i / 3);
+        const up = Math.max(0, Math.sin(th));
+        dot(W / 2 + 34 * Math.cos(th), FLOOR - R - 4 - 56 * up + 3 * Math.min(0, Math.sin(th)));
+      }
+      shadow(g, W / 2, 80, 0.07);
+    } else if (s === "waiting") {
+      const k = still ? 0.5 : 0.5 + 0.5 * wave(t, 2.6), sc = 1 + 0.12 * k, cy = 86;
+      const pts = [[-11, 6], [11, 6], [0, -12]];
+      for (const [x, y] of pts) dot(W / 2 + x * (1 - 0.15 * k), cy + y * (1 - 0.15 * k), R * sc);
+    } else if (s === "asleep") {
+      for (let i = 0; i < 3; i++) {
+        const b = still ? 0 : wave(t - i * 0.5, 4.2);
+        shadow(g, W / 2 + (i - 1) * 22, 20, 0.08); dot(W / 2 + (i - 1) * 22, FLOOR - 6 - b * 0.6, 11 + b * 0.4, 6.5 + b * 0.6);
+      }
+      zzz(g, W / 2 + 50, FLOOR - 30, t, c);
+    } else if (s === "done") {
+      const p = still ? 0.12 : cyc(t, 3.2);
+      const out = p < 0.14 ? ease(p / 0.14) : p < 0.6 ? 1 - ease((p - 0.14) / 0.46) : 0;
+      const cy = FLOOR - R - 30 * out;
+      for (let i = 0; i < 3; i++) {
+        const a = -Math.PI / 2 + (i - 1) * 1.15;
+        dot(W / 2 + (i - 1) * 24 * (1 - out) + 40 * out * Math.cos(a), cy + 34 * out * Math.sin(a) + (1 - out) * 0, R * (1 - 0.15 * out));
+      }
+      if (out > 0.05) {        // a few short sparks, gone as they come back
+        g.strokeStyle = c; g.lineWidth = 3; g.lineCap = "round"; g.globalAlpha = out;
+        for (let i = 0; i < 5; i++) { const a = -Math.PI / 2 + (i - 2) * 0.6, r0 = 46 * out + 12, r1 = r0 + 9; g.beginPath(); g.moveTo(W / 2 + r0 * Math.cos(a), cy + r0 * Math.sin(a)); g.lineTo(W / 2 + r1 * Math.cos(a), cy + r1 * Math.sin(a)); g.stroke(); }
+        g.globalAlpha = 1;
+      }
+      if (out < 0.2) shadow(g, W / 2, 70, 0.07);
+    }
+  },
+  sprout(g, s, t, c) {
+    const x0 = W / 2;
+    let len = 64, bend = 0, leaf = 0.5, bud = 7, open = 0;
+    if (s === "busy") { bend = still ? 0.12 : 0.16 * wave(t, 2.2); leaf = still ? 0.7 : 0.45 + 0.4 * (0.5 + 0.5 * wave(t, 1.6)); }
+    else if (s === "waiting") { const k = still ? 0.5 : 0.5 + 0.5 * wave(t, 2.8); len = 80 + 4 * k; bend = still ? -0.14 : -0.12 - 0.06 * k; bud = 8.5 + 1.5 * k; leaf = 0.6; }
+    else if (s === "asleep") { len = 52; bend = 1.25 + (still ? 0 : 0.05 * wave(t, 4.2)); leaf = 0.15; }
+    else if (s === "done") { const p = still ? 0.5 : cyc(t, 3.6); open = still ? 1 : p < 0.2 ? ease(p / 0.2) : p < 0.72 ? 1 : 1 - ease((p - 0.72) / 0.2); leaf = 0.6 + 0.2 * open; }
+    // the stem: a curve from the floor, bending over by `bend`
+    const P = (u) => { const a = bend * u * u; return [x0 + len * 0.55 * Math.sin(a) * u * 1.2, FLOOR - len * u * Math.cos(a * 0.9)]; };
+    shadow(g, x0, 30, 0.1);
+    g.strokeStyle = c; g.lineWidth = 5; g.lineCap = "round"; g.beginPath();
+    for (let i = 0; i <= 24; i++) { const [x, y] = P(i / 24); i ? g.lineTo(x, y) : g.moveTo(x, y); }
+    g.stroke();
+    // two leaves, opening by `leaf`
+    g.fillStyle = c;
+    for (const side of [-1, 1]) {
+      const [lx, ly] = P(0.42), ang = side * (0.3 + 1.0 * leaf) - Math.PI / 2 + bend * 0.3;
+      g.save(); g.translate(lx, ly); g.rotate(ang); g.beginPath(); g.ellipse(0, -13, 6, 14, 0, 0, 7); g.fill(); g.restore();
+    }
+    // the bud (or, just finished, a small flower)
+    const [bx, by] = P(1);
+    if (open > 0.02) {
+      for (let i = 0; i < 5; i++) { const a = (i / 5) * 2 * Math.PI - Math.PI / 2; g.beginPath(); g.ellipse(bx + Math.cos(a) * 9 * open, by + Math.sin(a) * 9 * open, 6.5 * open + 2, 6.5 * open + 2, 0, 0, 7); g.fill(); }
+      g.fillStyle = "#f4eee4"; g.beginPath(); g.arc(bx, by, 4.5 * open, 0, 7); g.fill();
+    } else { g.beginPath(); g.ellipse(bx, by, bud * 0.8, bud, bend * 0.8, 0, 7); g.fill(); }
+    if (s === "asleep") zzz(g, x0 + 54, FLOOR - 52, t, c);
+  },
+};
+
+// ---------- Loop: Line, closed (the person: "I like the line, but instead of a line, can that be a loop (or circle)") ----------
+// a ring standing on the floor; `rough` 1 is pen-drawn (uneven, the stroke runs on past where it began), 0 a clean circle
+function loop(g, s, t, c, rough) {
+  g.strokeStyle = c; g.fillStyle = c; g.lineWidth = 5; g.lineCap = "round"; g.lineJoin = "round";
+  let rx = 33, ry = 31, cx = W / 2, lean = 0, tear = 0, phase = 0.7;
+  if (s === "waiting") { const k = still ? 0.5 : 0.5 + 0.5 * wave(t, 2.8); rx = 25 - 1.5 * k; ry = 41 + 4 * k; tear = 0.55; lean = still ? 0.1 : 0.06 + 0.08 * k; }
+  if (s === "asleep") { const b = still ? 0 : wave(t, 4.2); rx = 45 + b; ry = 12 + 1.6 * b; }
+  if (s === "busy" && rough) phase = 0.7 + 0.35 * Math.floor(t / 1.7);        // (each pass a little different: scribbled)
+  const cy = FLOOR - ry - 3;
+  // a point on the ring at angle a (0 at the bottom, going round), wobbling when pen-drawn, pointed at the top as a teardrop
+  const at = (a, drift = 0) => {
+    let r = 1 + rough * (0.05 * Math.sin(3 * a + phase) + 0.03 * Math.sin(5 * a + 2 * phase)) - drift;
+    let x = Math.sin(a) * rx * r, y = Math.cos(a) * ry * r;
+    if (tear) { const up = Math.max(0, -Math.cos(a)), down = Math.max(0, Math.cos(a)); x *= (1 - tear * up * up) * (1 + 0.4 * down * down); y -= tear * 6 * up * up; }
+    // (leaning toward you: the top sways, the foot stays put)
+    const h = (cy + y - FLOOR) / (2 * ry);
+    return [cx + x - lean * h * 60, cy + y];
+  };
+  const stroke = (a0, a1, alpha = (u) => 1) => {
+    const N = Math.max(8, Math.round(Math.abs(a1 - a0) * 18));
+    for (let i = 1; i <= N; i++) {
+      const u0 = (i - 1) / N, u1 = i / N, a = a0 + (a1 - a0) * u0, b = a0 + (a1 - a0) * u1;
+      // (pen-drawn, the stroke runs on past where it began, a little inside it)
+      const d0 = rough ? Math.max(0, a - 2 * Math.PI) * 0.06 : 0, d1 = rough ? Math.max(0, b - 2 * Math.PI) * 0.06 : 0;
+      g.globalAlpha = alpha(u1); g.beginPath(); g.moveTo(...at(a, d0)); g.lineTo(...at(b, d1)); g.stroke();
+    }
+    g.globalAlpha = 1;
+  };
+  const whole = rough ? 2 * Math.PI + 0.45 : 2 * Math.PI;
+  shadow(g, cx, rx * 1.6, 0.08);
+  if (s === "idle" || s === "waiting" || s === "asleep") {
+    stroke(0.2, 0.2 + whole);
+    if (s === "asleep") zzz(g, cx + rx + 12, cy - 18, t, c);
+  } else if (s === "busy") {
+    const head = (still ? 1.2 : t / 1.7) * 2 * Math.PI;
+    if (rough) stroke(head - 2 * Math.PI * 0.95, head, (u) => Math.pow(u, 1.5));   // (the pen's trail, fading behind it)
+    else {
+      stroke(0, 2 * Math.PI, () => 0.22);                                         // (a faint ring, a bright arc running round)
+      stroke(head - 1.6, head, (u) => Math.pow(u, 1.2));
+    }
+  } else if (s === "done") {
+    const p = still ? 0.55 : cyc(t, 3.6);
+    const draw = still ? 1 : Math.min(1, p / 0.3), fill = still ? 1 : p < 0.3 ? 0 : p < 0.42 ? ease((p - 0.3) / 0.12) : p < 0.78 ? 1 : 1 - ease((p - 0.78) / 0.18);
+    // it closes clean (a true circle, whichever kind), fills, and a tick shows in it; then back to its own ring
+    const rough0 = rough; rough = rough * (1 - Math.max(draw >= 1 ? 1 : 0, fill));
+    if (fill > 0) { g.fillStyle = c; g.globalAlpha = 0.9 * fill; g.beginPath(); for (let i = 0; i <= 48; i++) { const [x, y] = at((i / 48) * 2 * Math.PI); i ? g.lineTo(x, y) : g.moveTo(x, y); } g.fill(); g.globalAlpha = 1; }
+    stroke(0.2, 0.2 + (rough ? whole : 2 * Math.PI) * ease(draw));
+    if (fill > 0.05) {
+      g.strokeStyle = "#f4eee4"; g.globalAlpha = fill; g.lineWidth = 5;
+      g.beginPath(); g.moveTo(cx - 13, cy + 1); g.lineTo(cx - 4, cy + 10); g.lineTo(cx + 14, cy - 10); g.stroke(); g.globalAlpha = 1;
+    }
+    rough = rough0;
+  }
+}
+
+// ---------- Ring + dot (the person: "how about the think ring with dot on top") ----------
+const DOT = "#e49a2c", GLOW = "255, 176, 70";
+function ringDot(g, s, t, c) {
+  const R = 25, TH = 13, cx = W / 2, cy = FLOOR - R - TH / 2 - 2, top = cy - R - TH / 2 - 10;
+  const asleep = s === "asleep";
+  // the ring: thick, flat and solid (the person: the light along its inside "looks a bit weird"), its soft shadow under it
+  shadow(g, cx, 2 * R + 14, 0.1);
+  g.globalAlpha = asleep ? 0.62 : 1;
+  g.strokeStyle = c; g.lineWidth = TH; g.beginPath(); g.arc(cx, cy, R, 0, 7); g.stroke();
+  g.globalAlpha = 1;
+  const dot = (x, y, r, a = 1, glow = 0) => {
+    if (glow > 0) { const gr = g.createRadialGradient(x, y, 0, x, y, r * 4); gr.addColorStop(0, `rgba(${GLOW}, ${0.55 * glow})`); gr.addColorStop(1, `rgba(${GLOW}, 0)`); g.fillStyle = gr; g.beginPath(); g.arc(x, y, r * 4, 0, 7); g.fill(); }
+    g.globalAlpha = a; g.fillStyle = DOT; g.beginPath(); g.arc(x, y, r, 0, 7); g.fill(); g.globalAlpha = 1;
+  };
+  const r0 = 6.5;
+  if (s === "idle") dot(cx, top, r0 * (1 + (still ? 0 : 0.06 * wave(t, 4.2))), still ? 1 : 0.88 + 0.12 * (0.5 + 0.5 * wave(t, 4.2)));
+  else if (s === "busy") {
+    // round the ring, outside it, a turn every 2.4 s; a faint amber trail behind
+    const a = (still ? 0 : (t / 2.4) * 2 * Math.PI) - Math.PI / 2, rr = R + TH / 2 + 10;
+    g.lineCap = "round"; g.lineWidth = 4;
+    for (let i = 1; i <= 16; i++) { const a0 = a - (i / 16) * 1.3, a1 = a - ((i - 1) / 16) * 1.3; g.strokeStyle = `rgba(${GLOW}, ${0.35 * (1 - i / 16)})`; g.beginPath(); g.arc(cx, cy, rr, a0, a1); g.stroke(); }
+    dot(cx + rr * Math.cos(a), cy + rr * Math.sin(a), r0);
+  } else if (s === "waiting") {
+    const h = still ? 0.5 : Math.abs(Math.sin(Math.PI * t / 1.5));
+    dot(cx, top - 9 * h, r0 * (1 + 0.14 * h), 1, still ? 0.8 : 0.55 + 0.45 * h);
+  } else if (asleep) {
+    dot(cx, cy + (still ? 0 : 0.8 * wave(t, 4.2)), r0 * 0.85, 0.55);
+    zzz(g, cx + R + 18, cy - 22, t, c);
+  } else if (s === "done") {
+    const p = still ? 0.16 : cyc(t, 3.2);
+    const up = p < 0.16 ? Math.sin((Math.PI / 2) * (p / 0.16)) : p < 0.42 ? 1 - ease((p - 0.16) / 0.26) : 0;
+    const y = top - 22 * up;
+    if (p > 0.12 && p < 0.5 || still) {     // a small ring of light, spreading from it at the top of its hop
+      const q = still ? 0.45 : (p - 0.12) / 0.38;
+      g.strokeStyle = `rgba(${GLOW}, ${0.8 * (1 - q)})`; g.lineWidth = 2.5; g.beginPath(); g.arc(cx, top - 22 * (still ? 1 : Math.max(up, 0.3)), 8 + 16 * q, 0, 7); g.stroke();
+    }
+    dot(cx, still ? top - 22 : y, r0, 1, up * 0.6);
+  }
+}
+
+// ---------- the page ----------
+const canvases = [];
+function screen(concept, state, cssW) {
+  const cv = document.createElement("canvas"), dpr = Math.min(2, devicePixelRatio || 1);
+  const cssH = Math.round(cssW * H / W);
+  cv.width = Math.round(cssW * dpr); cv.height = Math.round(cssH * dpr); cv.style.width = cssW + "px"; cv.style.height = cssH + "px";
+  canvases.push({ cv, g: cv.getContext("2d"), concept, state, k: cv.width / W });
+  const blk = document.createElement("div"); blk.className = "block";
+  const bz = document.createElement("div"); bz.className = "bezel"; bz.append(cv); blk.append(bz);
+  return blk;
+}
+const root = document.getElementById("concepts");
+for (const c of CONCEPTS) {
+  const sec = document.createElement("section");
+  sec.innerHTML = `<h2>${c.name}${c.extra ? `<small>${c.extra}</small>` : ""}</h2><p>${c.note}</p>`;
+  const row = document.createElement("div"); row.className = "row";
+  for (const [st, label] of STATES) {
+    const cell = document.createElement("div"); cell.className = "cell";
+    const nm = document.createElement("div"); nm.className = "name"; nm.innerHTML = `${label} <span>· ${c.says[st]}</span>`;
+    const small = document.createElement("div"); small.className = "small"; small.append(screen(c.id, st, 50), "at the desk");
+    cell.append(screen(c.id, st, 150), nm, small);
+    row.append(cell);
+  }
+  sec.append(row); root.append(sec);
+}
+function frame(now) {
+  const t = now / 1000;
+  const night = document.body.classList.contains("night");
+  for (const x of canvases) {
+    const g = x.g; g.setTransform(x.k, 0, 0, x.k, 0, 0);
+    g.fillStyle = night ? "#f1e6d2" : "#f3ede3"; g.fillRect(0, 0, W, H);
+    if (x.state === "waiting") edgeGlow(g, still ? 0.7 : 0.45 + 0.4 * (0.5 - 0.5 * Math.cos(2 * Math.PI * t / 2.6)));
+    // (a third bigger than drawn, standing a little lower: readable from the chair)
+    g.translate(W / 2, FLOOR + 8); g.scale(1.3, 1.3); g.translate(-W / 2, -FLOOR);
+    DRAW[x.concept](g, x.state, t, felt);
+  }
+  requestAnimationFrame(frame);
+}
+requestAnimationFrame(frame);
+
+// ---------- the controls ----------
+const fEl = document.getElementById("felt");
+for (const [hex, name] of FELTS) {
+  const b = document.createElement("button"); b.style.background = hex; b.title = name; if (hex === felt) b.classList.add("on");
+  b.onclick = () => { felt = hex; document.body.style.setProperty("--felt", hex); [...fEl.children].forEach((x) => x.classList.toggle("on", x === b)); };
+  fEl.append(b);
+}
+document.body.style.setProperty("--felt", felt);
+const light = document.getElementById("light");
+const setLight = (v) => { document.body.classList.toggle("night", v === "night"); [...light.children].forEach((b) => b.classList.toggle("on", b.dataset.v === v)); };
+light.onclick = (e) => { const v = e.target.dataset?.v; if (v) setLight(v); };
+const h = new Date().getHours(); if (h >= 19 || h < 6) setLight("night");
+const rm = document.getElementById("rm"); rm.checked = still; rm.onchange = () => { still = rm.checked; };
+</script>
+</body>
+</html>

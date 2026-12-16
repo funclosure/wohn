@@ -1,0 +1,101 @@
+[
+  {
+    "turnId": "01a27dcd-c72b-7743-9f46-5e92a177f5ea",
+    "item": {
+      "type": "userMessage",
+      "id": "01a27dcd-c741-7c12-9e63-4ee89fb3a1fb",
+      "clientId": "107a7ccb-1228-4d49-973c-2d715baff9fc",
+      "content": [
+        {
+          "type": "text",
+          "text": "hello from the terminal",
+          "text_elements": []
+        }
+      ],
+      "startedAtMs": 1797406967618,
+      "completedAtMs": 1797406967618
+    },
+    "startedAtMs": 1797406967618,
+    "completedAtMs": 1797406967618
+  },
+  {
+    "turnId": "01a27dcd-c72b-7743-9f46-5e92a177f5ea",
+    "item": {
+      "type": "agentMessage",
+      "moderation": null,
+      "id": "msg_1",
+      "text": "pong: hello from the terminal",
+      "phase": null,
+      "memoryCitation": null,
+      "delivery": null,
+      "questions": null,
+      "startedAtMs": 1797406967622,
+      "completedAtMs": 1797406967622
+    },
+    "startedAtMs": 1797406967622,
+    "completedAtMs": 1797406967622
+  },
+  {
+    "turnId": "01a27dcd-dc62-7043-adf8-b8a022da8a05",
+    "item": {
+      "type": "userMessage",
+      "id": "01a27dcd-dc6e-7f00-acf4-3a73e9399658",
+      "clientId": "f1342bc1-abcb-4e3e-853e-c64311af423c",
+      "content": [
+        {
+          "type": "text",
+          "text": "RUN: touch approved.txt",
+          "text_elements": []
+        }
+      ],
+      "startedAtMs": 1797406973039,
+      "completedAtMs": 1797406973039
+    },
+    "startedAtMs": 1797406973039,
+    "completedAtMs": 1797406973039
+  },
+  {
+    "turnId": "01a27dcd-dc62-7043-adf8-b8a022da8a05",
+    "item": {
+      "type": "commandExecution",
+      "id": "call_3",
+      "pluginId": null,
+      "scriptPath": null,
+      "command": "/bin/zsh -lc 'touch approved.txt'",
+      "cwd": "/tmp/scratch",
+      "processId": "61696",
+      "source": "unifiedExecStartup",
+      "status": "completed",
+      "commandActions": [
+        {
+          "type": "unknown",
+          "command": "touch approved.txt"
+        }
+      ],
+      "aggregatedOutput": null,
+      "exitCode": 0,
+      "durationMs": 0,
+      "startedAtMs": 1797406973051,
+      "completedAtMs": 1797406980624
+    },
+    "startedAtMs": 1797406973051,
+    "completedAtMs": 1797406980624
+  },
+  {
+    "turnId": "01a27dcd-dc62-7043-adf8-b8a022da8a05",
+    "item": {
+      "type": "agentMessage",
+      "moderation": null,
+      "id": "msg_4",
+      "text": "done: Chunk ID: a93c72\nWall time: 0.0000 seconds\nProcess exited wi",
+      "phase": null,
+      "memoryCitation": null,
+      "delivery": null,
+      "questions": null,
+      "startedAtMs": 1797406980629,
+      "completedAtMs": 1797406980629
+    },
+    "startedAtMs": 1797406980629,
+    "completedAtMs": 1797406980629
+  }
+]

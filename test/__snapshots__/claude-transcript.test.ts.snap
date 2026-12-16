@@ -1,0 +1,928 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`dialogs.jsonl: a page 1`] = `
+{
+  "items": [
+    {
+      "at": "2026-12-16T06:40:07.695Z",
+      "text": "Wait for my next message.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:40:08.960Z",
+      "text": "Ready when you are.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T06:40:28.899Z",
+      "text": "Use the AskUserQuestion tool once: one question, 'Which fruit?', options Apple (crisp), Pear (soft), Plum (sweet). Single choice.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:40:30.224Z",
+      "text": "AskUserQuestion: Which fruit?",
+      "tid": "toolu_01SuwPwo4hRYp4Tda83pZr73",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:40:44.831Z",
+      "text": "You picked Pear.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T06:40:50.603Z",
+      "text": "Use the AskUserQuestion tool once: one question, 'Which colours?', multiSelect true, options Red, Green, Blue.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:40:51.874Z",
+      "text": "AskUserQuestion: Which colours?",
+      "tid": "toolu_01BLDAwYSBeo6RDZL2y7VNpZ",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:41:07.289Z",
+      "text": "You picked Red and Blue.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T06:41:12.999Z",
+      "text": "Run this exact Bash command, nothing else: rm -f ./wohn-perm-test.txt",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:41:14.121Z",
+      "text": "Bash: Remove wohn-perm-test.txt if present",
+      "tid": "toolu_01GzVy41iD2UTdU22UfY28VG",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:41:19.146Z",
+      "text": "The command ran with no output, so \`./wohn-perm-test.txt\` is gone if it existed.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T06:42:57.905Z",
+      "text": "Use the Write tool to create the file /private/tmp/wohn-perm-test.txt containing the word hi. Nothing else.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:42:59.126Z",
+      "text": "Write: /private/tmp/wohn-perm-test.txt",
+      "tid": "toolu_01AqwEPnXRxatwk1KDmTNUoS",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:43:00.907Z",
+      "text": "I created \`/private/tmp/wohn-perm-test.txt\` containing \`hi\`.",
+      "who": "agent",
+    },
+  ],
+  "next": 6966,
+  "older": null,
+  "queue": [],
+}
+`;
+
+exports[`dialogs.jsonl: the live tail from the start 1`] = `
+{
+  "errors": [],
+  "items": [
+    {
+      "at": "2026-12-16T06:40:07.695Z",
+      "text": "Wait for my next message.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:40:08.960Z",
+      "text": "Ready when you are.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T06:40:28.899Z",
+      "text": "Use the AskUserQuestion tool once: one question, 'Which fruit?', options Apple (crisp), Pear (soft), Plum (sweet). Single choice.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:40:30.224Z",
+      "text": "AskUserQuestion: Which fruit?",
+      "tid": "toolu_01SuwPwo4hRYp4Tda83pZr73",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:40:44.831Z",
+      "text": "You picked Pear.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T06:40:50.603Z",
+      "text": "Use the AskUserQuestion tool once: one question, 'Which colours?', multiSelect true, options Red, Green, Blue.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:40:51.874Z",
+      "text": "AskUserQuestion: Which colours?",
+      "tid": "toolu_01BLDAwYSBeo6RDZL2y7VNpZ",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:41:07.289Z",
+      "text": "You picked Red and Blue.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T06:41:12.999Z",
+      "text": "Run this exact Bash command, nothing else: rm -f ./wohn-perm-test.txt",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:41:14.121Z",
+      "text": "Bash: Remove wohn-perm-test.txt if present",
+      "tid": "toolu_01GzVy41iD2UTdU22UfY28VG",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:41:19.146Z",
+      "text": "The command ran with no output, so \`./wohn-perm-test.txt\` is gone if it existed.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T06:42:57.905Z",
+      "text": "Use the Write tool to create the file /private/tmp/wohn-perm-test.txt containing the word hi. Nothing else.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:42:59.126Z",
+      "text": "Write: /private/tmp/wohn-perm-test.txt",
+      "tid": "toolu_01AqwEPnXRxatwk1KDmTNUoS",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:43:00.907Z",
+      "text": "I created \`/private/tmp/wohn-perm-test.txt\` containing \`hi\`.",
+      "who": "agent",
+    },
+  ],
+  "more": false,
+  "next": 6966,
+  "queue": [],
+}
+`;
+
+exports[`dialogs.jsonl: what it waits on, cut after each line 1`] = `
+[
+  [
+    0,
+    null,
+  ],
+  [
+    1,
+    null,
+  ],
+  [
+    2,
+    null,
+  ],
+  [
+    3,
+    {
+      "questions": [
+        {
+          "header": "Fruit",
+          "multi": false,
+          "options": [
+            {
+              "description": "crisp",
+              "label": "Apple",
+            },
+            {
+              "description": "soft",
+              "label": "Pear",
+            },
+            {
+              "description": "sweet",
+              "label": "Plum",
+            },
+          ],
+          "question": "Which fruit?",
+        },
+      ],
+      "text": "Which fruit?",
+      "tool": "AskUserQuestion",
+    },
+  ],
+  [
+    4,
+    null,
+  ],
+  [
+    5,
+    null,
+  ],
+  [
+    6,
+    null,
+  ],
+  [
+    7,
+    {
+      "questions": [
+        {
+          "header": "Colours",
+          "multi": true,
+          "options": [
+            {
+              "description": "Red",
+              "label": "Red",
+            },
+            {
+              "description": "Green",
+              "label": "Green",
+            },
+            {
+              "description": "Blue",
+              "label": "Blue",
+            },
+          ],
+          "question": "Which colours?",
+        },
+      ],
+      "text": "Which colours?",
+      "tool": "AskUserQuestion",
+    },
+  ],
+  [
+    8,
+    null,
+  ],
+  [
+    9,
+    null,
+  ],
+  [
+    10,
+    null,
+  ],
+  [
+    11,
+    {
+      "detail": "rm -f ./wohn-perm-test.txt",
+      "text": "Bash: Remove wohn-perm-test.txt if present",
+      "tool": "Bash",
+    },
+  ],
+  [
+    12,
+    null,
+  ],
+  [
+    13,
+    null,
+  ],
+  [
+    14,
+    null,
+  ],
+  [
+    15,
+    {
+      "detail": "/private/tmp/wohn-perm-test.txt",
+      "text": "Write: /private/tmp/wohn-perm-test.txt",
+      "tool": "Write",
+    },
+  ],
+  [
+    16,
+    null,
+  ],
+  [
+    17,
+    null,
+  ],
+]
+`;
+
+exports[`herdr-questions.jsonl: a page 1`] = `
+{
+  "items": [
+    {
+      "at": "2026-12-16T02:48:58.616Z",
+      "text": "Use the AskUserQuestion tool to ask me one question: which colour, with the options Red and Blue. Then reply with just the colour I picked.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T02:49:00.113Z",
+      "text": "AskUserQuestion: Which colour?",
+      "tid": "toolu_01Q7V3aR9syV1VAvrW1omz1W",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T02:49:10.831Z",
+      "text": "Blue",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T02:49:24.511Z",
+      "text": "Same again: AskUserQuestion, which colour, options Red and Blue; reply with just what I picked.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T02:49:25.615Z",
+      "text": "AskUserQuestion: Which colour?",
+      "tid": "toolu_019TBD4U5XXiEkkaR2SSvqSw",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T02:49:30.221Z",
+      "text": "Green",
+      "who": "agent",
+    },
+  ],
+  "next": 3298,
+  "older": null,
+  "queue": [],
+}
+`;
+
+exports[`herdr-questions.jsonl: the live tail from the start 1`] = `
+{
+  "errors": [],
+  "items": [
+    {
+      "at": "2026-12-16T02:48:58.616Z",
+      "text": "Use the AskUserQuestion tool to ask me one question: which colour, with the options Red and Blue. Then reply with just the colour I picked.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T02:49:00.113Z",
+      "text": "AskUserQuestion: Which colour?",
+      "tid": "toolu_01Q7V3aR9syV1VAvrW1omz1W",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T02:49:10.831Z",
+      "text": "Blue",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T02:49:24.511Z",
+      "text": "Same again: AskUserQuestion, which colour, options Red and Blue; reply with just what I picked.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T02:49:25.615Z",
+      "text": "AskUserQuestion: Which colour?",
+      "tid": "toolu_019TBD4U5XXiEkkaR2SSvqSw",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T02:49:30.221Z",
+      "text": "Green",
+      "who": "agent",
+    },
+  ],
+  "more": false,
+  "next": 3298,
+  "queue": [],
+}
+`;
+
+exports[`herdr-questions.jsonl: what it waits on, cut after each line 1`] = `
+[
+  [
+    0,
+    null,
+  ],
+  [
+    1,
+    {
+      "questions": [
+        {
+          "header": "Colour",
+          "multi": false,
+          "options": [
+            {
+              "description": "Red",
+              "label": "Red",
+            },
+            {
+              "description": "Blue",
+              "label": "Blue",
+            },
+          ],
+          "question": "Which colour?",
+        },
+      ],
+      "text": "Which colour?",
+      "tool": "AskUserQuestion",
+    },
+  ],
+  [
+    2,
+    null,
+  ],
+  [
+    3,
+    null,
+  ],
+  [
+    4,
+    null,
+  ],
+  [
+    5,
+    {
+      "questions": [
+        {
+          "header": "Colour",
+          "multi": false,
+          "options": [
+            {
+              "description": "Red",
+              "label": "Red",
+            },
+            {
+              "description": "Blue",
+              "label": "Blue",
+            },
+          ],
+          "question": "Which colour?",
+        },
+      ],
+      "text": "Which colour?",
+      "tool": "AskUserQuestion",
+    },
+  ],
+  [
+    6,
+    null,
+  ],
+  [
+    7,
+    null,
+  ],
+]
+`;
+
+exports[`made-up.jsonl: a page 1`] = `
+{
+  "items": [
+    {
+      "at": "2026-12-16T10:01:00.000Z",
+      "text": "Hello there.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T10:02:00.000Z",
+      "text": "Hi. What shall we build?",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T10:03:00.000Z",
+      "pics": [
+        "/api/picture?key=k&at=720&i=0",
+      ],
+      "text": "This sketch",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T10:04:00.000Z",
+      "pics": [
+        "/api/picture?file=1797000000000-0.png",
+      ],
+      "text": "Also this one:",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T10:05:00.000Z",
+      "text": "Looking at both.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T10:05:00.000Z",
+      "error": true,
+      "text": "Bash: List a folder that isn't there",
+      "tid": "t1",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T10:06:00.000Z",
+      "text": "get_issue (Linear)",
+      "tid": "t2",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T10:08:00.000Z",
+      "from": "helper",
+      "text": "a note from a peer",
+      "who": "peer",
+    },
+    {
+      "at": "2026-12-16T10:09:00.000Z",
+      "text": "Thanks, helper.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T10:10:00.000Z",
+      "text": "Interrupted",
+      "who": "note",
+    },
+    {
+      "at": "2026-12-16T10:11:00.000Z",
+      "text": "Conversation compacted",
+      "who": "note",
+    },
+    {
+      "at": "2026-12-16T10:12:00.000Z",
+      "text": "a line sent while it worked",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T10:13:00.000Z",
+      "text": "AskUserQuestion: Which size?",
+      "tid": "t3",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T10:15:00.000Z",
+      "text": "Pushing now.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T10:15:00.000Z",
+      "text": "Bash: Push the branch",
+      "tid": "t4",
+      "who": "tool",
+    },
+  ],
+  "next": 6150,
+  "older": null,
+  "queue": [
+    {
+      "op": "enqueue",
+      "text": "and make it blue",
+    },
+    {
+      "from": "helper",
+      "op": "enqueue",
+      "text": "a note from a peer",
+    },
+    {
+      "op": "remove",
+      "text": "and make it blue",
+    },
+    {
+      "op": "dequeue",
+      "text": "",
+    },
+  ],
+}
+`;
+
+exports[`made-up.jsonl: the live tail from the start 1`] = `
+{
+  "errors": [
+    "t1",
+  ],
+  "items": [
+    {
+      "at": "2026-12-16T10:01:00.000Z",
+      "text": "Hello there.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T10:02:00.000Z",
+      "text": "Hi. What shall we build?",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T10:03:00.000Z",
+      "pics": [
+        "/api/picture?key=k&at=720&i=0",
+      ],
+      "text": "This sketch",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T10:04:00.000Z",
+      "pics": [
+        "/api/picture?file=1797000000000-0.png",
+      ],
+      "text": "Also this one:",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T10:05:00.000Z",
+      "text": "Looking at both.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T10:05:00.000Z",
+      "error": true,
+      "text": "Bash: List a folder that isn't there",
+      "tid": "t1",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T10:06:00.000Z",
+      "text": "get_issue (Linear)",
+      "tid": "t2",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T10:08:00.000Z",
+      "from": "helper",
+      "text": "a note from a peer",
+      "who": "peer",
+    },
+    {
+      "at": "2026-12-16T10:09:00.000Z",
+      "text": "Thanks, helper.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T10:10:00.000Z",
+      "text": "Interrupted",
+      "who": "note",
+    },
+    {
+      "at": "2026-12-16T10:11:00.000Z",
+      "text": "Conversation compacted",
+      "who": "note",
+    },
+    {
+      "at": "2026-12-16T10:12:00.000Z",
+      "text": "a line sent while it worked",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T10:13:00.000Z",
+      "text": "AskUserQuestion: Which size?",
+      "tid": "t3",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T10:15:00.000Z",
+      "text": "Pushing now.",
+      "who": "agent",
+    },
+    {
+      "at": "2026-12-16T10:15:00.000Z",
+      "text": "Bash: Push the branch",
+      "tid": "t4",
+      "who": "tool",
+    },
+  ],
+  "more": false,
+  "next": 6150,
+  "queue": [
+    {
+      "op": "enqueue",
+      "text": "and make it blue",
+    },
+    {
+      "from": "helper",
+      "op": "enqueue",
+      "text": "a note from a peer",
+    },
+    {
+      "op": "remove",
+      "text": "and make it blue",
+    },
+    {
+      "op": "dequeue",
+      "text": "",
+    },
+  ],
+}
+`;
+
+exports[`made-up.jsonl: what it waits on, cut after each line 1`] = `
+[
+  [
+    0,
+    null,
+  ],
+  [
+    1,
+    null,
+  ],
+  [
+    2,
+    null,
+  ],
+  [
+    3,
+    null,
+  ],
+  [
+    4,
+    null,
+  ],
+  [
+    5,
+    {
+      "detail": "ls missing-folder",
+      "text": "Bash: List a folder that isn't there",
+      "tool": "Bash",
+    },
+  ],
+  [
+    6,
+    null,
+  ],
+  [
+    7,
+    {
+      "text": "get_issue (Linear)",
+      "tool": "mcp__claude_ai_Linear__get_issue",
+    },
+  ],
+  [
+    8,
+    null,
+  ],
+  [
+    9,
+    null,
+  ],
+  [
+    10,
+    null,
+  ],
+  [
+    11,
+    null,
+  ],
+  [
+    12,
+    null,
+  ],
+  [
+    13,
+    null,
+  ],
+  [
+    14,
+    null,
+  ],
+  [
+    15,
+    null,
+  ],
+  [
+    16,
+    null,
+  ],
+  [
+    17,
+    null,
+  ],
+  [
+    18,
+    null,
+  ],
+  [
+    19,
+    null,
+  ],
+  [
+    20,
+    {
+      "questions": [
+        {
+          "header": "Size",
+          "multi": false,
+          "options": [
+            {
+              "description": "fits a pocket",
+              "label": "Small",
+            },
+            {
+              "label": "Large",
+            },
+          ],
+          "question": "Which size?",
+        },
+        {
+          "header": undefined,
+          "multi": true,
+          "options": [
+            {
+              "label": "Lid",
+            },
+            {
+              "label": "Strap",
+            },
+          ],
+          "question": "Which extras?",
+        },
+      ],
+      "text": "2 questions",
+      "tool": "AskUserQuestion",
+    },
+  ],
+  [
+    21,
+    null,
+  ],
+  [
+    22,
+    {
+      "detail": "git push origin main",
+      "text": "Bash: Push the branch",
+      "tool": "Bash",
+    },
+  ],
+  [
+    23,
+    {
+      "detail": "git push origin main",
+      "text": "Bash: Push the branch",
+      "tool": "Bash",
+    },
+  ],
+]
+`;
+
+exports[`permission-declined.jsonl: a page 1`] = `
+{
+  "items": [
+    {
+      "at": "2026-12-16T06:44:34.963Z",
+      "text": "Use the Write tool to create the file /private/tmp/wohn-perm-test.txt containing the word hi. Nothing else.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:44:36.235Z",
+      "error": true,
+      "text": "Write: /private/tmp/wohn-perm-test.txt",
+      "tid": "toolu_01P4Sd3cF8rN3ZsBmFYVifu6",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:44:48.771Z",
+      "text": "Interrupted",
+      "who": "note",
+    },
+  ],
+  "next": 1506,
+  "older": null,
+  "queue": [],
+}
+`;
+
+exports[`permission-declined.jsonl: the live tail from the start 1`] = `
+{
+  "errors": [
+    "toolu_01P4Sd3cF8rN3ZsBmFYVifu6",
+  ],
+  "items": [
+    {
+      "at": "2026-12-16T06:44:34.963Z",
+      "text": "Use the Write tool to create the file /private/tmp/wohn-perm-test.txt containing the word hi. Nothing else.",
+      "who": "you",
+    },
+    {
+      "at": "2026-12-16T06:44:36.235Z",
+      "error": true,
+      "text": "Write: /private/tmp/wohn-perm-test.txt",
+      "tid": "toolu_01P4Sd3cF8rN3ZsBmFYVifu6",
+      "who": "tool",
+    },
+    {
+      "at": "2026-12-16T06:44:48.771Z",
+      "text": "Interrupted",
+      "who": "note",
+    },
+  ],
+  "more": false,
+  "next": 1506,
+  "queue": [],
+}
+`;
+
+exports[`permission-declined.jsonl: what it waits on, cut after each line 1`] = `
+[
+  [
+    0,
+    null,
+  ],
+  [
+    1,
+    {
+      "detail": "/private/tmp/wohn-perm-test.txt",
+      "text": "Write: /private/tmp/wohn-perm-test.txt",
+      "tool": "Write",
+    },
+  ],
+  [
+    2,
+    null,
+  ],
+  [
+    3,
+    null,
+  ],
+]
+`;

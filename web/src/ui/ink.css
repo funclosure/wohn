@@ -1,0 +1,79 @@
+/* The whiteboard up close (ui/ink.ts), as Wayside's: in the middle over the dimmed room, a white board in a thin oak
+   frame, 3:2, as large as the screen allows; one small tray under it: four markers, two widths, the eraser; Undo, Wipe. */
+.ink-scrim { position: fixed; inset: 0; z-index: 22; background: rgba(28, 26, 23, 0.26); -webkit-backdrop-filter: blur(3px);
+  backdrop-filter: blur(3px); animation: ink-fade 0.22s ease-out; }
+.ink-scrim[hidden], .ink-card[hidden], .ink-say[hidden], .ink-wiped[hidden] { display: none; }
+.ink-card { --bw: min(calc(100vw - 76px), calc((100vh - 150px) * 1.5), 1200px);
+  position: fixed; z-index: 23; left: 50%; top: 50%; transform: translate(-50%, -50%); width: calc(var(--bw) + 44px);
+  display: grid; gap: 14px; padding: 12px 22px 12px; border-radius: 16px; background: color-mix(in srgb, var(--paper-c) 97%, transparent);
+  box-shadow: 0 8px 28px rgba(0, 0, 0, 0.18); color: var(--w-ink, var(--ink-c)); font: 13px/1.4 var(--w-ui, system-ui);
+  animation: ink-rise 0.22s ease-out; }
+@keyframes ink-fade { from { opacity: 0; } }
+@keyframes ink-rise { from { opacity: 0; transform: translate(-50%, calc(-50% + 10px)); } }
+.ink-head { display: flex; align-items: baseline; gap: 10px; }
+.ink-head b { font-size: 14px; }
+.ink-sub { color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 12px; }
+.ink-x { margin-left: auto; align-self: center; display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%;
+  background: none; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); cursor: pointer; }
+.ink-x:hover { background: color-mix(in srgb, var(--ink-c) 7%, transparent); }
+.ink-x svg, .ink-note-x svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+/* the board's white, a faint sheen across it, in its oak frame */
+.ink-board { position: relative; width: var(--bw); aspect-ratio: 3 / 2; margin: 4px auto 0; border-radius: 2px; touch-action: none;
+  background: linear-gradient(115deg, rgba(255, 255, 255, 0.55), transparent 38%, transparent 62%, rgba(255, 255, 255, 0.35)), #f7f6f2;
+  box-shadow: 0 0 0 6px #a4845a, 0 0 0 7px rgba(0, 0, 0, 0.16), 0 6px 14px 7px rgba(0, 0, 0, 0.1); }
+/* one pointer draws; nothing on it scrolls, zooms, selects or drags */
+.ink-canvas { position: absolute; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; cursor: crosshair;
+  user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.ink-card.erasing .ink-canvas { cursor: cell; }
+/* a note: drawn on the canvas; over it, a handle to drag it by, and × to take it off */
+.ink-notes { position: absolute; inset: 0; pointer-events: none; }
+.ink-note { position: absolute; pointer-events: auto; cursor: grab; touch-action: none; border-radius: 2px; }
+.ink-note.held { cursor: grabbing; }
+.ink-note-x { position: absolute; right: -9px; top: -9px; display: grid; place-items: center; width: 22px; height: 22px; padding: 0;
+  border: 0; border-radius: 50%; background: color-mix(in srgb, var(--paper-c) 96%, transparent); color: color-mix(in srgb, var(--ink-c) 74%, transparent); box-shadow: 0 1px 4px rgba(0, 0, 0, 0.25);
+  cursor: pointer; opacity: 0; transition: opacity 0.12s; }
+.ink-note:hover .ink-note-x, .ink-note-x:focus-visible { opacity: 1; }
+.ink-note-x:hover { color: #a3402c; }
+@media (hover: none) { .ink-note-x { opacity: 0.85; } }
+/* the board full, a change not taken: a quiet word at its foot */
+.ink-say { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-c) 78%, transparent); color: var(--paper-c); font-size: 12.5px; white-space: nowrap; pointer-events: none; }
+/* a wipe, for a few seconds, with Undo */
+.ink-wiped { position: absolute; left: 50%; top: 12px; transform: translateX(-50%); display: flex; align-items: center; gap: 8px;
+  padding: 6px 14px; border-radius: 999px; background: color-mix(in srgb, var(--paper-c) 96%, transparent); box-shadow: 0 2px 10px rgba(0, 0, 0, 0.16);
+  white-space: nowrap; animation: ink-fade 0.2s ease-out; }
+.ink-wiped .ink-textbtn { color: #a3402c; font-weight: 600; }
+/* the tray */
+.ink-tray { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 14px; }
+.ink-group { display: flex; align-items: center; gap: 2px; }
+.ink-c, .ink-w, .ink-tool { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--w-ink, var(--ink-c)); cursor: pointer; }
+.ink-c:hover, .ink-w:hover, .ink-tool:hover:not(:disabled) { background: color-mix(in srgb, var(--ink-c) 6%, transparent); }
+.ink-c[aria-checked="true"], .ink-w[aria-checked="true"] { background: color-mix(in srgb, var(--ink-c) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink-c) 32%, transparent); }
+.ink-c i { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
+.ink-w i { width: 5px; height: 5px; border-radius: 50%; background: var(--ink, var(--ink-c)); }
+.ink-w[data-w="1"] i { width: 11px; height: 11px; }
+.ink-card.erasing .ink-widths { opacity: 0.4; }
+.ink-c svg, .ink-tool svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.ink-tool:disabled, .ink-textbtn:disabled { opacity: 0.35; cursor: default; }
+.ink-gap { flex: 1; }
+.ink-textbtn { border: 0; padding: 2px 0; background: none; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font: inherit; font-size: 13px; cursor: pointer; }
+.ink-textbtn:hover:not(:disabled) { color: #a3402c; }
+@media (max-width: 620px) {
+  .ink-card { --bw: calc(100vw - 48px); padding: 12px; gap: 12px; }
+  .ink-sub { display: none; }
+}
+/* your own notes (FUN-167): the Note tool and its papers, and the note you're writing */
+.ink-pad svg { width: 19px; height: 19px; }
+.ink-pad[aria-checked="true"] { background: color-mix(in srgb, var(--ink-c) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink-c) 32%, transparent); }
+.ink-papers { display: none; }
+.ink-card.noting .ink-papers { display: flex; }
+.ink-card.noting .ink-widths { opacity: 0.4; }
+.ink-paper i { width: 16px; height: 16px; border-radius: 3px; background: var(--ink); box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12); }
+.ink-card.noting .ink-canvas { cursor: copy; }
+.ink-edit { position: absolute; transform: translate(-50%, -50%); z-index: 3; }
+.ink-edit-text { display: block; width: 100%; aspect-ratio: 1; box-sizing: border-box; padding: 9%; border: 0; border-radius: 2px; resize: none; outline: none;
+  color: color-mix(in srgb, var(--ink-c) 95%, transparent); line-height: 1.16; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.22), 0 0 0 2px rgba(194, 133, 15, 0.7); }
+.ink-edit-hint { position: absolute; left: 50%; top: calc(100% + 8px); transform: translateX(-50%); padding: 3px 9px; border-radius: 999px;
+  background: color-mix(in srgb, var(--ink-c) 78%, transparent); color: var(--paper-c); font-size: 11.5px; white-space: nowrap; pointer-events: none; }
+.ink-note.editing { visibility: hidden; }

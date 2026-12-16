@@ -1,0 +1,90 @@
+# Asks as slips, as Wayside's orders (2026-12-13)
+
+The person's idea, relayed by Wohn's main session: when a session needs a permission answer, the ask
+should come to them the way Wayside Cafe's orders come to its owner. A slip at the bottom left,
+one click away. They keep the amber button and the "permission prompt · Open" bubble on the block.
+
+## What was built
+
+- **The slips:** one per waiting session, at the bottom left, in Wayside's ticket style:
+  - an amber dot, the name, what it wants ("Bash · git push", or the question), and a button;
+  - the one waiting longest on top;
+  - the old "‹name› needs you" pill over your tag is gone.
+- **Background sessions:** the slip opens to show the real choices, read from the session's
+  screen (`server/screen.ts`, a small terminal reader).
+  - A click, or keys 1–9, answers it.
+  - Choices that need typing ("No, and tell Claude…", "Type something else") open the terminal.
+- **Rex sessions:** the button opens the session's window. You answer in its Rex pane.
+
+## Found by testing (Claude Code 2.1.346, in wohn-term)
+
+- **Keys:** in the permission dialog, `1` alone picks Yes. In a single AskUserQuestion, a
+  number alone picks that option.
+- **A safety check:** the server re-reads the screen and presses only if the choice still has
+  the label the page showed. If not, it answers 409.
+- **Where a pending permission prompt comes from:** it isn't in the transcript while it waits,
+  because Claude Code writes the tool call only after it runs.
+  - For a background session, it comes from `~/.claude/jobs/<id>/state.json` (`needs`).
+  - For an interactive session there's only "It asks to go ahead".
+
+## Not covered
+
+- Typing a note ("No, and tell Claude…") from the slip.
+- Asks with several choices allowed, or several questions: they open the terminal.
+- The phone.
+
+## What Claude shows you, in the same stack (FUN-157, 2026-12-13)
+
+The person, in the room: "just like the permission can shows on bttom left, can we give you the tool for presenting
+something, links or something, also stacking on the bottom left, like, Linear link, or YouTube link, or a page".
+
+- **The command:** `wohn show <link or file> [title]`. Its slip goes above the asks. The slip shows where the
+  link is from (Linear, YouTube, GitHub, Claude, File, or the site's name), the title, who sent it, Open and ×.
+- **Who sent it:** the server works this out from the calling session's id (`CLAUDE_CODE_SESSION_ID`). The main
+  session reads as "Claude".
+- **Open and ×:** Open takes the link to a new tab, and the slip goes. × puts it away unopened. Otherwise a slip
+  stays; the room keeps the last twelve. `wohn unshow [id | --all]` takes slips back.
+- **Files on the Mac:** the page gets one only through its slip's id, `/api/shown/file?id=…`. The path never
+  reaches the page, and no other path can be asked for.
+- **Not yet:** playing a YouTube video on a screen in the room, which the issue says would be lovely. For now it
+  opens in a new tab.
+
+## Answering a session in a Rex pane (FUN-162, 2026-12-13)
+
+The person, twice on 12-13 with wayside-55's questions: "how to answer from here", then "actually, I need to way to interact".
+Until now a slip could only answer a background session (by `claude attach`). A session in a Rex pane said
+"answer it there".
+
+- **How:** Rex's own CLI, the way an earlier hub app drives it. It ships inside Rex's server bundle
+  (`~/Library/Application Support/com.superlogical.rex/RexServer/Versions/Current/Rex Server.app/Contents/MacOS/rex`,
+  or `WOHN_REX_BIN`). Always with `--autostart=false`: starting Rex again would end every session in it.
+- **Which pane:** the terminal block whose foreground program is the session's process id (`block call -b … process`).
+  Found by walking `session.list` / `session.list_blocks`, at most every 20 s, and kept per pid.
+- **Reading:** `rex capture -b <block> --format text`, then the same `dialogOf` as for a background session.
+- **Answering:** `rex send-key -b <block> <n>`, checking first that choice n still has the label the page showed.
+- **A question in parts:** each part is answered in turn in the same slip. The answer comes back with the next part
+  (`next`), up to the review ("Send these answers?" with what was picked, Submit or Cancel). Two layouts are read:
+  `←  ☐ A  ☐ B  ✔ Submit  →` and `Ask  A ✔   B   Submit`.
+- **The cursor in a typed row** (you began typing an answer in its pane): a digit would be typed into that row. The hint
+  line then says "enter to submit". Wohn first presses Up to leave the row, checks, then sends the number.
+- Room asks carry `reach: "attach" | "rex"`; a slip with either can be answered. Typed answers and several picks at
+  once still go to the pane.
+
+Tested 12-13 on a throwaway Rex session (Haiku): a two-part question answered part by part, then submitted (it replied
+"Coffee, Evening"). Then a single question with "ah" typed in its free-text row: Wohn left the row and picked Rain.
+
+## "New version · Reload" (FUN-166, 2026-12-13)
+
+The person, 12-13: "how to have you to remind me that I can refresh" (they had asked about reloading three times that day).
+
+- A build is named by its script (`web/dist/index.html` → `assets/index-<hash>.js`). The server reads it on each poll
+  (by the file's mtime) and the room carries it as `build`. A page knows its own from its script tag.
+- They differ: a slip over the asks and links, with the soft note (FUN-165): "Wohn · New version", the tickets since
+  this page's build, and Reload. It never reloads by itself, so it can't cut in while you type. It stays until you reload.
+- What's new: each new build is noted with git HEAD (`~/.wohn/builds.json`, the last 60), and `/api/news?since=<build>`
+  lists the commits after it, by their `(FUN-n)`. So **commit before you build**. A build made before its commit is
+  noted at the commit before, and its own ticket shows up again in the next slip.
+- Reload keeps your view: `?view=&yaw=&pitch=&zoom=&open=&tab=&full=&resumed=1`. Six seconds after the page reads them,
+  they're taken back out of the address.
+- Nothing shows under Vite (`bun run web`): that page has no built script.
+- Tested 12-13 on a scratch server: a rebuild under an open page showed the slip, and Reload came back at the same turn.

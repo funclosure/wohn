@@ -1,0 +1,37 @@
+/* Snap and mark (ui/snap.ts): your snap in the middle over the dimmed room, as large as the screen allows, the marker's
+   tray over it and a line to send it under it; over everything, the chat window too. */
+.snap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(28, 26, 23, 0.42);
+  animation: snap-fade 0.18s ease-out; }
+.snap[hidden], .snap-words[hidden] { display: none; }
+@keyframes snap-fade { from { opacity: 0; } }
+.snap-card { display: grid; gap: 10px; padding: 10px 14px 12px; border-radius: 14px; background: color-mix(in srgb, var(--paper-c) 98%, transparent);
+  box-shadow: 0 10px 34px rgba(0, 0, 0, 0.28); color: var(--w-ink, var(--ink-c)); font: 13px/1.4 var(--w-ui, system-ui); }
+.snap-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.snap-head b { font-size: 14px; }
+.snap-to { color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 12.5px; }
+.snap-tray { display: flex; align-items: center; gap: 2px; margin-left: auto; }
+.snap-sep { width: 1px; height: 18px; margin: 0 6px; background: color-mix(in srgb, var(--ink-c) 14%, transparent); }
+.snap-tool, .snap-c { display: grid; place-items: center; width: 32px; height: 32px; padding: 0; border: 0; border-radius: 50%;
+  background: none; color: var(--w-ink, var(--ink-c)); cursor: pointer; }
+.snap-tool:hover, .snap-c:hover { background: color-mix(in srgb, var(--ink-c) 6%, transparent); }
+.snap-tool[aria-pressed="true"], .snap-c[aria-pressed="true"] { background: color-mix(in srgb, var(--ink-c) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink-c) 32%, transparent); }
+.snap-tool svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.snap-c i { width: 16px; height: 16px; border-radius: 50%; background: var(--ink); }
+.snap-textbtn { border: 0; padding: 2px 6px; background: none; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font: inherit; cursor: pointer; }
+.snap-textbtn:disabled { opacity: 0.35; cursor: default; }
+.snap-x { display: grid; place-items: center; width: 26px; height: 26px; border: 0; border-radius: 50%; background: none;
+  color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); cursor: pointer; }
+.snap-x:hover { background: color-mix(in srgb, var(--ink-c) 7%, transparent); }
+.snap-x svg { width: 10px; height: 10px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+/* the picture, and the ink over it; one pointer draws */
+.snap-stage { position: relative; border-radius: 4px; overflow: hidden; box-shadow: 0 0 0 1px color-mix(in srgb, var(--ink-c) 16%, transparent); touch-action: none; }
+.snap-pic, .snap-ink { position: absolute; inset: 0; width: 100%; height: 100%; display: block; }
+.snap-ink { cursor: crosshair; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.snap.wording .snap-ink { cursor: text; }
+.snap-words { position: absolute; min-width: 140px; padding: 0 2px; border: 0; outline: 1px dashed color-mix(in srgb, var(--ink-c) 40%, transparent);
+  background: color-mix(in srgb, var(--paper-c) 35%, transparent); font-family: "Marker Felt", "Noteworthy", "Chalkboard SE", "Comic Sans MS", cursive; line-height: 1.15; }
+/* Attach: it goes with your words, where you write them */
+.snap-attach { margin-left: 8px; padding: 6px 16px; border: 0; border-radius: 9px; background: var(--ink-c); color: var(--paper-c); font: inherit;
+  font-weight: 600; cursor: pointer; }
+.snap-attach:hover { background: #000; }
+.snap-foot { color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 12px; text-align: center; }

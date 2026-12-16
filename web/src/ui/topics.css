@@ -1,0 +1,59 @@
+/* Topics in the room (ui/topics.ts, FUN-228): a topic's row, who it waits on, the window's strip, the spike's card. */
+.tp-who { flex: none; display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px 1px 6px; border-radius: 999px; font-size: 11px; font-weight: 600;
+  white-space: nowrap; background: color-mix(in srgb, var(--ink-c) 6%, transparent); color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); }
+.tp-who::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: .7; }
+.tp-who.you { background: var(--w-lamp-soft, #fbf1dc); color: var(--w-lamp-ink, #8a5a10); }
+.tp-who.you::before { background: #e07a1a; opacity: 1; }
+.tp-who.session { color: color-mix(in srgb, var(--w-sage, #7f9a6c) 75%, var(--ink-c)); }
+.tp-ic { width: 16px; height: 16px; }
+
+.tp-row { display: grid; gap: 1px; width: 100%; padding: 5px 8px; margin: 0 -8px; width: calc(100% + 16px); border: 0; border-radius: 9px; background: none;
+  color: inherit; font: inherit; text-align: left; cursor: pointer; }
+.tp-row:hover { background: color-mix(in srgb, var(--ink-c) 6%, transparent); }
+.tp-top { display: flex; align-items: center; gap: 7px; min-width: 0; }
+.tp-title { min-width: 0; flex: 1; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tp-next { color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 12px; line-height: 1.35;
+  display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.tp-next::before { content: "→ "; opacity: .6; }
+.tp-list { display: grid; gap: 6px; }
+.tp-under { margin: 0 0 0 2px; padding-left: 10px; border-left: 2px solid color-mix(in srgb, var(--ink-c) 10%, transparent); }
+.tp-none { display: block; padding: 4px 0; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 12px; }
+
+/* the window's strip, under its head */
+.tp-strip { padding: 7px 16px; border-bottom: 1px solid var(--w-line, rgba(31,28,24,.11)); background: color-mix(in srgb, var(--w-lamp-soft, #fbf1dc) 55%, var(--paper-c));
+  font-size: 12.5px; }
+.tp-strip[hidden] { display: none; }
+.tp-strip-row { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.tp-strip-title { flex: none; max-width: 40%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; border: 0; padding: 0; background: none; color: inherit;
+  font: inherit; font-weight: 650; cursor: pointer; }
+.tp-strip-title:hover { text-decoration: underline; }
+.tp-strip .tp-next { flex: 1; min-width: 0; -webkit-line-clamp: 1; }
+.tp-more { flex: none; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 11.5px; }
+.tp-logb { flex: none; margin-left: auto; border: 0; background: none; padding: 2px 4px; color: var(--w-link, #8d5a22); font: inherit; font-weight: 600; cursor: pointer; }
+.tp-log { display: grid; gap: 2px; padding: 6px 0 2px 24px; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 12px; max-height: 180px; overflow: auto; }
+
+/* the hover card's topic (now.ts) */
+.now-topic { display: grid; gap: 1px; margin-top: 2px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--ink-c) 9%, transparent); }
+.now-topic .tp-top b { font-weight: 600; }
+
+/* the spike's card: what waits on you */
+.tp-card[hidden] { display: none; }
+.tp-card { position: fixed; z-index: 16; width: min(340px, calc(100vw - 20px)); display: grid; gap: 6px; padding: 12px 14px; border-radius: 14px;
+  background: color-mix(in srgb, var(--paper-c) 98%, transparent); box-shadow: 0 8px 28px rgba(0, 0, 0, 0.2); color: var(--w-ink, var(--ink-c));
+  font: 13px/1.4 var(--w-ui, system-ui); animation: pop-in 0.14s ease-out; transform-origin: 0 50%; max-height: calc(100vh - 20px); overflow: auto; }
+.tp-card-head { display: flex; align-items: center; gap: 8px; }
+.tp-card-head b { font-size: 14.5px; }
+.tp-item { display: grid; gap: 2px; }
+.tp-open { justify-self: start; border: 0; background: none; padding: 0 0 2px 23px; color: var(--w-link, #8d5a22); font: inherit; font-size: 12px; font-weight: 600; cursor: pointer; }
+.tp-open:hover { text-decoration: underline; }
+.tp-quiet { margin: 2px 0; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); }
+.tp-hint { margin-top: 4px; color: var(--w-faint, color-mix(in srgb, var(--ink-c) 40%, transparent)); font-size: 11.5px; }
+
+/* closing one (FUN-252): Close at a row's end, quiet till you point at it; asked first in its place */
+.tp-line { display: flex; align-items: flex-start; gap: 4px; min-width: 0; }
+.tp-line .tp-row { flex: 1; min-width: 0; margin-right: 0; width: calc(100% + 8px); }
+.tp-closeb { flex: none; margin-top: 4px; border: 0; background: none; padding: 2px 4px; border-radius: 6px; font: inherit; font-size: 11.5px; font-weight: 600;
+  color: var(--w-faint, color-mix(in srgb, var(--ink-c) 40%, transparent)); cursor: pointer; }
+.tp-closeb:hover, .tp-closeb:focus-visible { color: var(--w-link, #8d5a22); background: color-mix(in srgb, var(--ink-c) 6%, transparent); }
+.tp-strip .tp-closeb { margin: 0; margin-left: 0; font-size: inherit; }
+.tp-line .ask-inplace, .tp-strip-row .ask-inplace { flex: none; font-size: 12px; }

@@ -1,0 +1,658 @@
+#!/usr/bin/env bun
+// wohn: look at the room and change it from a terminal, as a person or as Claude. It talks to the local server
+// (WOHN_PORT, 5180 by default), so every change shows in the room at once.
+const base = `http://127.0.0.1:${process.env.WOHN_PORT ?? 5180}/api`;
+const [cmd, ...args] = process.argv.slice(2);
+// the session this runs in, if any, as its tool tells its commands (FUN-247): Pi's session, Codex's thread, Claude
+// Code's; the innermost first (a Pi started from inside a Claude session still has Claude's in its environment)
+const ME = process.env.PI_SESSION_ID || process.env.CODEX_THREAD_ID || process.env.CLAUDE_CODE_SESSION_ID || undefined;
+
+async function api(path: string, body?: unknown) {
+  const r = await fetch(base + path, body === undefined ? {} : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) })
+    .catch(() => { console.error(`wohn: the server isn't running (start it with: bun run start, in the wohn folder)`); process.exit(2); });
+  const j: any = await r.json().catch(() => ({}));
+  if (!r.ok) { console.error("wohn:", j.error ?? j.out ?? r.status); process.exit(1); }
+  return j;
+}
+const pad = (s: string, n: number) => (s.length > n ? s.slice(0, n - 1) + "…" : s.padEnd(n));
+
+// -h / --help, for any command: its usage, and nothing started or changed (`wohn new --help` once started a session
+// called "--help")
+if (cmd === "-h" || cmd === "--help" || cmd === "help") usage(0);
+if (args.some((a) => a === "-h" || a === "--help")) usage(0, cmd);
+
+switch (cmd) {
+  case "ls": {
+    // (its status line, as the person's statusLine command prints it, without the colours; ! amber, !! red: FUN-219)
+    const sl = (s: any) => s.statusline ? `  [${s.statusline.segs.map((x: any) => x.t).join("")}${s.statusline.level === "red" ? " !!" : s.statusline.level === "amber" ? " !" : ""}]` : "";
+    // (its project, FUN-225: the shelf's, or {Name ·} for one not on it)
+    const pj = (s: any) => s.project ? `  {${s.project.name}${s.project.shelf ? "" : " · not on the shelf"}}` : "";
+    const r = await api("/room");
+    for (const s of r.sessions) {
+      const where = s.place ? `desk ${s.place.x.toFixed(2)} ${s.place.z.toFixed(2)}` : "tray";
+      console.log(`${pad(s.name + (s.main ? " (main)" : ""), 30)} ${pad(s.status + (s.waitingFor ? ": " + s.waitingFor : ""), 22)} ${pad(s.can ? (s.can.say === "typed" ? "background" : "interactive") : s.kind, 12)} ${pad(where, 18)} ${s.id ?? s.key.slice(0, 8)}  ${s.cwd}${sl(s)}${pj(s)}`);
+    }
+    break;
+  }
+  case "look":
+    console.log(JSON.stringify(await api("/room"), null, 2));
+    break;
+  case "view": {
+    const { view: v } = await api("/view");
+    if (!v) { console.log("no page of Wohn is open"); break; }
+    if (args[0] === "--json") { console.log(JSON.stringify(v, null, 2)); break; }
+    const c = v.camera;
+    console.log(`${v.mode === "first" ? "First person (through your eyes)" : "Second person (from behind you)"}${v.picker ? ", the look picker open" : ""}`);
+    if (v.window) console.log(`Open: ${v.window.session}'s window (${v.window.tab}${v.window.full ? ", full screen" : ""}), over the room`);
+    if (v.talking) console.log(`Talking (/) to: ${v.talking}`);
+    if (v.whiteboard) console.log("Open: the whiteboard, up close, over the room (wohn ink reads what's on it)");
+    console.log(`Facing: ${v.facing ?? "no block in the middle of the view"}`);
+    console.log(`Blocks in view, nearest the middle first:`);
+    for (const s of v.sessions) console.log(`  ${pad(s.name + (s.main ? " (main)" : ""), 30)} ${pad(s.status, 8)} desk ${s.x.toFixed(2)} ${s.z.toFixed(2)}   on screen ${Math.round(s.screen.x * 100)}% across, ${Math.round(s.screen.y * 100)}% down`);
+    if (!v.sessions.length) console.log("  (none)");
+    if (v.tray) console.log(`The tray: ${v.tray.count} sessions${v.tray.waiting ? `, ${v.tray.waiting} waiting` : ""}`);
+    console.log(`Also in view: ${v.things.filter((t: string) => t !== "tray").join(", ") || "nothing else"}`);
+    console.log(`Camera at ${c.at.x} ${c.at.y} ${c.at.z}, looking toward ${c.toward.x} ${c.toward.y} ${c.toward.z}, fov ${c.fov}°, screen ${v.screen.w}×${v.screen.h}`);
+    console.log(`(from the page used last, ${v.page.lastUsed}; ${v.page.open} open)`);
+    break;
+  }
+  case "main": {
+    if (args[0] !== "start") usage();
+    const r = await api("/main/start", {});
+    console.log(r.already ? "the main session is already running" : "started");
+    break;
+  }
+  case "see": {
+    // (a part: framed close, in a page no one's at, when wohn page has one open: FUN-210)
+    // (--ui: with what's over the room, its name tags, bars and cards, as the person sees it: FUN-229)
+    const part = args.find((a) => !a.startsWith("--"));
+    const r = await api(part ? `/see?part=${encodeURIComponent(part)}` : args.includes("--ui") ? "/see?ui=1" : "/see");
+    if (r.view?.error) { console.error("wohn:", r.view.error); process.exit(1); }
+    console.log(r.path);
+    break;
+  }
+  case "place": {
+    const [key, x, z] = args;
+    if (!key) usage();
+    const body: any = { key };
+    if (x !== undefined) { body.x = Number(x); body.z = Number(z); }
+    const r = await api("/place", body);
+    console.log(`placed at ${r.place.x} ${r.place.z}`);
+    break;
+  }
+  case "tray":
+    if (!args[0]) usage();
+    await api("/place", { key: args[0], tray: true });
+    console.log("in the tray");
+    break;
+  case "loop": {
+    // a test loop of the room's agent's switches (FUN-250), run by the room's agent when the person asks for one
+    let r: any;
+    if (args[0] === "start") {
+      const flags = new Set(["--warned"]), si = args.indexOf("--stall");
+      const plan = args.slice(1).filter((a, i) => !flags.has(a) && a !== "--stall" && args[i] !== "--stall").join(" ").trim();
+      if (!plan) { console.error('wohn: loop start "<plan>" [--stall <minutes>] [--warned]'); process.exit(1); }
+      r = await api("/loop", { op: "start", plan, ...(si > 0 ? { stall: Number(args[si + 1]) } : {}), warned: args.includes("--warned"), ...(ME ? { from: ME } : {}) });
+    } else if (args[0] === "end") {
+      r = await api("/loop", { op: "end", result: args.slice(1).join(" ") });
+    } else if (!args[0]) r = await api("/loop");
+    else usage();
+    console.log(r.text ?? "No test loop yet.");
+    break;
+  }
+  case "watch": {
+    // told when a session is next through with what it's doing (FUN-247: in place of Claude Code's notify_when_idle)
+    if (!args[0]) usage();
+    const r = await api("/watch", { key: args[0], ...(ME ? { by: ME } : {}) });
+    console.log(`watching ${r.name}: you'll hear when it's next idle${r.now ? ` (it's ${r.now} now)` : ""}`);
+    break;
+  }
+  case "say": {
+    // (--skip: a background session in a dialog has it put aside first, as "Skip the question and send" does)
+    const skip = args.includes("--skip"), [key, ...words] = args.filter((a) => a !== "--skip");
+    if (!key || !words.length) usage();
+    // (from inside a session: marked as from it, so the one it's said to can tell it from the person: FUN-247)
+    const r = await api("/say", { key, text: words.join(" "), ...(skip ? { skip: true } : {}), ...(ME ? { from: ME } : {}) });
+    console.log(r.how === "typed" ? "typed in" : r.how === "held" ? "held: it's asleep, so it goes in once it's woken" : "sent as a message");
+    break;
+  }
+  // ---------- a question that doesn't stop you (docs/45-wohn-ask.md) ----------
+  case "ask": {
+    // wohn ask "<question>" [-o <option>]… [--multi] [--session <name>] · wohn ask --done <id>
+    const done = args.indexOf("--done");
+    if (done >= 0) {
+      if (!args[done + 1]) usage();
+      await api("/posed/done", { id: args[done + 1] });
+      console.log(`${args[done + 1]} taken back`);
+      break;
+    }
+    const options: string[] = [];
+    let session: string | undefined, multi = false;
+    const words: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      if (args[i] === "-o" || args[i] === "--option") options.push(args[++i] ?? "");
+      else if (args[i] === "--multi") multi = true;
+      else if (args[i] === "--session") session = args[++i];
+      else words.push(args[i]);
+    }
+    if (!words.length) usage();
+    // (the session it runs in, as Claude Code says it: its id, and its process for one Wohn knows by that)
+    const r = await api("/posed", { text: words.join(" "), options, multi, session: session ?? ME, pid: session ? undefined : Number(process.env.CLAUDE_PID) || undefined });
+    console.log(`${r.id}: asked in the room, for ${r.session}. Their answer comes to you as a message that starts "Answer to your question ${r.id}"; carry on meanwhile.`);
+    break;
+  }
+  // ---------- a session's name and its block's look, as its window changes them (FUN-218) ----------
+  case "rename": {
+    const [who, ...rest] = args, name = rest.join(" ").trim();
+    if (!who || !name) { console.error("wohn: rename <session> <new name>"); process.exit(1); }
+    const r = await api("/rename", { key: who, name });
+    console.log(r.later ? `renamed: it carries on as ${name} once its turn is over (the same conversation)` : `renamed: ${name}`);
+    break;
+  }
+  case "block": {
+    const [who, ...rest] = args;
+    if (!who) { console.error("wohn: block <session> [#rrggbb | own] [mark | own]"); process.exit(1); }
+    const look: Record<string, string | null> = {};
+    for (const a of rest) {
+      if (/^#[0-9a-f]{6}$/i.test(a)) look.color = a;
+      else if (a === "own") { look.color = null; look.mark = null; }
+      else look.mark = a;
+    }
+    const r = await api("/look", { key: who, look });
+    console.log(r.look ? `look: ${[r.look.color, r.look.mark].filter(Boolean).join(" ")}` : "look: Wohn's own");
+    break;
+  }
+  case "topic":
+  case "topics": {
+    // topics (FUN-228): the threads of work, a file each in ~/.wohn/topics, kept in the room's git
+    const sub = cmd === "topics" ? "ls" : args.shift() ?? "ls";
+    const flag = (f: string) => { const i = args.indexOf(f); if (i < 0) return undefined; const v = args[i + 1]; args.splice(i, 2); return v; };
+    const has = (f: string) => { const i = args.indexOf(f); if (i < 0) return false; args.splice(i, 1); return true; };
+    const WHO: Record<string, string> = { you: "you", session: "its session", wohn: "Wohn" };
+    const line = (t: any) => `${pad(t.id, 28)} ${pad(t.project || "-", 18)} ${pad((t.state === "done" ? "done" : "waits on " + (t.waiting === "session" ? t.session ?? "its session" : WHO[t.waiting])), 24)} ${t.title}${t.next ? `  → ${t.next}` : ""}`;
+    const said = (r: any) => console.log(line(r.topic));
+    if (sub === "ls") {
+      const project = flag("--project"), all = has("--all");
+      const r = await api(`/topics?${new URLSearchParams({ ...(project ? { project } : {}), ...(all ? { all: "" } : {}) })}`);
+      for (const t of r.topics) console.log(line(t));
+      if (!r.topics.length) console.log(all ? "no topics yet: wohn topic new <project> <title>" : "no open topics (wohn topic ls --all for the done ones)");
+    } else if (sub === "show") {
+      if (!args[0]) usage();
+      const r = await api(`/topic?id=${encodeURIComponent(args[0])}`), t = r.topic;
+      console.log(`${t.title}  (${t.id})\nProject: ${t.project || "-"}${t.session ? `\nSession: ${t.session}` : ""}\nState: ${t.state}${t.state === "open" ? `, waits on ${WHO[t.waiting]}` : ""}${t.next ? `\nNext: ${t.next}` : ""}\nOpened ${t.opened.replace("T", " ")}, changed ${t.updated.replace("T", " ")}\n\n${r.log}`);
+    } else if (sub === "new") {
+      const session = flag("--session");
+      if (args.length < 2) usage();
+      said(await api("/topic", { op: "new", project: args[0], title: args.slice(1).join(" "), session }));
+    } else if (sub === "next" || sub === "log") {
+      if (args.length < 2) usage();
+      said(await api("/topic", { op: sub, id: args[0], text: args.slice(1).join(" ") }));
+    } else if (sub === "wait") {
+      if (args.length < 2) usage();
+      said(await api("/topic", { op: "wait", id: args[0], who: args[1] }));
+    } else if (sub === "session") {
+      if (args.length < 2) usage();
+      said(await api("/topic", { op: "session", id: args[0], name: args.slice(1).join(" ") }));
+    } else if (sub === "done" || sub === "open") {
+      if (!args[0]) usage();
+      said(await api("/topic", { op: sub, id: args[0], ...(ME ? { from: ME } : {}) }));
+    } else usage();
+    break;
+  }
+  case "doing": {
+    // a line over a session's block of what it's doing now (FUN-181): the main session's, unless --session names another
+    const a = [...args];
+    const take = (f: string) => { const i = a.indexOf(f); if (i < 0) return false; a.splice(i, 1); return true; };
+    let session: string | undefined;
+    const si = a.indexOf("--session");
+    if (si >= 0) { session = a[si + 1]; a.splice(si, 2); if (!session) usage(); }
+    const done = take("--done"), waiting = take("--waiting");
+    if (!done && !a.length) usage();
+    const r = await api("/doing", { ...(session ? { session } : {}), ...(done ? { done: true } : { text: a.join(" "), waiting }) });
+    console.log(done ? `cleared, over ${r.session}` : `over ${r.session}${waiting ? ", waiting for you" : ""}`);
+    break;
+  }
+  case "said": {
+    if (!args[0]) usage();
+    const r = await api(`/said?key=${encodeURIComponent(args[0])}`);
+    // (what its agent said is "agent": shown by the agent's id, "claude")
+    const s = (await api("/room")).sessions.find((x: any) => x.key === args[0] || x.name === args[0]);
+    for (const x of r.items.slice(-Number(args[1] ?? 10))) console.log(`${x.who === "peer" ? x.from : x.who === "agent" ? s?.agent ?? "agent" : x.who}: ${x.text}\n`);
+    break;
+  }
+  case "run": {
+    // what a project runs, to play from the room (FUN-241): `wohn run my-game "bin/my-game"`; `--none` forgets it;
+    // without a command, what it runs now
+    const [target, ...cmd] = args;
+    if (!target) usage();
+    const c = cmd.join(" ");
+    const r = await api("/run", { target, ...(c ? { cmd: c === "--none" ? null : c } : {}) });
+    console.log(r.cmd ? `${r.folder.replace(process.env.HOME ?? "", "~")} runs: ${r.cmd}` : `${r.folder.replace(process.env.HOME ?? "", "~")} runs nothing`);
+    break;
+  }
+  case "parent": {
+    // who started whom, by hand (FUN-229): `wohn parent my-game Wohn`, or `--none` to clear it
+    const [child, parent] = args;
+    if (!child || !parent) usage();
+    const r = await api("/parent", { child, parent: parent === "--none" ? null : parent });
+    console.log(r.parent ? `${child} is from ${r.parent}` : `${child} has no parent now`);
+    break;
+  }
+  case "new": {
+    // (--agent codex|pi: another agent than Claude Code, FUN-244)
+    const at = args.indexOf("--agent"), agent = at >= 0 ? args[at + 1] : undefined;
+    if (at >= 0) args.splice(at, 2);
+    const [name, cwd, ...prompt] = args;
+    if (!name || (at >= 0 && !agent)) usage();
+    // (from inside a session: it's this one's child, FUN-229)
+    const r = await api("/new", { name, cwd, prompt: prompt.join(" ") || undefined, ...(agent ? { agent } : {}), session: ME, pid: Number(process.env.CLAUDE_PID) || undefined });
+    if (!r.trust) { console.log(r.out || "started"); break; }
+    // a folder Claude Code hasn't trusted yet: the question waits in the room as a slip; only the person answers it
+    // (FUN-180). Wait for it, ten minutes at most; after that it still starts when they answer, and the main session hears.
+    console.log(`${r.out}. Waiting for their answer…`);
+    for (const t0 = Date.now(); Date.now() - t0 < 600_000;) {
+      await Bun.sleep(2000);
+      const t = await api(`/trust?id=${r.trust}`);
+      if (t.state === "asking" || t.state === "starting") continue;
+      if (t.state === "started") console.log(`trusted, and ${name} is started, on the desk`);
+      else if (t.state === "declined") console.log(`they said No: ${name} wasn't started`);
+      else { console.error(`wohn: ${t.out}`); process.exit(1); }
+      process.exit(0);
+    }
+    console.log(`still waiting after ten minutes: ${name} starts when they answer the slip, and the main session will be told`);
+    break;
+  }
+  case "room": {
+    // the room itself (FUN-211): `room shape [width W] [height H] [back Z] [windows front,left,right|none]`,
+    // `room anchor board <x> | whiteboard <x> <z> [turn] | shelf <z> | door <x>`
+    if (args[0] === "shape" || args[0] === "anchor") {
+      const interior: any = {};
+      if (args[0] === "shape") {
+        for (let i = 1; i < args.length; i += 2) {
+          const k = args[i], v = args[i + 1];
+          if (k === "windows") { const on = v === "none" ? [] : v === "all" ? ["front", "left", "right"] : v.split(","); interior.windows = { front: on.includes("front"), left: on.includes("left"), right: on.includes("right") }; }
+          else if (["width", "height", "back"].includes(k)) interior[k] = Number(v);
+          else { console.error(`wohn: room shape takes width, height, back, windows (not ${k})`); process.exit(1); }
+        }
+      } else {
+        const [, what, a, b, c] = args;
+        const at: any = what === "board" ? { x: Number(a) } : what === "whiteboard" ? { x: Number(a), z: Number(b), ...(c !== undefined ? { turn: Number(c) } : {}) } : what === "shelf" ? { z: Number(a) } : what === "door" ? { x: Number(a) } : null;
+        if (!at) { console.error("wohn: room anchor board <x> | whiteboard <x> <z> [turn] | shelf <z> | door <x>"); process.exit(1); }
+        interior.anchors = { [what]: at };
+      }
+      const r = await api("/room", { interior });
+      console.log(JSON.stringify(r.interior, null, 2));
+      for (const n of r.interiorNotes ?? []) console.log(`note: ${n}`);   // (where things ended up, when not where asked)
+      break;
+    }
+    const body: any = {};
+    for (let i = 0; i < args.length; i += 2) {
+      // (the spike of notes on the desk, FUN-228: x across, z away from you, as for a block; "spike auto" lets it pick)
+      if (args[i] === "spike") { body.spike = args[i + 1] === "auto" ? null : { x: Number(args[i + 1]), z: Number(args[i + 2]) }; i++; continue; }
+      if (args[i] === "motto") { body.motto = args.slice(i + 1).join(" ").replace(/\\n/g, "\n"); break; }
+      body[args[i]] = args[i + 1];
+    }
+    const r = await api("/room", Object.keys(body).length ? body : undefined);
+    console.log(JSON.stringify(r.room, null, 2));
+    break;
+  }
+  case "show": {
+    // a link or a file, put in front of the person as a slip at the bottom left (FUN-157); from: the session running this
+    const [what, ...title] = args;
+    if (!what) usage();
+    const path = /^(\/|~\/|\.\.?\/)/.test(what) ? (await import("node:path")).resolve(what.replace(/^~(?=\/)/, process.env.HOME ?? "~")) : what;
+    const r = await api("/show", { url: path, title: title.join(" ") || undefined, session: ME });
+    console.log(`shown (${r.id}); it stays at the bottom left of the room until they open it or put it away`);
+    break;
+  }
+  case "board": {
+    // the kanban on the wall (FUN-159): Linear's list_issues JSON for the project, from a file or stdin
+    const merge = args.includes("--merge"), file = args.find((a) => !a.startsWith("--"));
+    const text = file ? await Bun.file(file).text() : await new Response(Bun.stdin.stream()).text();
+    let body: any;
+    try { body = JSON.parse(text); } catch { console.error("wohn: that isn't JSON (Linear's list_issues result, or an array of issues)"); process.exit(1); }
+    const r = await api("/board", Array.isArray(body) ? { issues: body, merge } : { ...body, merge });
+    console.log(`the board has ${r.cards} cards`);
+    break;
+  }
+  case "dress": {
+    // how the room is dressed (FUN-176): with nothing, how it is and the whole kit; else a look and parts, in pairs:
+    // wohn dress look garden · wohn dress walls sage floor terrazzo · wohn dress --json '{"look":"clay","plant":"none"}'
+    if (args[0] === "--json") {
+      const text = args[1] ?? await new Response(Bun.stdin.stream()).text();
+      let body: any;
+      try { body = JSON.parse(text); } catch { console.error("wohn: that isn't JSON"); process.exit(1); }
+      const r = await api("/dress", body);
+      if (r.bad.length) console.error(`wohn: not in the kit, left as they were: ${r.bad.join(", ")}`);
+      console.log(JSON.stringify(r.design));
+      break;
+    }
+    if (args.length) {
+      if (args.length % 2) { console.error("wohn: give parts and choices in pairs: wohn dress walls sage floor terrazzo"); process.exit(1); }
+      const body: Record<string, string> = {};
+      for (let i = 0; i < args.length; i += 2) body[args[i]] = args[i + 1];
+      const r = await api("/dress", body);
+      if (r.bad.length) console.error(`wohn: not in the kit, left as they were: ${r.bad.join(", ")} (wohn dress lists it)`);
+      console.log(`dressed: ${Object.entries(body).filter(([k, v]) => !r.bad.includes(`${k} ${v}`)).map(([k, v]) => `${k} ${v}`).join(", ") || "nothing"}`);
+      break;
+    }
+    const r = await api("/dress");
+    console.log(`The room is dressed as ${r.look ? `the look ${r.look} (${r.looks[r.look]})` : `its own mix (begun as ${r.design.look})`}. The kit, as it is now (*):`);
+    for (const [slot, k] of Object.entries<any>(r.kit)) {
+      const list = Object.entries<string>(k.choices).map(([c, name]) => `${c === r.design[slot] ? "*" : ""}${c}${name.toLowerCase() === c ? "" : ` (${name})`}`);
+      console.log(`  ${pad(slot, 6)} ${pad(k.name, 15)} ${list.join(", ")}`);
+    }
+    console.log(`Looks: ${Object.entries<string>(r.looks).map(([id, n]) => `${id}${n.toLowerCase() === id ? "" : ` (${n})`}`).join(", ")}`);
+    console.log("wohn dress look <look> · wohn dress <part> <choice> [<part> <choice>…]");
+    break;
+  }
+  case "shelf": {
+    // the apps and projects on the shelf (FUN-189): with nothing, the list; add <folder> [--name N] [--about text]; rm <name>
+    // his books on it (FUN-192): book add <ISBN | title> [--author A] [--line text] [--link url]; book rm <title or id>
+    if (args[0] === "book" || args[0] === "books") {
+      const a = args.slice(2), opt = (k: string) => { const i = a.indexOf(k); if (i < 0) return undefined; const v = a[i + 1]; a.splice(i, 2); return v; };
+      if (args[1] === "add") {
+        const author = opt("--author"), line = opt("--line"), link = opt("--link"), what = a.join(" ").trim();
+        if (!what) usage();
+        const isbn = /^(isbn[\s:-]*)?[0-9][0-9 -]{8,16}[0-9xX]$/i.test(what) ? what : undefined;
+        const r = await api("/books", { add: { ...(isbn ? { isbn } : { title: what }), author, line, link } });
+        console.log(`on the shelf: ${r.book.title}${r.book.author ? ` by ${r.book.author}` : ""}${r.book.isbn ? ` (ISBN ${r.book.isbn})` : ""}${r.book.cover ? "" : " · no cover found"}`);
+        break;
+      }
+      if (args[1] === "rm" || args[1] === "remove") {
+        if (!a.length) usage();
+        const r = await api("/books", { remove: a.join(" ") });
+        console.log(`taken down: ${r.book.title}`);
+        break;
+      }
+      const r = await api("/shelf");
+      if (!r.books.length) console.log("no books on the shelf yet");
+      for (const b of r.books) console.log(`${pad(b.title, 34)} ${pad(b.author || "", 22)} ${b.isbn ?? ""}${b.line ? `\n${" ".repeat(4)}${b.line}` : ""}`);
+      console.log("wohn shelf book add <ISBN | title> [--author A] [--line text] [--link url] · wohn shelf book rm <title>");
+      break;
+    }
+    if (args[0] === "add") {
+      const a = args.slice(1), opt = (k: string) => { const i = a.indexOf(k); if (i < 0) return undefined; const v = a[i + 1]; a.splice(i, 2); return v; };
+      const name = opt("--name"), about = opt("--about");
+      if (!a[0]) usage();
+      const r = await api("/shelf", { add: a[0], name, about });
+      console.log(`on the shelf: ${r.item.name} (${r.item.folder})`);
+      break;
+    }
+    if (args[0] === "rm" || args[0] === "remove") {
+      if (!args[1]) usage();
+      await api("/shelf", { remove: args.slice(1).join(" ") });
+      console.log(`taken off the shelf: ${args.slice(1).join(" ")}`);
+      break;
+    }
+    const r = await api("/shelf");
+    if (!r.shelf.length) console.log("the shelf has only books");
+    for (const x of r.shelf) console.log(`${pad(x.name, 20)} ${pad(x.icon ? "icon" : "initial", 8)} ${x.folder}${x.about ? `\n${" ".repeat(30)}${x.about}` : ""}`);
+    console.log(r.books.length ? `books: ${r.books.length} (wohn shelf book)` : "no books yet (wohn shelf book add <ISBN | title>)");
+    console.log("wohn shelf add <folder> [--name <name>] [--about <what it is>] · wohn shelf rm <name>");
+    break;
+  }
+  case "unshow":
+    await api("/shown/done", args[0] === "--all" || !args[0] ? { all: true } : { id: args[0] });
+    console.log("put away");
+    break;
+  case "ink": {
+    // the whiteboard on its stand (FUN-161): what's on it in words and a rough map; --png a full-size picture to read
+    if (args[0] === "--json") { console.log(JSON.stringify(await api("/ink"), null, 2)); break; }
+    if (args[0] === "--png") {
+      const out = args[1] ? (await import("node:path")).resolve(args[1].replace(/^~(?=\/)/, process.env.HOME ?? "~")) : "";
+      const r = await api(`/ink/picture${out ? `?out=${encodeURIComponent(out)}` : ""}`);
+      if (r.note) console.error("wohn:", r.note);
+      console.log(r.path);
+      break;
+    }
+    console.log((await api("/ink/text")).text);
+    break;
+  }
+  case "note": {
+    // a sticky note on the whiteboard: wohn note <text> [x y] [colour]
+    const words = [...args];
+    const colours = ["yellow", "pink", "blue", "green"];
+    const colour = words.length > 1 && colours.includes(words[words.length - 1].toLowerCase()) ? words.pop() : undefined;
+    let x: number | undefined, y: number | undefined;
+    const num = (s: string | undefined) => s !== undefined && /^-?\d+(\.\d+)?$/.test(s);
+    if (words.length > 2 && num(words[words.length - 1]) && num(words[words.length - 2])) { y = Number(words.pop()); x = Number(words.pop()); }
+    const text = words.join(" ").replace(/\\n/g, "\n");
+    if (!text.trim()) usage();
+    const r = await api("/ink/note", { text, x, y, colour, session: ME });
+    console.log(`pinned ${r.id} at ${r.x} ${r.y} (${r.colour})`);
+    break;
+  }
+  case "unnote":
+    if (!args[0]) usage();
+    await api("/ink/remove", { id: args[0] });
+    console.log("taken off");
+    break;
+  case "draw": {
+    // Claude draws on the whiteboard (FUN-168), in a hand's strokes, in Claude's clay unless --colour says otherwise:
+    //   wohn draw arrow|line <from> <to>      from, to: a note's id, or x,y
+    //   wohn draw box <id…> | box <x,y> <x,y>     round notes, or between two corners
+    //   wohn draw circle <id…> | circle <x,y> <r>
+    //   wohn draw underline <id>
+    //   wohn draw text <x,y> <words…> [--size n]   (its top left; \n a new line)
+    //   wohn draw path <x,y> <x,y> …
+    //   wohn draw --json [file]               [{shape, from, to, around, at, corner, r, note, text, size, points, colour, thick}, …]
+    const flags: Record<string, string | true> = {}, rest: string[] = [];
+    for (let i = 0; i < args.length; i++) {
+      const a = args[i];
+      if (a === "--thick" || a === "--json") flags[a.slice(2)] = true;
+      else if (a === "--colour" || a === "--color" || a === "--size") flags[a.replace("color", "colour").slice(2)] = args[++i] ?? "";
+      else rest.push(a);
+    }
+    let shapes: any[];
+    if (flags.json) {
+      const src = rest[0] ? await Bun.file(rest[0]).text() : await Bun.stdin.text();
+      const j = JSON.parse(src);
+      shapes = Array.isArray(j) ? j : Array.isArray(j.shapes) ? j.shapes : [j];
+    } else {
+      const [shape, ...xs] = rest;
+      if (!shape) usage();
+      const pt = (s: string) => { const m = /^(-?\d+(?:\.\d+)?),(-?\d+(?:\.\d+)?)$/.exec(s); return m ? [Number(m[1]), Number(m[2])] : null; };
+      const spot = (s: string | undefined) => (s === undefined ? undefined : pt(s) ?? s);
+      const sh: any = { shape };
+      if (shape === "arrow" || shape === "line") { sh.from = spot(xs[0]); sh.to = spot(xs[1]); }
+      else if (shape === "box") { if (xs.length === 2 && pt(xs[0]) && pt(xs[1])) { sh.at = pt(xs[0]); sh.corner = pt(xs[1]); } else sh.around = xs; }
+      else if (shape === "circle") { if (pt(xs[0] ?? "") && /^\d+(\.\d+)?$/.test(xs[1] ?? "")) { sh.at = pt(xs[0]); sh.r = Number(xs[1]); } else sh.around = xs; }
+      else if (shape === "underline") sh.note = xs[0];
+      else if (shape === "text") { sh.at = pt(xs[0] ?? ""); sh.text = xs.slice(1).join(" "); }
+      else if (shape === "path") sh.points = xs.map(pt).filter(Boolean);
+      shapes = [sh];
+    }
+    for (const sh of shapes) {
+      if (typeof flags.colour === "string" && !sh.colour) sh.colour = flags.colour;
+      if (flags.thick && sh.thick === undefined) sh.thick = true;
+      if (typeof flags.size === "string" && !sh.size) sh.size = Number(flags.size);
+    }
+    const r = await api("/ink/draw", { shapes, session: ME });
+    for (const d of r.drawn) console.log(`drew ${d.d}  (drawing ${d.g}${d.marks > 1 ? `, ${d.marks} strokes` : ""})`);
+    break;
+  }
+  case "undraw": {
+    // a drawing taken back whole: wohn undraw <drawing id | last>
+    if (!args[0]) usage();
+    const r = await api("/ink/remove", { g: args[0] });
+    console.log(`took back ${r.d ?? "the drawing"} (${r.marks} ${r.marks === 1 ? "mark" : "marks"})`);
+    break;
+  }
+  // ---------- a page of the room with no one at it (FUN-209): headless, so parts build and `wohn see` works when no one has
+  // the room open (testing, a first run). It uses the Mac's own Chrome (or WOHN_CHROME); nothing is installed.
+  case "page": {
+    const { tmpdir } = await import("node:os");
+    const { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } = await import("node:fs");
+    const { spawn } = await import("node:child_process");
+    const port = process.env.WOHN_PORT ?? "5180", dir = `${tmpdir()}/wohn-page-${port}`, pidf = `${dir}/pid`;
+    const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
+    const pid = existsSync(pidf) ? Number(readFileSync(pidf, "utf8")) : 0;
+    const sub = args[0] && !args[0].startsWith("?") ? args[0] : "start";
+    if (sub === "stop") { if (pid && alive(pid)) { process.kill(pid); console.log("closed the headless page"); } else console.log("no headless page open"); break; }
+    if (sub === "status") { console.log(pid && alive(pid) ? `a headless page is open (pid ${pid})` : "no headless page open"); break; }
+    if (pid && alive(pid)) { console.log(`a headless page is already open (pid ${pid}); wohn page stop closes it`); break; }
+    const cache = `${process.env.HOME}/Library/Caches/ms-playwright`;
+    const shell = existsSync(cache) ? readdirSync(cache).filter((d) => d.startsWith("chromium_headless_shell-")).sort().reverse()
+      .map((d) => `${cache}/${d}/chrome-headless-shell-mac-arm64/chrome-headless-shell`).find((f) => existsSync(f)) : undefined;
+    const browser = [process.env.WOHN_CHROME, "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", shell].find((f) => f && existsSync(f));
+    if (!browser) { console.error("wohn: no Chrome to open a page with (set WOHN_CHROME to one)"); process.exit(1); }
+    mkdirSync(dir, { recursive: true });
+    // (headless: the page knows it's no one's, and reloads itself when Wohn's page changes; a ?query given is kept)
+    const q = args.find((x) => x.startsWith("?"))?.slice(1) ?? "";
+    const url = `http://127.0.0.1:${port}/?headless=1${q ? "&" + q : ""}`;
+    const child = spawn(browser, [...(browser.includes("headless-shell") ? [] : ["--headless=new"]), `--user-data-dir=${dir}/profile`, "--use-angle=metal", "--window-size=1280,800",
+      "--no-first-run", "--no-default-browser-check", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", url],
+      { detached: true, stdio: "ignore" });
+    child.unref();
+    writeFileSync(pidf, String(child.pid));
+    await Bun.sleep(6000);
+    const v = await api("/view");
+    console.log(v.view ? `a headless page of the room is open (pid ${child.pid}): parts build, wohn see works. wohn page stop closes it` : "opened a headless page, but the room hasn't heard from it yet: try wohn view in a moment");
+    break;
+  }
+  // ---------- parts as code (FUN-209) ----------
+  case "parts": {
+    const r = await api("/parts");
+    if (!r.parts.length) { console.log("no parts of your own yet (a part is a file in parts/ in the room's folder: docs/29-writing-a-part.md)"); break; }
+    if (args[0] === "--diff") {
+      const d = await api(`/parts/diff?name=${encodeURIComponent(args[1] ?? "")}`);
+      console.log(d.diff || `nothing has changed in Wohn's built-in ${args[1]} since it was made yours`);
+      break;
+    }
+    for (const x of r.parts) console.log(`${pad(x.name, 22)} ${x.ok === true ? "built" : x.ok === false ? "BROKEN: " + x.error : x.state}${x.standsIn ? `   (stands in for ${x.standsIn})` : ""}${x.overlaps?.length ? `   overlaps ${x.overlaps.join(", ")}` : ""}${x.moved ? `   Wohn's built-in has changed since you made it yours (wohn parts --diff ${x.name})` : ""}`);
+    break;
+  }
+  case "own": case "unown": {
+    if (!args[0]) { console.error(`wohn ${cmd} <part>   (sofa, chair, desk, painting, desk-lamp, floor-lamp, plant, motto, clock, name-plate)`); process.exit(1); }
+    const r = await api(`/parts/${cmd}`, { name: args[0] });
+    console.log(cmd === "own" ? `${r.label} is yours: ${r.file}` : `${r.label} is the built-in again`);
+    break;
+  }
+  // ---------- the room's setup (FUN-212): where the board's cards come from, the person's own keys ----------
+  case "setup": {
+    const { KEYS_DEFAULT, KEY_SAYS } = await import("../web/src/setup.ts");
+    let body: any = null;
+    if (args[0] === "board") {
+      const [, src, what] = args;
+      if (!["linear", "github", "file", "none", "posted"].includes(src)) { console.error("wohn: setup board linear <project> | github <owner/repo> | file [board.md] | none | posted"); process.exit(1); }
+      body = { board: src === "linear" ? { source: "linear", project: args.slice(2).join(" ") } : src === "github" ? { source: "github", repo: what } : src === "file" ? { source: "file", file: what ?? "board.md" } : src === "none" ? { source: "none" } : { source: "posted" } };
+      if (src === "linear" && !body.board.project) { console.error("wohn: setup board linear <project name>"); process.exit(1); }
+      if (src === "github" && !/^[\w.-]+\/[\w.-]+$/.test(what ?? "")) { console.error("wohn: setup board github <owner/repo>"); process.exit(1); }
+    } else if (args[0] === "key") {
+      const [, action, letter] = args;
+      if (!(action in KEYS_DEFAULT)) { console.error(`wohn: setup key <action> [letter]; the actions: ${Object.keys(KEYS_DEFAULT).join(", ")}`); process.exit(1); }
+      body = { keys: { [action]: letter ?? (KEYS_DEFAULT as any)[action] } };
+    } else if (args[0] === "agent") {                   // (which tool runs the room's agent: FUN-247)
+      if (!args[1]) { console.error("wohn: setup agent claude|codex|pi [--yes] [--handover \"<note>\" | --handover -]"); process.exit(1); }
+      // (a note for the next agent, FUN-250: what was going on, what's waiting; "-" reads it from stdin)
+      const hi = args.indexOf("--handover");
+      let handover: string | undefined;
+      if (hi > 0) {
+        handover = args[hi + 1] === "-" ? await Bun.stdin.text() : args[hi + 1];
+        if (!handover?.trim()) { console.error("wohn: --handover needs its note (or - to read it from stdin)"); process.exit(1); }
+      }
+      body = { agent: args[1], confirm: args.includes("--yes"), ...(handover ? { handover } : {}), ...(ME ? { from: ME } : {}) };
+    } else if (args[0] === "name") {                    // (the room's agent's name: FUN-217)
+      const name = args.slice(1).join(" ").trim();
+      if (!name || name.length > 40) { console.error("wohn: setup name <name> (1 to 40 characters)"); process.exit(1); }
+      body = { name };
+    }
+    const r = body ? await api("/setup", body) : await api("/setup");
+    if (r.warn) {
+      // (the person's to read before it starts: say it to them word for word, and run it again with --yes on their yes)
+      console.log(`Before it switches, the person should read this:\n\n  ${r.warn}\n\nIf they still want it: wohn setup agent ${args[1]} --yes`);
+      process.exit(3);
+    }
+    if (r.note) console.log(r.note);
+    const b = r.setup.board;
+    console.log(`name: ${r.name}${r.was?.length ? ` (it was ${r.was.join(", ")}: those still reach it)` : ""}`);
+    if (r.agent) console.log(`agent: ${r.agent}${r.agents?.length ? `   (wohn setup agent ${r.agents.map((a: any) => a.id).join("|")})` : ""}`);
+    if (r.renaming) console.log(`  ${r.renaming}`);
+    console.log(`board: ${b.source === "posted" ? "as the main session posts it" : b.source === "none" ? "none (not on the wall)" : b.source === "file" ? `the file ${b.file}, read by Wohn` : b.source === "github" ? `GitHub issues in ${b.repo}` : `the Linear project ${b.project}`}`);
+    console.log(`  ${r.how}`);
+    console.log("keys:");
+    for (const [a, k] of Object.entries(KEYS_DEFAULT)) { const mine = r.setup.keys[a]; console.log(`  ${(mine ?? k).toUpperCase()}  ${(KEY_SAYS as any)[a]}${mine ? `   (yours; Wohn's is ${k.toUpperCase()})` : ""}`); }
+    const now = (a: string) => r.setup.keys[a] ?? (KEYS_DEFAULT as any)[a];
+    if (body?.keys && args[2] && now(args[1]) !== args[2]) console.log(`note: ${args[2].toUpperCase()} is taken by another action, so ${args[1]} keeps ${now(args[1]).toUpperCase()}`);
+    break;
+  }
+  // ---------- the room's folder, kept in git (FUN-208) ----------
+  case "history": {
+    const r = await api(`/home?n=${Number(args[0]) || 20}`);
+    if (!r.git) { console.log(`${r.home} isn't kept in git (is git installed?)`); break; }
+    for (const c of r.history) console.log(`${c.id}  ${new Date(c.at).toLocaleString()}  ${c.what}`);
+    break;
+  }
+  case "undo": {
+    const r = await api("/home/undo", {});
+    console.log(`took back: ${r.undid}`);
+    break;
+  }
+  case "home": {
+    if (!args[0]) {
+      const r = await api("/home?n=3");
+      console.log(`${r.home}${r.git ? " (kept in git" + (r.remote ? `, shared to ${r.remote}` : "") + ")" : ""}`);
+      for (const c of r.history) console.log(`  ${c.id}  ${c.what}`);
+      break;
+    }
+    // somewhere else: the room carried there (a clone of what's kept), and Wohn pointed at it from its next start
+    const { existsSync, readdirSync, writeFileSync } = await import("node:fs");
+    const { resolve } = await import("node:path");
+    const to = resolve(args[0].replace(/^~(?=\/|$)/, process.env.HOME ?? "~"));
+    const r = await api("/home?n=1");
+    if (process.env.WOHN_HOME) console.log(`(WOHN_HOME is set to ${process.env.WOHN_HOME}: it wins over this)`);
+    if (!existsSync(to) || !readdirSync(to).length) {
+      const p = Bun.spawnSync(["git", "clone", "-q", r.home, to]);
+      if (p.exitCode !== 0) { console.error(`wohn: couldn't carry the room to ${to}: ${p.stderr.toString().trim()}`); process.exit(1); }
+      Bun.spawnSync(["git", "-C", to, "remote", "remove", "origin"]);
+      // (and what isn't kept in git but makes it the same room: where the blocks sit, the whiteboard)
+      const { copyFileSync } = await import("node:fs");
+      for (const f of ["state.json", "ink.json"]) if (existsSync(`${r.home}/${f}`)) copyFileSync(`${r.home}/${f}`, `${to}/${f}`);
+      console.log(`carried the room to ${to}`);
+    } else if (!existsSync(`${to}/room.json`)) { console.error(`wohn: ${to} isn't empty and has no room.json in it`); process.exit(1); }
+    writeFileSync(`${process.env.HOME}/.wohn-home`, to + "\n");
+    console.log(`Wohn will use ${to} from its next start (restart it: stop the server and run bun run start, or restart the service that runs it)`);
+    break;
+  }
+  default:
+    usage();
+}
+
+function usage(code = cmd ? 1 : 0, of?: string): never {
+  const text = `wohn ls | look | view [--json] | see [--ui | part | board | whiteboard | shelf | door | window] | main start | place <session> [x z] | tray <session> | say <session> <text> | watch <session> | said <session> [n]
+     | doing [--waiting] <text> | doing --done   (over the main session's block; --session <name> for another's)
+     | ask "<question>" [-o <option>]… [--multi] [--session <s>] | ask --done <id>   (asks the person without stopping: the answer comes as a message)
+     | room spike <x> <z> | room spike auto   (the spike of notes on the desk: where it stands)
+     | topic new <project> <title> [--session <s>] | topic ls [--project <p>] [--all] | topic show <id>
+     | topic next <id> <text> | topic log <id> <text> | topic wait <id> you|session|wohn | topic session <id> <s> | topic done <id> | topic open <id>
+     | new <name> [folder] [prompt] [--agent codex|pi] | parent <child> <parent|--none> | run <session|project> ["<command>"|--none] | room [city <name>] [door open|closed] [motto <text>]
+     | room shape [width W] [height H] [back Z] [windows front,left,right|none] | room anchor board <x> | whiteboard <x> <z> [turn] | shelf <z> | door <x>
+     | show <link or file> [title] | unshow [id | --all] | board [--merge] [file.json]  (or the JSON on stdin)
+     | dress | dress look <look> | dress <part> <choice> [<part> <choice>…] | dress --json [json]
+     | shelf | shelf add <folder> [--name <name>] [--about <text>] | shelf rm <name>   (the apps and projects on the shelf)
+     | shelf book | shelf book add <ISBN | title> [--author A] [--line text] [--link url] | shelf book rm <title>   (books)
+     | ink [--png [file.png] | --json] | note <text> [x y] [yellow|pink|blue|green] | unnote <id>
+     | draw arrow|line <from> <to> | draw box|circle <note id…> | draw box <x,y> <x,y> | draw circle <x,y> <r>
+     | draw underline <id> | draw text <x,y> <words> [--size n] | draw path <x,y> <x,y>… | draw --json [file]
+       (from, to: a note's id or x,y; --colour clay|black|red|blue|green, --thick) | undraw <drawing id | last>
+     | page [stop|status]   (a headless page of the room, so parts build and wohn see works with no one at it)
+     | own <part> | unown <part>   (make a built-in yours: a copy in parts/ to change; or go back to the built-in)
+     | setup | setup board linear <project> | github <owner/repo> | file [board.md] | none | posted | setup key <action> [letter] | setup name <name> | setup agent claude|codex|pi [--yes] [--handover "<note>"] | loop [start "<plan>" [--stall <min>] [--warned] | end "<result>"]
+     | rename <session> <name> | block <session> [#rrggbb | own] [mark]   (its block's colour, its screen)
+     | parts [--diff <part>]   (your own parts, in parts/ in the room's folder, and whether each built)
+     | history [n] | undo | home [folder]   (the room's folder, kept in git: its changes, taking the last back, where it is)`;
+  // (one command's help: its lines, as "wohn <command> …"; all of it for one the list doesn't know)
+  // (one command's help: its entries, each as "wohn <command> …"; all of it for one the list doesn't know)
+  const entries = text.replace(/^wohn /, "").split("\n").flatMap((l) => {
+    const out: string[] = []; let depth = 0, at = 0;
+    for (let i = 0; i < l.length; i++) {
+      if ("[(".includes(l[i])) depth++; else if ("])".includes(l[i])) depth--;
+      else if (depth === 0 && l.startsWith(" | ", i)) { out.push(l.slice(at, i)); at = i + 3; }
+    }
+    return [...out, l.slice(at)].map((x) => x.replace(/^\s*\|?\s*/, "").trimEnd()).filter(Boolean);
+  });
+  const mine = of ? entries.filter((e) => e === of || e.startsWith(of + " ")) : [];
+  console.log(mine.length ? mine.map((e) => "wohn " + e).join("\n") : text);
+  process.exit(code);
+}

@@ -1,0 +1,49 @@
+/* Dressing the room (FUN-176), as Wayside's: small white marks on the parts, a card of choices beside one, the
+   ready-made looks along the foot in a cream bar. */
+.dress-marks { position: fixed; inset: 0; z-index: 6; pointer-events: none; }
+.dress-marks[hidden], .dress-card[hidden], .dress-foot[hidden], .dress-mark[hidden] { display: none; }
+.dress-mark { position: absolute; left: -9px; top: -9px; width: 18px; height: 18px; padding: 0; border-radius: 50%; pointer-events: auto; cursor: pointer;
+  border: 2px solid color-mix(in srgb, var(--paper-c) 95%, transparent); background: color-mix(in srgb, var(--paper-c) 38%, transparent); box-shadow: 0 1px 4px rgba(30, 20, 10, 0.35);
+  transition: background .15s, box-shadow .15s, width .15s, height .15s, left .15s, top .15s; }
+.dress-mark:hover, .dress-mark:focus-visible, .dress-mark.on { left: -11px; top: -11px; width: 22px; height: 22px; background: var(--w-lamp);
+  border-color: var(--paper-c); box-shadow: 0 0 0 4px rgba(217, 154, 30, 0.3), 0 1px 4px rgba(30, 20, 10, 0.35); outline: none; }
+.dress-mark-name { position: absolute; left: 50%; bottom: calc(100% + 7px); transform: translateX(-50%); white-space: nowrap; pointer-events: none;
+  padding: 3px 8px; border-radius: 7px; background: color-mix(in srgb, var(--ink-c) 86%, transparent); color: var(--paper-c); font: 550 12px/1.3 var(--w-ui); opacity: 0; transition: opacity .12s; }
+.dress-mark:hover .dress-mark-name, .dress-mark:focus-visible .dress-mark-name { opacity: 1; }
+.dress-mark.on .dress-mark-name { opacity: 0; }
+
+.dress-card { position: fixed; z-index: 7; max-width: min(560px, calc(100vw - 24px)); padding: 12px 12px 10px; border-radius: 14px;
+  background: var(--w-card); box-shadow: var(--w-shadow); font: 13px/1.35 var(--w-ui); color: var(--w-ink); }
+.dress-title { font-weight: 650; font-size: 13.5px; margin: 0 2px 8px; }
+.dress-title.sub { margin-top: 10px; }
+.dress-row { display: flex; flex-wrap: wrap; gap: 4px; }
+.dress-choice { display: flex; flex-direction: column; align-items: center; gap: 4px; width: 76px; padding: 5px 4px 6px; border: 0; border-radius: 10px;
+  background: none; cursor: pointer; font: 500 11.5px/1.2 var(--w-ui); color: var(--w-quiet); text-align: center; }
+.dress-choice img { width: 60px; height: 60px; object-fit: cover; border-radius: 8px; box-shadow: inset 0 0 0 1px var(--w-line), 0 1px 2px rgba(40, 30, 20, 0.12); background: var(--w-oat); }
+.dress-row.wide .dress-choice { width: 96px; }
+.dress-row.wide .dress-choice img { width: 84px; height: 56px; }
+.dress-choice:hover, .dress-choice:focus-visible { background: var(--w-wash); color: var(--w-ink); outline: none; }
+.dress-choice.on { color: var(--w-ink); font-weight: 650; }
+.dress-choice.on img { box-shadow: 0 0 0 2px var(--w-ink), 0 1px 2px rgba(40, 30, 20, 0.12); }
+
+.dress-foot { position: fixed; z-index: 7; left: 50%; bottom: 14px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 24px);
+  padding: 10px 12px 8px; border-radius: 16px; background: var(--w-card); box-shadow: var(--w-shadow); font: 13px/1.35 var(--w-ui); color: var(--w-ink); }
+.dress-looks { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 2px; }
+.dress-look { flex: none; display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 4px; border: 0; border-radius: 11px; background: none; cursor: pointer;
+  font: 500 12.5px/1.2 var(--w-ui); color: var(--w-quiet); }
+.dress-look-pic { display: block; width: 96px; height: 58px; border-radius: 8px; overflow: hidden; box-shadow: inset 0 0 0 1px var(--w-line); }
+.dress-look-pic svg { display: block; width: 100%; height: 100%; }
+.dress-look:hover, .dress-look:focus-visible { background: var(--w-wash); color: var(--w-ink); outline: none; }
+.dress-look.on { color: var(--w-ink); font-weight: 650; }
+.dress-look.on .dress-look-pic { box-shadow: 0 0 0 2px var(--w-ink); }
+.dress-hint { display: flex; align-items: center; gap: 14px; margin: 6px 4px 0; color: var(--w-quiet); }
+.dress-cli { font-size: 12px; color: var(--w-faint); }
+.dress-x { margin-left: auto; width: 26px; height: 26px; border: 0; border-radius: 8px; background: none; color: var(--w-quiet); font-size: 18px; line-height: 1; cursor: pointer; }
+.dress-x:hover { background: var(--w-wash); color: var(--w-ink); }
+body.dressing #keyHint { display: none; }
+
+@media (max-width: 640px) {
+  .dress-look-pic { width: 72px; height: 44px; }
+  .dress-cli { display: none; }
+  .dress-card { left: 12px !important; right: 12px; max-width: none; }
+}

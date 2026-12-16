@@ -1,0 +1,131 @@
+// The kanban up close (FUN-159): a tap on the board on the wall (scene/kanban.ts) brings it up over the room, large
+// enough to read. Esc, or a tap outside it, puts it back.
+// A tap on a card opens it larger over the board (FUN-171, 12-13: "when I click, I don't want to open the Linear
+// link directly, instead, I want to see the card larger, and able to reference the card to chat with you and another
+// button to open the link"): its id, column and title, what it says (its agent notes folded), then Talk about this (the
+// card goes by your tag, and its id and title with what you say: ui/talk.ts) and Open in Linear. Esc steps back one.
+import type { Setup } from "../setup.ts";
+import "./board.css";
+import { el, state } from "./common.ts";
+import { COLUMNS, columns } from "../scene/kanban.ts";
+import { markdown } from "./chat/md.ts";
+import { talkAbout } from "./talk.ts";
+import type { Card } from "../api.ts";
+
+const card = el("div", "board-card");
+card.id = "boardCard";
+card.setAttribute("role", "dialog");
+card.setAttribute("aria-label", "The board");
+card.hidden = true;
+const head = el("div", "b-head"), title = el("b", "", "The board"), when = el("span", "b-when"), x = el("button", "b-x", "×");
+x.type = "button"; x.title = "Close (Esc)";
+x.onclick = () => closeBoard(true);
+head.append(title, when, x);
+const cols = el("div", "b-cols");
+card.append(head, cols);
+const scrim = el("div", "board-scrim");
+scrim.hidden = true;
+scrim.onclick = () => closeBoard(true);
+document.body.append(scrim, card);
+
+export const boardOpen = () => !card.hidden;
+export function openBoard() { card.hidden = scrim.hidden = false; renderBoard(); }
+/** Esc: the card up close first, then the board; all: both */
+export function closeBoard(all = false) {
+  if (openId && !all) { showCard(null); return; }
+  showCard(null); card.hidden = scrim.hidden = true;
+}
+
+// ---------- one card, larger, over the board ----------
+const big = el("div", "b-big"), paper = el("div", "b-paper");
+big.hidden = true; big.append(paper);
+big.onclick = (e) => { if (e.target === big) showCard(null); };
+card.append(big);
+let openId: string | null = null;
+const colOf = (c: Card) => COLUMNS.find((_, i) => columns([c])[i].length) ?? c.status;
+const cls = (name: string) => `b-${name.replace(/\s/g, "").toLowerCase()}`;
+/** Linear's own tags in a description, as words: <issue … label="FUN-165" href="…"/> its label, a link; others, their label */
+function linearTags(s: string) {
+  return s.replace(/<([a-z][\w-]*)\b([^<>]*?)\/?>(?:<\/\1>)?/gi, (all, tag: string, attrs: string) => {
+    const at = (k: string) => new RegExp(`\\b${k}="([^"]*)"`).exec(attrs)?.[1];
+    if (!/^(issue|user|project|document|linear-[\w-]+)$/i.test(tag)) return all;
+    const label = at("label") ?? at("date") ?? "", href = at("href");
+    return label && href && /^https?:/.test(href) ? `[${label}](${href})` : label;
+  });
+}
+/** a description as Linear has it, its folded parts (">>> Agent notes" … ">>>", or +++) apart */
+function parts(desc: string): { main: string; folds: { title: string; body: string }[] } {
+  desc = linearTags(desc);
+  const main: string[] = [], folds: { title: string; body: string }[] = [];
+  let fold: { title: string; body: string[] } | null = null;
+  for (const line of desc.replace(/\r\n?/g, "\n").split("\n")) {
+    const m = /^(>>>|\+\+\+)\s*(.*)$/.exec(line.trim());
+    if (m && !fold && m[2]) { fold = { title: m[2].replace(/^#+\s*/, ""), body: [] }; continue; }
+    if (m && fold && !m[2]) { folds.push({ title: fold.title, body: fold.body.join("\n") }); fold = null; continue; }
+    (fold ? fold.body : main).push(line);
+  }
+  if (fold) folds.push({ title: fold.title, body: fold.body.join("\n") });
+  return { main: main.join("\n").trim(), folds };
+}
+function showCard(c: Card | null) {
+  openId = c?.id ?? null;
+  big.hidden = !c;
+  card.classList.toggle("has-big", !!c);
+  if (!c) return;
+  const col = colOf(c);
+  const top = el("div", "b-p-top"), id = el("span", "b-p-id", c.id), st = el("span", `b-p-st ${cls(col)}`, c.status), close = el("button", "b-x", "×");
+  close.type = "button"; close.title = "Back to the board (Esc)"; close.onclick = () => showCard(null);
+  top.append(id, st, close);
+  const t = el("h2", "b-p-t", c.title), body = el("div", "b-p-body md");
+  const { main, folds } = parts(c.desc ?? "");
+  body.innerHTML = main ? markdown(main) : "";
+  if (!main) body.append(el("p", "b-p-none", "No description on this card yet."));
+  for (const f of folds) {
+    const d = el("details", "b-p-fold"), s = el("summary", "", f.title), inner = el("div", "md");
+    inner.innerHTML = markdown(f.body); d.append(s, inner); body.append(d);
+  }
+  const foot = el("div", "b-p-foot"), talk = el("button", "b-p-talk", "Talk about this"), link = el("a", "b-p-link", whereFrom().name === "the main session" ? "Open ↗" : `Open in ${whereFrom().name} ↗`);   // (where the room's setup says the board is from: FUN-212)
+  talk.type = "button";
+  talk.onclick = () => { closeBoard(true); talkAbout({ id: c.id, title: c.title, url: c.url || undefined }); };
+  if (c.url) { link.href = c.url; link.target = "_blank"; link.rel = "noopener"; } else link.hidden = true;
+  foot.append(talk, link);
+  paper.className = `b-paper ${cls(col)}`;
+  paper.replaceChildren(top, t, body, foot);
+  talk.focus({ preventScroll: true });
+}
+
+/** where the board's cards are from, as the room's setup says (a link on a posted card: its own site) */
+function whereFrom(): { name: string; file?: boolean } {
+  const s = (state.room?.setup as Setup | undefined)?.board;
+  if (s?.source === "file") return { name: s.file, file: true };
+  if (s?.source === "github") return { name: "GitHub" };
+  if (s?.source === "linear") return { name: "Linear" };
+  const url = state.room?.board?.cards?.find((c) => c.url)?.url ?? "";
+  return { name: /linear\.app/.test(url) ? "Linear" : /github\.com/.test(url) ? "GitHub" : "the main session" };
+}
+
+export function renderBoard() {
+  if (card.hidden) return;
+  const b = state.room?.board;
+  const from = whereFrom();
+  when.textContent = from.file ? `from ${from.name}` : b ? `from ${from.name} · ${ago(b.at)}` : "no cards yet: the main session pins them";
+  const by = columns(b?.cards ?? []);
+  cols.replaceChildren(...COLUMNS.map((name, i) => {
+    const col = el("div", "b-col");
+    col.append(el("div", "b-col-h", `${name}${by[i].length ? ` · ${by[i].length}` : ""}`));
+    for (const c of by[i]) {
+      const a = el("button", `b-c ${cls(name)}`);
+      a.type = "button"; a.title = "Open this card";
+      a.onclick = () => showCard(c);
+      a.append(el("span", "b-id", c.id), el("span", "b-t", c.title));
+      col.append(a);
+    }
+    return col;
+  }));
+  // (the card up close, kept up to date as the board changes)
+  if (openId) { const c = b?.cards.find((x) => x.id === openId); if (c) showCard(c); else showCard(null); }
+}
+function ago(at: number) {
+  const m = Math.round((Date.now() - at) / 60000);
+  return m < 1 ? "just now" : m < 60 ? `${m} min ago` : m < 48 * 60 ? `${Math.round(m / 60)} h ago` : `${Math.round(m / 1440)} days ago`;
+}

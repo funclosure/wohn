@@ -1,0 +1,12 @@
+/* References while typing (ui/mention.ts, FUN-251): the list at the caret, and the chips in a sent line */
+.c-compose { position: relative; }
+.mn-box { left: 8px; right: auto; max-width: min(420px, calc(100% - 16px)); }
+.mn-hint { font-size: 11.5px; padding-top: 4px; border-top: 1px solid color-mix(in srgb, var(--ink-c) 9%, transparent); margin-top: 2px; }
+.mn-closed { opacity: .75; }
+.mn-closed::before { display: none; }
+.mn-chip { display: inline; border: 0; margin: 0 1px; padding: 0 6px 1px; border-radius: 7px; font: inherit; font-weight: 600; cursor: pointer;
+  background: color-mix(in srgb, var(--w-lamp-soft, #fbf1dc) 80%, transparent); color: var(--w-lamp-ink, #8a5a10);
+  box-decoration-break: clone; -webkit-box-decoration-break: clone; }
+.mn-chip.session { background: color-mix(in srgb, var(--w-sage, #7f9a6c) 18%, transparent); color: color-mix(in srgb, var(--w-sage, #7f9a6c) 60%, var(--ink-c)); }
+.mn-chip:hover { text-decoration: underline; }
+.t-at-topic .t-at-sub { white-space: nowrap; }

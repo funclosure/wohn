@@ -1,0 +1,100 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`a question 1`] = `
+{
+  "at": 1,
+  "choices": [
+    {
+      "description": "crisp",
+      "label": "Apple",
+      "n": 1,
+    },
+    {
+      "description": "soft",
+      "label": "Pear",
+      "n": 2,
+    },
+    {
+      "description": "sweet",
+      "label": "Plum",
+      "n": 3,
+    },
+    {
+      "label": "Type something else",
+      "n": 4,
+      "typed": true,
+    },
+  ],
+  "lines": [
+    "Which fruit?",
+  ],
+  "multi": false,
+  "title": "Which fruit?",
+}
+`;
+
+exports[`a multi-select 1`] = `
+{
+  "at": 1,
+  "choices": [
+    {
+      "checked": false,
+      "description": "Red",
+      "label": "Red",
+      "n": 1,
+    },
+    {
+      "checked": false,
+      "description": "Green",
+      "label": "Green",
+      "n": 2,
+    },
+    {
+      "checked": false,
+      "description": "Blue",
+      "label": "Blue",
+      "n": 3,
+    },
+    {
+      "checked": false,
+      "label": "Type something else",
+      "n": 4,
+      "typed": true,
+    },
+  ],
+  "lines": [
+    "Which colours?",
+  ],
+  "multi": true,
+  "title": "Which colours?",
+}
+`;
+
+exports[`a permission prompt 1`] = `
+{
+  "amend": true,
+  "at": 1,
+  "choices": [
+    {
+      "label": "Yes",
+      "n": 1,
+    },
+    {
+      "description": "always allow access to /private/tmp for this session (shift+tab)",
+      "label": "Yes, and switch to accept edits (auto-approve file edits and common file commands) for this session; Yes, and",
+      "n": 2,
+    },
+    {
+      "label": "No",
+      "n": 3,
+    },
+  ],
+  "lines": [
+    "Do you want to create wohn-perm-test.txt?",
+  ],
+  "multi": false,
+  "title": "Do you want to create wohn-perm-test.txt?",
+}
+`;
+
+exports[`the trust question (no numbers: not a dialog for answering) 1`] = `null`;

@@ -1,0 +1,28 @@
+{
+  "name": "wohn",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "bun run server/main.ts --dev & vite --config web/vite.config.ts; kill %1",
+    "server": "bun run server/main.ts",
+    "web": "vite --config web/vite.config.ts",
+    "build": "vite build --config web/vite.config.ts",
+    "start": "bun run build && bun run server/main.ts",
+    "typecheck": "tsc --noEmit -p web && tsc --noEmit -p server",
+    "test": "bun test"
+  },
+  "bin": {
+    "wohn": "bin/wohn"
+  },
+  "dependencies": {
+    "@xterm/addon-fit": "^0.11.0",
+    "@xterm/xterm": "^6.0.0",
+    "three": "^0.187.0"
+  },
+  "devDependencies": {
+    "@types/bun": "^1.4.5",
+    "@types/three": "^0.187.0",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  }
+}

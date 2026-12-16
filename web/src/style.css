@@ -1,0 +1,288 @@
+@import "@xterm/xterm/css/xterm.css";
+
+/* The cards over the room, by day and at night (FUN-196): --ink-c and --paper-c are the ink and the paper of every card;
+   at night (html.night, as the room's light turns) the paper goes a deep warm brown-grey and the ink cream. They and the
+   chat's colours (ui/chat/chat.css) are registered as colours so they fade over, not jump */
+:root { --ink-c: #1c1a17; --paper-c: #fffdf8; }
+html.night { --ink-c: #eee4d2; --paper-c: #2a241e; color-scheme: dark; }
+:root { transition: --ink-c 1.2s ease, --paper-c 1.2s ease, --w-paper 1.2s ease, --w-card 1.2s ease, --w-ink 1.2s ease, --w-quiet 1.2s ease,
+  --w-faint 1.2s ease, --w-line 1.2s ease, --w-wash 1.2s ease, --w-oat 1.2s ease, --w-lamp 1.2s ease, --w-lamp-ink 1.2s ease,
+  --w-lamp-soft 1.2s ease, --w-clay 1.2s ease, --w-link 1.2s ease, --w-code 1.2s ease, --w-alert 1.2s ease, --w-sage 1.2s ease; }
+@media (prefers-reduced-motion: reduce) { :root { transition: none; } }
+@property --ink-c { syntax: "<color>"; inherits: true; initial-value: #1c1a17; }
+@property --paper-c { syntax: "<color>"; inherits: true; initial-value: #fffdf8; }
+@property --w-paper { syntax: "<color>"; inherits: true; initial-value: #faf6ef; }
+@property --w-card { syntax: "<color>"; inherits: true; initial-value: rgba(255, 253, 248, 0.95); }
+@property --w-ink { syntax: "<color>"; inherits: true; initial-value: #1f1c18; }
+@property --w-quiet { syntax: "<color>"; inherits: true; initial-value: rgba(31, 28, 24, 0.62); }
+@property --w-faint { syntax: "<color>"; inherits: true; initial-value: rgba(31, 28, 24, 0.4); }
+@property --w-line { syntax: "<color>"; inherits: true; initial-value: rgba(31, 28, 24, 0.11); }
+@property --w-wash { syntax: "<color>"; inherits: true; initial-value: rgba(31, 28, 24, 0.055); }
+@property --w-oat { syntax: "<color>"; inherits: true; initial-value: #efe6d6; }
+@property --w-lamp { syntax: "<color>"; inherits: true; initial-value: #d99a1e; }
+@property --w-lamp-ink { syntax: "<color>"; inherits: true; initial-value: #8a5a10; }
+@property --w-lamp-soft { syntax: "<color>"; inherits: true; initial-value: #fbf1dc; }
+@property --w-clay { syntax: "<color>"; inherits: true; initial-value: #c96442; }
+@property --w-link { syntax: "<color>"; inherits: true; initial-value: #8d5a22; }
+@property --w-code { syntax: "<color>"; inherits: true; initial-value: #f2ece1; }
+@property --w-alert { syntax: "<color>"; inherits: true; initial-value: #c4453a; }
+@property --w-sage { syntax: "<color>"; inherits: true; initial-value: #7f9a6c; }
+:root { --ink: var(--ink-c); --glass: color-mix(in srgb, var(--paper-c) 62%, transparent); --amber: #c96442; }
+html, body { margin: 0; height: 100%; overflow: hidden; background: #d9e2e8;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: var(--ink); }
+canvas { display: block; cursor: grab; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+canvas.dragging { cursor: grabbing; }
+canvas.over { cursor: pointer; }
+canvas.moving { cursor: move; }
+
+.card { position: absolute; background: var(--glass); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px);
+  border-radius: 12px; box-shadow: 0 2px 18px rgba(40,30,20,.08); }
+.chips { display: flex; flex-wrap: wrap; gap: 4px; }
+.chip { border: 0; background: color-mix(in srgb, var(--paper-c) 55%, transparent); color: var(--ink); padding: 3px 8px; border-radius: 9px;
+  font: inherit; font-size: 12px; cursor: pointer; }
+.chip.on { background: var(--ink-c); color: var(--paper-c); }
+
+/* name tags over the blocks */
+/* the tags over the room: clipped to the screen, so a tag that falls outside it (the tray turned away) never widens the page (FUN-198) */
+#tags { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.tag { position: absolute; transform: translate(-50%, -100%); pointer-events: none; white-space: nowrap;
+  font-size: 11px; padding: 2px 7px; border-radius: 9px; background: color-mix(in srgb, var(--paper-c) 55%, transparent);
+  backdrop-filter: blur(6px); -webkit-backdrop-filter: blur(6px); color: color-mix(in srgb, var(--ink-c) 88%, transparent); }
+.tag.dim { opacity: .55; }
+.tag.main { font-weight: 600; background: color-mix(in srgb, var(--paper-c) 75%, transparent); }
+.tag.target { box-shadow: 0 0 0 1.5px var(--amber); }
+.tag.waiting .nm::before { content: "● "; color: #e07a1a; }
+/* asleep (FUN-206): a small z after its name */
+.tag.asleep .nm::after { content: " z"; font-size: .85em; font-style: italic; opacity: .8; }
+.tag.tray { pointer-events: auto; cursor: pointer; font-weight: 600; }
+/* a block's tag takes taps as its block does, faded or not (the person: "these label should be clickable, not blocked by my
+   avatar": a tag over your avatar let the tap through to it) */
+.tag.of-block { pointer-events: auto; cursor: pointer; }
+.tag.of-block:hover { opacity: 1; }
+.said { position: absolute; left: 50%; bottom: calc(100% + 4px); transform: translateX(-50%); display: flex; flex-direction: column; align-items: center; gap: 3px; }
+.said div { width: max-content; max-width: 300px; white-space: normal; text-align: left; font-size: 12px; line-height: 1.35; padding: 4px 8px; border-radius: 8px;
+  background: color-mix(in srgb, var(--paper-c) 85%, transparent); color: var(--ink-c); transition: opacity 1s; }
+.said div.old { opacity: .6; }
+.said div.gone { opacity: 0; }
+
+#toast { left: 50%; top: 14px; transform: translateX(-50%); padding: 7px 12px; font-size: 12px; opacity: 0; transition: opacity .3s; pointer-events: none; }
+#toast.on { opacity: 1; }
+#note { left: 50%; top: 52px; transform: translateX(-50%); padding: 8px 12px; font-size: 12px; max-width: 560px; display: none; }
+#note.on { display: flex; align-items: center; gap: 10px; }
+#note .noteBtn { font: inherit; font-weight: 600; border: 0; border-radius: 999px; padding: 4px 12px; background: #2b2622; color: #fff; cursor: pointer; white-space: nowrap; }
+#note code { background: color-mix(in srgb, var(--paper-c) 60%, transparent); padding: 0 4px; border-radius: 4px; }
+
+/* the session's window */
+#win { left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(920px, 88vw); height: min(560px, 72vh);
+  padding: 10px 12px 12px; display: none; flex-direction: column; background: color-mix(in srgb, var(--ink-c) 86%, transparent); color: #eee6da; }
+#win.open { display: flex; }
+#win .head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; font-size: 12px; }
+#win .head b { font-size: 13px; }
+#win .head .note { color: #a89c8e; }
+#win .tabs { margin-left: 12px; gap: 2px; }
+#win .tabs .chip { background: rgba(255,255,255,.08); color: #cfc4b6; }
+#win .tabs .chip.on { background: #eee6da; color: #1e1c1a; }
+#win .tabs .chip:disabled { opacity: .35; cursor: default; }
+#win .head .close { margin-left: auto; background: rgba(255,255,255,.12); color: #eee6da; }
+#win .screen { flex: 1; min-height: 0; border-radius: 6px; overflow: hidden; background: #1e1c1a; padding: 4px; }
+#win .convo { flex: 1; min-height: 0; display: none; flex-direction: column; border-radius: 6px; background: rgba(250,247,242,.94); color: #3a342e; padding: 12px 14px; }
+#win.convo-on .screen { display: none; }
+#win.convo-on .convo { display: flex; }
+#win .convo .log { flex: 1; overflow: auto; margin-bottom: 8px; font-size: 13px; display: flex; flex-direction: column; gap: 8px; }
+#win .convo .log .m { white-space: pre-wrap; word-break: break-word; max-width: 85%; padding: 6px 10px; border-radius: 10px; }
+#win .convo .log .m.you { align-self: flex-end; background: #2a2622; color: #faf7f2; }
+#win .convo .log .m.claude { align-self: flex-start; background: #fff; }
+#win .convo .log .m.peer { align-self: flex-start; background: #ece4d6; font-size: 12px; }
+#win .convo .log .m .who { display: block; font-size: 11px; opacity: .6; margin-bottom: 2px; }
+#win .convo .note2 { font-size: 11px; color: #7a7066; margin-bottom: 6px; }
+#win .convo input.say { width: 100%; box-sizing: border-box; border: 0; border-radius: 8px; padding: 8px 10px; background: #fff; font: inherit; }
+
+/* talking (/) */
+
+/* how you look: Wayside's look picker (its style.css .look-*), in Wohn's glass card: the parts in a row, the choices for
+   the one picked under them (round swatches, words, one at a time with arrows), and your laptop's lid */
+#looks { left: 14px; top: 60px; width: 380px; max-width: calc(100vw - 24px); padding: 10px 12px 12px; display: none; flex-direction: column; align-items: center; gap: 10px; }
+#looks.open { display: flex; }
+/* while you change how you look, the replies over the blocks step aside (FUN-169) */
+.bb-layer { transition: opacity .25s; }
+.history { transition: opacity .25s; }
+body.looking .bb-layer, body.looking .history { opacity: 0; pointer-events: none; }
+#looks .head { display: flex; align-items: center; gap: 8px; width: 100%; font-size: 12px; }
+#looks .head .note { color: color-mix(in srgb, var(--ink-c) 60%, transparent); font-size: 11px; }
+#looks .head .close { margin-left: auto; }
+.look-parts { display: flex; flex-wrap: wrap; justify-content: center; gap: 0; }
+.look-part, .look-word { border: 0; padding: 5px 7px; border-radius: 999px; background: none; color: color-mix(in srgb, var(--ink-c) 62%, transparent);
+  font-family: inherit; font-weight: 500; font-size: 12.5px; line-height: 1.2; cursor: pointer; transition: background .15s, color .15s; -webkit-tap-highlight-color: transparent; }
+.look-part:hover, .look-word:hover { color: var(--ink); }
+.look-part[aria-selected='true'] { background: color-mix(in srgb, var(--ink-c) 9%, transparent); color: var(--ink); }
+.look-choices { display: grid; justify-items: center; align-content: start; gap: 10px; min-height: 66px; }
+.look-row { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 7px; }
+.look-row.many { max-width: 220px; }
+.swatch { width: 24px; height: 24px; padding: 0; border: 0; border-radius: 50%; background: var(--c);
+  box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.12), 0 1px 3px rgba(40, 30, 20, 0.25); cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.swatch[aria-pressed='true'] { outline: 2px solid var(--ink); outline-offset: 2px; }
+.look-row.words { gap: 4px; }
+.look-word { padding: 5px 10px; box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-c) 18%, transparent); }
+.look-word[aria-pressed='true'] { background: var(--ink); color: var(--paper-c); box-shadow: none; }
+.look-row.clothes { gap: 4px; }
+.look-arrow { width: 30px; height: 30px; padding: 0 0 2px; border: 0; border-radius: 50%; background: none; color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink-c) 22%, transparent); font-family: inherit; font-weight: 400; font-size: 20px; line-height: 1; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.look-arrow:hover { background: color-mix(in srgb, var(--ink-c) 7%, transparent); }
+.look-fit { min-width: 10em; text-align: center; font-size: 14px; font-weight: 600; }
+.lid-face { display: block; width: 216px; height: auto; cursor: crosshair; touch-action: manipulation; -webkit-tap-highlight-color: transparent;
+  filter: drop-shadow(0 2px 6px rgba(40, 30, 20, 0.25)); }
+.look-row.lid-shells { gap: 7px; }
+.lid-clear { margin-left: 4px; }
+.lid-clear:disabled { opacity: .4; cursor: default; }
+.look-row.lid-tiles { display: grid; grid-template-columns: repeat(6, 38px); gap: 4px; }
+.lid-tile { width: 38px; height: 38px; padding: 0; border: 0; border-radius: 10px; background: none; display: grid; place-items: center;
+  cursor: pointer; transition: background .15s; -webkit-tap-highlight-color: transparent; }
+.lid-tile canvas { width: 30px; height: 30px; }
+.lid-tile:hover { background: color-mix(in srgb, var(--ink-c) 7%, transparent); }
+.lid-tile[aria-pressed='true'] { background: color-mix(in srgb, var(--ink-c) 10%, transparent); box-shadow: inset 0 0 0 1.5px var(--ink); }
+.look-hint { margin: 0; color: color-mix(in srgb, var(--ink-c) 62%, transparent); font-size: 12px; line-height: 1.3; text-align: center; }
+.look-part:focus-visible, .look-word:focus-visible, .look-arrow:focus-visible, .swatch:focus-visible, .lid-tile:focus-visible { outline: 2px solid var(--amber); outline-offset: 3px; }
+
+/* ---------- your menu, top left, as Wayside's (its name button and the card under it) ---------- */
+#meBtn { left: 14px; top: 14px; display: flex; align-items: center; gap: 6px; border: 0; padding: 7px 14px; border-radius: 999px;
+  background: var(--w-card); box-shadow: var(--w-shadow-s); font: 650 14px/1.2 var(--w-ui); color: var(--w-ink); cursor: pointer; z-index: 6; }
+#meBtn .m-caret { font-size: 9px; color: var(--w-quiet); }
+#meBtn.on { box-shadow: 0 0 0 2px rgba(80, 120, 230, 0.55), var(--w-shadow-s); }
+#menu { left: 14px; top: 58px; width: 320px; max-width: calc(100vw - 28px); padding: 14px 16px 10px; display: none; flex-direction: column;
+  background: color-mix(in srgb, var(--paper-c) 86%, transparent); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px); border-radius: 18px;
+  box-shadow: var(--w-shadow); font: 14px/1.35 var(--w-ui); color: var(--w-ink); z-index: 6; }
+#menu.open { display: flex; }
+#menu hr { width: 100%; border: 0; border-top: 1px solid var(--w-line); margin: 10px 0; }
+.m-title { line-height: 0; padding: 2px 0 4px; }
+.m-title .wordmark { height: 24px; width: auto; display: block; }
+.m-title .wordmark path { fill: var(--ink-c); }            /* (cream at night: FUN-196) */
+.m-motto { font-size: 12px; color: var(--w-quiet); }
+.m-you { display: flex; align-items: center; gap: 12px; }
+/* your picture: Wayside's tile (its .me-avatar, FUN-169: "the avatar need to be like wayside cafe"), a warm glow on a
+   light grey, the shirt at its corner */
+.m-tile { position: relative; flex: none; width: 56px; height: 56px; padding: 0; border: 0; border-radius: 14px; cursor: pointer; overflow: visible;
+  background: radial-gradient(closest-side at 50% 60%, rgba(255, 196, 120, 0.32), rgba(255, 196, 120, 0.1) 75%, transparent) color-mix(in srgb, var(--ink-c) 5%, transparent);
+  transition: background-color 0.15s; }
+.m-tile:hover { background-color: color-mix(in srgb, var(--ink-c) 10%, transparent); }
+.m-tile img { display: block; width: 100%; height: 100%; border-radius: inherit; }
+.m-tile img:not([src]) { visibility: hidden; }
+.m-badge { position: absolute; right: -5px; bottom: -5px; width: 21px; height: 21px; display: grid; place-items: center; border-radius: 50%;
+  background: var(--paper-c); color: var(--w-ink, var(--ink-c)); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2); }
+.m-badge svg { width: 12px; height: 12px; fill: none; stroke: currentColor; stroke-width: 1.7; stroke-linejoin: round; }
+.m-whocol { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.m-who { display: flex; align-items: center; gap: 7px; font-size: 16px; }
+.m-dot { width: 8px; height: 8px; border-radius: 50%; background: #3fa45b; flex: none; }
+.m-sub { font-size: 12px; color: var(--w-quiet); }
+.m-row { display: flex; align-items: center; gap: 11px; min-height: 32px; width: 100%; border: 0; background: none; padding: 0; font: inherit; color: inherit; text-align: left; }
+button.m-row { cursor: pointer; border-radius: 10px; }
+button.m-row:hover .m-label { color: var(--w-ink); }
+.m-label { flex: none; }
+.m-val { color: var(--w-quiet); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.m-chev { color: var(--w-faint); font-size: 16px; transition: transform .15s; }
+.m-row.open .m-chev { transform: rotate(90deg); }
+/* the two groups (FUN-204, B): a small picture on each line, every key the same quiet letter at the far right */
+.m-top { display: flex; align-items: center; gap: 8px; margin-bottom: 10px; }
+.m-top .m-title { padding: 0; }
+.m-top .m-title .wordmark { height: 20px; }
+.m-sp { flex: 1; }
+.m-ico { flex: none; display: inline-grid; place-items: center; width: 20px; height: 20px; color: var(--w-quiet); }
+.m-ico svg { width: 19px; height: 19px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.m-group { margin: 12px 0 2px; font: 600 11px/1 var(--w-ui); letter-spacing: .06em; text-transform: uppercase; color: var(--w-faint, var(--w-quiet)); }
+.m-key { margin-left: 4px; min-width: 16px; text-align: right; font: 600 11px/1 var(--w-ui); color: var(--w-faint, var(--w-quiet)); }
+.m-more { width: 30px; height: 30px; display: grid; place-items: center; border: 0; padding: 0; border-radius: 50%; background: var(--w-wash); cursor: pointer; }
+.m-more .m-ico { color: var(--w-ink); }
+.m-morecard { display: flex; flex-direction: column; gap: 2px; margin: -4px 0 10px; padding: 8px 8px 4px; border-radius: 12px; background: var(--w-wash); }
+.m-morecard[hidden] { display: none; }
+.m-morecard .m-motto { padding: 0 0 4px; }
+.m-moreline { display: flex; align-items: center; justify-content: space-between; border: 0; background: none; padding: 6px 0; font: inherit; color: inherit; cursor: pointer; }
+/* (a short screen: the slips at the bottom left step aside while the menu is open, so its last lines aren't under them) */
+@media (max-height: 760px) { body:has(#menu.open) .asks { visibility: hidden; } }
+.m-switch { flex: none; width: 40px; height: 24px; border: 0; padding: 0; border-radius: 999px; background: color-mix(in srgb, var(--ink-c) 16%, transparent); position: relative; cursor: pointer; transition: background .2s; }
+.m-switch::after { content: ""; position: absolute; left: 2px; top: 2px; width: 20px; height: 20px; border-radius: 50%; background: var(--paper-c); box-shadow: 0 1px 3px rgba(0,0,0,.2); transition: left .2s; }
+.m-switch[aria-pressed="true"] { background: var(--w-sage); }
+.m-switch[aria-pressed="true"]::after { left: 18px; }
+.m-btn { margin-left: 8px; border: 0; border-radius: 999px; padding: 4px 12px; background: var(--w-ink); color: var(--paper-c); font: 600 12px/1.3 var(--w-ui); cursor: pointer; }
+.m-btn[hidden] { display: none; }
+
+/* the one hint at the bottom (Wayside's "/ talk · C a coffee · ? keys"), and the keys on ? */
+#keyHint { left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 2px; padding: 4px; border-radius: 999px;
+  background: color-mix(in srgb, var(--paper-c) 82%, transparent); box-shadow: var(--w-shadow-s); z-index: 3; }
+#keyHint .kh { display: flex; align-items: baseline; gap: 6px; border: 0; background: none; padding: 5px 12px; border-radius: 999px;
+  font: 13px/1.2 var(--w-ui); color: var(--w-quiet); cursor: pointer; }
+#keyHint .kh:hover { background: var(--w-wash); color: var(--w-ink); }
+#keyHint kbd { font: 650 13px/1 var(--w-ui); color: var(--w-ink); }
+body.talking #keyHint { display: none; }
+#keys { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 28px); padding: 16px 18px 14px;
+  display: none; flex-direction: column; gap: 6px; background: color-mix(in srgb, var(--paper-c) 92%, transparent); border-radius: 18px; box-shadow: var(--w-shadow);
+  font: 13.5px/1.4 var(--w-ui); color: var(--w-ink); z-index: 8; cursor: pointer; }
+#keys.open { display: flex; animation: pop-in 0.16s ease-out; }
+/* A centred panel pops in where it is (FUN-197; the person: "slide in from the right to show this is a bit funny"): it fades
+   in, growing from 0.97 and dropping 7 px, and goes the same way back. The animation uses scale and translate, not
+   transform, so the transform that centres the panel stays put. (shelf-rise animated the transform, which dropped the
+   -50% and slid the panel in from the right.) */
+/* (scale also multiplies the -50% that centres a panel, so it scales from its box's left edge, where the screen's centre
+   is: from its own centre it drifted 8 px sideways as it grew) */
+#keys, .jump, .at-shelf { transform-origin: 0 0; }
+@keyframes pop-in { from { opacity: 0; scale: 0.97; translate: 0 -7px; } }
+@keyframes pop-out { to { opacity: 0; scale: 0.97; translate: 0 -7px; } }
+@keyframes fade-in { from { opacity: 0; } }
+@keyframes fade-out { to { opacity: 0; } }
+.closing { animation: pop-out 0.11s ease-in forwards !important; pointer-events: none; }
+@media (prefers-reduced-motion: reduce) {
+  #keys.open, .jump, .at-shelf { animation-name: fade-in; }
+  .closing { animation-name: fade-out !important; }
+}
+#keys .k-head { font-weight: 650; font-size: 15px; margin-bottom: 4px; }
+/* (groups, FUN-229: a fixed column for the caps, wide enough for the widest, so every line's words start at one edge;
+   on a wide window two columns of groups, so it fits without scrolling) */
+#keys .k-grid { display: grid; gap: 14px 28px; }
+/* (each column's caps as wide as its widest cap, then 16 px: its groups and rows lie flat in the column's grid) */
+#keys .k-col { display: grid; grid-template-columns: max-content 1fr; gap: 5px 16px; align-content: start; align-items: baseline; }
+#keys .k-col .k-group, #keys .k-col .k-row { display: contents; }
+#keys .k-title { grid-column: 1 / -1; font-size: 11px; font-weight: 650; letter-spacing: .06em; text-transform: uppercase; color: var(--w-quiet); margin-bottom: 1px; }
+#keys .k-col .k-group + .k-group .k-title { margin-top: 12px; }
+#keys .k-last .k-caps, #keys .k-last .k-says { margin-top: 12px; }
+#keys .k-row { display: grid; grid-template-columns: max-content 1fr; gap: 16px; align-items: baseline; }
+#keys .k-caps { display: flex; gap: 4px; justify-content: flex-start; }
+#keys .k-row kbd { flex: none; min-width: 26px; box-sizing: border-box; text-align: center; font: 650 12px/1 var(--w-ui); padding: 4px 6px; border-radius: 6px; box-shadow: inset 0 0 0 1px var(--w-line); white-space: nowrap; }
+#keys .k-says { display: grid; }
+#keys .k-more { font-size: 12px; color: var(--w-quiet); line-height: 1.35; }
+@media (min-width: 900px) {
+  #keys { width: 760px; }
+  #keys .k-grid { grid-template-columns: 1fr 1fr; }
+}
+#keys .k-note { margin-top: 8px; font-size: 12px; color: var(--w-quiet); }
+/* what a session says it's doing (FUN-181, `wohn doing`): a first line in its name tag, so the tag grows into a small card
+   (and whatever keeps clear of tags keeps clear of it) */
+.tag .doing { display: none; }
+.tag.has-doing { text-align: center; border-radius: 10px; padding: 4px 9px 3px; background: color-mix(in srgb, var(--paper-c) 88%, transparent); box-shadow: 0 1px 3px rgba(40,30,20,.12); }
+.tag.has-doing .doing { display: block; max-width: 250px; overflow: hidden; text-overflow: ellipsis; font-size: 12px; font-weight: 500; color: var(--ink-c); margin-bottom: 1px; }
+.tag.has-doing .nm { font-size: 10.5px; opacity: .7; }
+.tag.has-doing.waiting { background: #fbf1dc; }
+.tag.has-doing.waiting .doing { color: #8a5a10; }
+.tag.dim.has-doing { opacity: .85; }
+
+/* a part of the room's own that didn't build (FUN-209, parts/own.ts): a quiet mark where it would be */
+.part-mark { position: absolute; left: 0; top: 0; width: 18px; height: 18px; border-radius: 50%; display: grid; place-items: center;
+  font: 700 11px/1 var(--w-ui); color: #fff; background: rgba(214, 120, 40, 0.85); box-shadow: 0 1px 3px rgba(0,0,0,.25); pointer-events: auto; cursor: help; }
+
+/* ---------- little by default, the rest with ⌥ held (FUN-229, ui/rich.ts) ---------- */
+/* a block's tag: its name on one line (and the dot when it waits on you) */
+body:not(.rich) .tag .proj, body:not(.rich) .tag .more { display: none; }
+body:not(.rich) .tag.asleep .nm::after { content: none; }
+body:not(.rich) .tag.has-doing { padding: 2px 7px; border-radius: 9px; background: color-mix(in srgb, var(--paper-c) 55%, transparent); box-shadow: none; }
+body:not(.rich) .tag.has-doing .doing { display: none; }
+body:not(.rich) .tag.has-doing .nm { font-size: inherit; opacity: 1; }
+body:not(.rich) .tag.has-doing.waiting { background: color-mix(in srgb, var(--paper-c) 55%, transparent); }
+
+/* the keys card (FUN-229; the person: "hey... I cannot read"): solid paper, fitted to the window, scrolling inside */
+#keys { background: var(--paper-c); max-height: calc(100vh - 28px); max-height: calc(100dvh - 28px); overflow-y: auto; overscroll-behavior: contain; box-sizing: border-box; }
+#keys .k-head { position: sticky; top: -16px; margin: -16px -18px 4px; padding: 16px 18px 6px; background: var(--paper-c); z-index: 1; }
+/* a panel open (ui/panels.ts sets body.panel-open): what floats over the room steps aside, and panels are solid paper */
+body.panel-open :is(#tags, .tag-leads, .bb-layer, #history, .t-me, .asks, #keyHint) { visibility: hidden; }
+:is(.w-panel, #keys, .jump, #menu, .shelf-card, .pj-offer) { background: var(--paper-c) !important; backdrop-filter: none !important; -webkit-backdrop-filter: none !important; }
+/* the farther of two tags that would meet: its icon only, or its first letter (FUN-229) */
+.tag.chip { padding: 2px 4px; }
+.tag.chip .nm, .tag.chip .proj, .tag.chip .doing, .tag.chip .more, .tag.chip .jump-n { display: none; }
+.tag.chip:not(.has-ic)::after { content: attr(data-i); font-weight: 650; padding: 0 2px; }
+.tag.chip.waiting::before { content: "● "; color: #e07a1a; }

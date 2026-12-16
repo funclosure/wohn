@@ -1,0 +1,8 @@
+/* a session's status line (FUN-219) */
+.sl { display: inline; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.sl-b { font-weight: 650; }
+.sl-sep { color: inherit; }
+.sl-bar { --c: currentColor; display: inline-flex; gap: 1px; margin-right: 4px; vertical-align: -0.05em; }
+.sl-bar i { display: block; width: 4px; height: 0.72em; border-radius: 1px; background: color-mix(in srgb, var(--c) 22%, transparent); }
+.sl-bar i.on { background: var(--c); }
+.sl-bar i.half { background: color-mix(in srgb, var(--c) 60%, transparent); }

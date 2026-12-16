@@ -1,0 +1,100 @@
+// The sessions, as the room uses them, whatever tool runs them (FUN-244, docs/48-agents.md). Each call goes to the
+// session's own agent (server/agents/: Claude Code, Codex); what's the room's own stays here: the pictures it saves,
+// and saying something (where a reply starts, then the agent puts the line in). Nothing here knows a tool's files or
+// commands: those are in server/agents/<tool>/.
+import { WOHN_HOME } from "./world.ts";
+import { agentOf, defaultAgent, agents } from "./agents/index.ts";
+import type { Session, AgentAdapter, Can, StartOptions } from "./agents/types.ts";
+export type { Kind, Status, Session, Ended, Can, Ask, Dialog, Choice, Answered, Said, QueueOp, Pending } from "./agents/types.ts";
+export { listSessions, endedSessions, retiredSessions, defaultAgent, agentOf, agents, agentProblems } from "./agents/index.ts";
+export { NoTranscript } from "./agents/claude/conversation.ts";
+export { ASK_NOTE } from "./agents/claude/life.ts";
+
+/** which agent runs it, and what Wohn can do with it (the page reads these, not `kind`: docs/48 §4) */
+export const agentFor = (s: Session) => { const a = agentOf(s); return { agent: a.id, agentName: a.name, can: a.can(s) }; };
+
+/** how Wohn can answer what a waiting session asks: by the tool's protocol, attached (a background Claude Code
+ *  session), or through the terminal pane it runs in when one is found (Rex, Herdr); null: only in its terminal */
+export async function reachFor(can: Can, paneFound: () => Promise<boolean>): Promise<"protocol" | "attach" | "pane" | null> {
+  if (can.answer === "protocol") return "protocol";
+  if (can.terminal) return "attach";
+  return can.answer === "screen" && (await paneFound()) ? "pane" : null;
+}
+
+// ---------- what was said ----------
+export const readPage = (s: Session, before: number | null, limit?: number) => agentOf(s).read(s, before, limit);
+export const readTail = (s: Session, after: number) => agentOf(s).tail(s, after);
+export const transcriptEnd = (s: Session) => agentOf(s).end(s);
+export const pending = (s: Session) => agentOf(s).pending(s);
+export const lastCwd = (s: Session) => agentOf(s).cwdNow(s);
+export const activeAt = (s: Session) => agentOf(s).activeAt(s);
+export const hasTalk = (s: Session) => agentOf(s).hasTalk(s);
+/** what a session reads while it has no conversation of its own: the room says which it carries on (every agent asks) */
+export const carriedFrom = (f: (s: Session) => Promise<Session | null>) => { for (const a of agents) a.carriedFrom?.(f); };
+
+// ---------- what a waiting session asks, and answering it ----------
+export const askOf = (s: Session) => agentOf(s).ask(s);
+export const dialog = (s: Session) => agentOf(s).dialog(s);
+export const dismiss = (s: Session) => agentOf(s).dismiss(s);
+export const answer = (s: Session, n: number, label: string) => agentOf(s).answer(s, n, label);
+export const answerTyped = (s: Session, n: number, label: string, words: string) => agentOf(s).answerTyped(s, n, label, words);
+export const answerMany = (s: Session, picks: { n: number; label: string }[], words?: string) => agentOf(s).answerMany(s, picks, words);
+export const paneOfSession = (s: Session) => agentOf(s).pane(s);
+
+// ---------- pictures ----------
+const IMG_DIR = `${WOHN_HOME}/pictures`;                // (the room's folder: FUN-208)
+const EXT: Record<string, string> = { "image/png": "png", "image/jpeg": "jpg", "image/gif": "gif", "image/webp": "webp" };
+export interface Picture { type: string; data: string }   // data: base64
+/** pictures sent from the page, saved in the room's folder: their paths */
+export async function savePictures(pics: Picture[] = []): Promise<string[]> {
+  const paths: string[] = [];
+  for (const p of (Array.isArray(pics) ? pics : []).slice(0, 6)) {
+    const ext = EXT[p?.type];
+    if (!ext || typeof p.data !== "string") continue;
+    const bytes = Buffer.from(p.data, "base64");
+    if (bytes.length > 20 * 1024 * 1024) continue;
+    const path = `${IMG_DIR}/${Date.now()}-${paths.length}.${ext}`;
+    await Bun.write(path, bytes);
+    paths.push(path);
+  }
+  return paths;
+}
+/** a picture: one Wohn saved (`file`), or the i-th of the prompt at `at` in a session's conversation */
+export async function picture(s: Session | null, q: { at?: number; i?: number; file?: string }): Promise<{ bytes: Buffer | Blob; type: string } | null> {
+  if (q.file !== undefined) {
+    if (!/^[\w-]+\.(png|jpe?g|gif|webp)$/.test(q.file)) return null;
+    const f = Bun.file(`${IMG_DIR}/${q.file}`);
+    return (await f.exists()) ? { bytes: f, type: f.type } : null;
+  }
+  return s && q.at !== undefined ? agentOf(s).picture(s, q.at, q.i ?? 0) : null;
+}
+
+// ---------- talking ----------
+/** Say something to a session in the best way it allows (its agent says which). Returns where its conversation ended
+ *  before, to read replies from. */
+export async function say(s: Session, text: string, pics: Picture[] = []): Promise<{ from: number; how: "typed" | "message" }> {
+  const from = await transcriptEnd(s);
+  const paths = await savePictures(pics);
+  return { from, how: await agentOf(s).say(s, text, paths) };
+}
+
+// ---------- a session's life: started, carried on, stopped ----------
+/** start a background session (carrying on conversation `resume`, if given): by the agent whose conversation it carries
+ *  on, else the one asked for, else the default (Claude Code) */
+export const startBackground = (name: string, cwd: string, prompt?: string, resume?: string, agent?: string, room?: StartOptions["room"]) =>
+  (resume ? agentOf({ key: resume }) : agents.find((a) => a.id === agent) ?? defaultAgent).start({ name, cwd, prompt, resume, ...(room ? { room } : {}) });
+/** stop a background session by its id (its conversation is kept, to carry on); by its agent, given its key */
+export const stopBackground = (id: string, key?: string) => (key ? agentOf({ key }) : defaultAgent).stop(id);
+
+// ---------- a folder the agent must be told it may work in (Claude Code's trust question, asked in the room) ----------
+const trust = () => defaultAgent.trust!;
+export const untrusted = (out: string) => trust().untrusted(out);
+export const askTrust: NonNullable<AgentAdapter["trust"]>["ask"] = (...a) => trust().ask(...a);
+export const answerTrust: NonNullable<AgentAdapter["trust"]>["answer"] = (...a) => trust().answer(...a);
+export const trustState = (id: string) => trust().state(id);
+export const trustsNow = () => trust().now();
+export const watched = (id: string) => trust().watched(id);
+
+// ---------- each session's status line, by its agent (FUN-219) ----------
+export const stepStatusLines = async (list: Session[], onChange: () => void) => { for (const a of agents) await a.statusLines?.step(list.filter((s) => agentOf(s) === a), onChange); };
+export const statusLineOf = (key: string) => agentOf({ key }).statusLines?.of(key) ?? null;

@@ -1,0 +1,34 @@
+/* answering a question in the room, in any of its shapes (answering.ts, FUN-190): rows keep the slip's or the chat's
+   own look (ask-choice, cw-choice); this adds the ticks, the line you type in, and Submit */
+.ap { display: flex; flex-direction: column; gap: 6px; }
+.ap-list { display: flex; flex-direction: column; gap: 3px; }
+.cw-choices .ap-list, .ap-list:has(.cw-choice) { gap: 5px; }
+.ap-item { display: flex; flex-direction: column; gap: 4px; }
+.ap-row { width: 100%; min-width: 0; overflow-wrap: anywhere; }
+.ap-label, .ap-desc { min-width: 0; }
+.cw-body, .ask-done { min-width: 0; overflow-wrap: anywhere; }
+.ap-label { font-weight: 600; }
+.ap-desc { grid-column: 2; color: var(--w-quiet); font-size: 12px; }
+.ap-hint { grid-column: 2; font-size: 12px; color: var(--w-lamp-ink); }
+.ap-row.typed .ap-label { color: var(--w-quiet); font-weight: 550; }
+.ap-row[data-amend] kbd { font-family: var(--w-ui); }
+/* a multi-select: the number becomes a box, ticked */
+.ap-row[aria-pressed] kbd { position: relative; min-width: 18px; height: 18px; color: transparent; border-radius: 5px; box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink-c) 35%, transparent); }
+.ap-row[aria-pressed="true"] { background: var(--w-lamp-soft); }
+.ap-row[aria-pressed="true"] kbd { background: var(--w-lamp); box-shadow: none; }
+.ap-row[aria-pressed="true"] kbd::before { content: ""; position: absolute; left: 6px; top: 2.5px; width: 4.5px; height: 9px; border: solid var(--paper-c);
+  border-width: 0 2px 2px 0; transform: rotate(45deg); }
+.ap-line { display: flex; gap: 6px; padding: 0 2px 2px 30px; }
+.ap-input { flex: 1; min-width: 0; padding: 7px 10px; border: 1px solid rgba(217, 154, 30, 0.45); border-radius: 9px; background: var(--paper-c);
+  font: 13.5px/1.3 var(--w-ui); color: var(--w-ink); outline: none; }
+.ap-input:focus { border-color: var(--w-lamp); box-shadow: 0 0 0 3px rgba(217, 154, 30, 0.18); }
+.ap-send { flex: none; padding: 6px 13px; border: 0; border-radius: 9px; background: var(--w-ink); color: var(--paper-c); font: 600 12.5px/1.3 var(--w-ui); cursor: pointer; }
+.ap-send:disabled { opacity: .35; cursor: default; }
+.ap-send:hover:not(:disabled) { background: #000; }
+.ap-foot { display: flex; align-items: center; gap: 10px; padding-left: 2px; }
+.ap-count { font-size: 12px; color: var(--w-quiet); }
+@media (pointer: coarse) { .ap-input { font-size: 16px; } }
+.cw-note.cw-failed { color: #9a3b1e; }
+.cw-choice .ap-label { color: var(--w-ink); }
+.cw-choice.typed .ap-label { color: var(--w-quiet); }
+.cw-choice .ap-hint { color: var(--w-lamp-ink); }

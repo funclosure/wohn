@@ -1,0 +1,40 @@
+
+ ▐▛███▛█   Claude Code v2.1.348
+▝▜██████▀  Sonnet 5.5 · Claude API
+ ▝▝   ▝▝   ~/.claude/jobs/7312f278/tmp/herdr-scratch
+
+
+❯ Wait for my next message.
+
+⏺ Ready when you are.
+
+✻ Sautéed for 5s · done 2:40 PM
+
+❯ Use the AskUserQuestion tool once: one question, 'Which fruit?', options Apple (crisp), Pear (soft), Plum (sweet).
+  Single choice.
+
+⏺ Answered Claude's questions:
+  ⎿  · Which fruit? → Pear
+
+⏺ You picked Pear.
+
+✻ Brewed for 3s · done 2:40 PM
+
+❯ Use the AskUserQuestion tool once: one question, 'Which colours?', multiSelect true, options Red, Green, Blue.
+
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Ask · Colours
+
+  Which colours?
+  ❯ 1. [ ] Red
+           Red
+    2. [ ] Green
+           Green
+    3. [ ] Blue
+           Blue
+    4. [ ] Type something else
+       Submit
+
+  ↑/↓ to navigate · space to toggle · esc to cancel
+────────────────────────────────────────────────────────────────────────────────────────────────────────────── dialogs ─

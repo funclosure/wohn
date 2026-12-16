@@ -1,0 +1,11 @@
+/* zen (FUN-183): what's laid over the room on its own goes; what you open yourself stays */
+body.zen #tags, body.zen #meBtn, body.zen #keyHint, body.zen #note, body.zen .history, body.zen .sky-corner,
+body.zen #asks, body.zen .bb-layer, body.zen .now-card, body.zen .dress-marks, body.zen .dress-foot, body.zen .dress-card { display: none !important; }
+.zen-mark { position: fixed; z-index: 6; left: 14px; bottom: 14px; display: flex; align-items: center; gap: 7px; padding: 6px 12px 6px 10px;
+  border: 0; border-radius: 999px; background: var(--w-card); box-shadow: var(--w-shadow-s); cursor: pointer;
+  font: 550 12.5px/1 var(--w-ui); color: var(--w-lamp-ink); }
+.zen-mark[hidden] { display: none; }
+.zen-mark i { width: 8px; height: 8px; border-radius: 50%; background: #ff6a10; box-shadow: 0 0 0 3px rgba(255, 106, 16, .22); animation: zen-blink 1.2s steps(1) infinite; }
+.zen-mark:hover { background: var(--w-lamp-soft); }
+@keyframes zen-blink { 0%, 54% { opacity: 1; } 55%, 100% { opacity: .25; } }
+@media (prefers-reduced-motion: reduce) { .zen-mark i { animation: none; } }

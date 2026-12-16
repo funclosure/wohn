@@ -1,0 +1,27 @@
+/* the card by a block you point at (FUN-184): what it's doing now */
+.now-card { position: fixed; z-index: 8; width: max-content; max-width: 330px; padding: 9px 11px 8px; border-radius: 12px; pointer-events: none;
+  background: var(--w-card); box-shadow: var(--w-shadow-s); font: 12.5px/1.4 var(--w-ui); color: var(--w-ink); }
+.now-card[hidden] { display: none; }
+/* the name, then its state beside it, or under it when the two don't fit (FUN-216: an asleep one's long state ran out
+   past the card's edge); the dot hangs in the margin so a wrapped line sits under the name */
+.now-head { position: relative; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: 7px; padding-left: 15px; }
+.now-head b { font-weight: 650; overflow-wrap: anywhere; }
+.now-state { color: var(--w-quiet); min-width: 0; }
+.now-phrase { white-space: nowrap; }
+.now-dot { position: absolute; left: 0; top: calc(.7em - 4px); width: 8px; height: 8px; border-radius: 50%; background: #c9c2b6; }
+.now-dot.busy { background: #f0a53a; box-shadow: 0 0 0 3px rgba(240, 165, 58, .22); }
+.now-dot.asleep { background: #b8b2a8; }
+.now-dot.waiting { background: #ff6a10; box-shadow: 0 0 0 3px rgba(255, 106, 16, .22); }
+.now-doing { margin-top: 6px; font-weight: 550; }
+.now-doing.waiting { color: var(--w-lamp-ink); }
+.now-ask { margin-top: 6px; padding: 5px 8px; border-radius: 8px; background: var(--w-lamp-soft); color: var(--w-lamp-ink); }
+.now-step { margin-top: 6px; display: flex; gap: 7px; align-items: baseline; color: var(--w-ink); }
+.now-step.tool .now-text { font: 11.5px/1.4 var(--w-mono); color: #4a433b; overflow-wrap: anywhere; }
+.now-text { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.now-text p { margin: 0; display: inline; }
+.now-label { flex: none; font-size: 11px; font-weight: 600; color: var(--w-faint); text-transform: uppercase; letter-spacing: .04em; }
+.now-ask .now-label { color: inherit; opacity: .75; }
+.now-foot { margin-top: 6px; font-size: 11px; color: var(--w-faint); overflow-wrap: anywhere; }
+.now-text a { color: var(--w-link); text-decoration: none; }
+.now-text strong { font-weight: 600; }
+.now-sl { margin-top: 6px; font-size: 11px; color: var(--w-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
