@@ -37,7 +37,7 @@
 import { running, newLoop, loopText, handoverText, type Loop, type Leg } from "./loop.ts";
 import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, lastCwd, carriedFrom, readPage, readTail, NoTranscript, activeAt, pending, picture, saveVideo, say, startBackground, stopBackground, askOf, dialog, dismiss, answer, answerTyped, answerMany, type Session, type Ended, type Ask, paneOfSession, askTrust, answerTrust, trustState, trustsNow, untrusted, watched, stepStatusLines, statusLineOf, defaultAgent, agentFor, agentOf, reachFor, agents, agentProblems } from "./sessions.ts";
 import { mdPage } from "./mdpage.ts";
-import { resolve as resolvePath } from "node:path";
+import { resolve as resolvePath, dirname, join as joinPath } from "node:path";
 import { loadWorld, getWorld, place, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown } from "./world.ts";
 import { homedir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
@@ -51,12 +51,13 @@ import { cleanFig } from "../web/src/figure/protocol.ts";
 import { blockR, DESK } from "../web/src/desk.ts";
 import { designOf, dress, KIT, SLOTS, SLOT_NAMES, choiceName, LOOK_IDS, LOOK_NAMES, isLook } from "../web/src/design.ts";
 import { loadInk, inkRoute, inkAll, onInkChange } from "./ink.ts";
-import { mkdirSync, existsSync, writeFileSync } from "node:fs";
+import { mkdirSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { buildNow, newsSince } from "./build.ts";
 import { stepSites, sitesFor } from "./sites.ts";
 import { projectOf } from "./projects.ts";
 import { playOpen, playMessage, playClose, type PlayWs } from "./play.ts";
 import { withPictures, pictureAt } from "./inline.ts";
+import { playgroundNow, refreshPlayground, cloneDir, cloneUrl, PLAYGROUND_DEFAULT } from "./playground.ts";
 import { topicsNow, topicShow, topicNew, topicChange, knownProjects, TOPICS_DIR, type TopicOp } from "./topics.ts";
 import { withRefs, type Referable } from "./refs.ts";
 import { shelfNow, shelfIcon, folderIcon, iconFile, shelfAdd, shelfRemove, shelfFolders, shelfRoot, keepShelf } from "./shelf.ts";
@@ -161,6 +162,8 @@ function room() {
     dress: designOf(w.dress),
     trusts: trustsNow().map((t) => (trustBy.has(t.id) ? { ...t, by: trustBy.get(t.id) } : t)),   // (by: the session whose `wohn new` asks it: FUN-264)
     shelf: shelfNow(),
+    // (things to try, FUN-262: tried, once Try gave one its run in the room)
+    playground: (() => { const p = playgroundNow(); return { ...p, entries: p.entries.map((e) => ({ ...e, tried: !!e.path && !!w.runs?.[e.path] })) }; })(),
     books: booksNow(),
     topics: topicsNow(),                                 // (the open ones, newest change first: FUN-228)
     build,
@@ -948,12 +951,14 @@ const server = Bun.serve<WsData>({
         return Response.json({ ...r, setup: setupNow(), how: boardLine(), name: getWorld().main.name, was: getWorld().main.was ?? [], agent: mainAgent().id });
       } else if (body) {
         const b = body, cur = setupNow(), asked: Record<string, string> = b.keys ?? {};
-        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked } });
+        const pg = "playground" in b ? b.playground : cur.playground;   // (FUN-262: where its things to try come from)
+        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg });
         // (a letter another action has: this one keeps the key it had, not Wohn's)
         const clash = Object.keys(asked).filter((a) => a in KEYS_DEFAULT && asked[a] !== KEYS_DEFAULT[a as KeyAction] && next.keys[a as KeyAction] !== asked[a]);
-        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep } }); }
+        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg }); }
         getWorld().setup = next;
         await saveWorld(); publish(true);
+        if ("playground" in b) void refreshPlayground(next.playground, getWorld().playground?.dir ?? null, () => publish(true));
         // (the main session reads its brief when it starts: the next start has the new board line; this one hears it now)
         writeBrief(getWorld().main.cwd).catch(() => {});
       }
@@ -1243,6 +1248,66 @@ const server = Bun.serve<WsData>({
       const type = f.type.split(";")[0], text = /^text\/|json|xml|javascript/.test(type) && !/svg/.test(type);
       return new Response(f, { headers: { "content-type": text ? `${type}; charset=utf-8` : type, "content-disposition": "inline", ...safe } });
     }
+    // ---------- the Playground (FUN-262): things to try, from their own repo (server/playground.ts) ----------
+    if (p === "/api/playground" && req.method !== "POST") {
+      await playgroundAgain();
+      const w = getWorld(), pg = playgroundNow();
+      return Response.json({ ...pg, entries: pg.entries.map((e) => ({ ...e, tried: !!e.path && !!w.runs?.[e.path] })) });
+    }
+    if (p === "/api/playground/try" && req.method === "POST") {
+      const b = await json(req), w = getWorld(), src = setupNow().playground ?? PLAYGROUND_DEFAULT;
+      if (src === "none") return bad("this room has no Playground (wohn setup playground <owner/name>)");
+      // 1. what it needs, first: Wohn installs nothing, it says what's missing (and clones nothing for it)
+      const known = playgroundNow().entries.find((x) => x.id === b.id);
+      if (!known) return bad("there's no such thing in the Playground", 404);
+      const lacking = known.needs.filter((n) => !n.ok && !n.optional);
+      if (lacking.length) return Response.json({ ok: false, missing: lacking.map((n) => ({ what: n.what, ...(n.how ? { how: n.how } : {}) })) }, { status: 409 });
+      // 2. the repo, cloned once, where the person said (asked the first time, ~/Wohn/playground ready)
+      let dir = w.playground?.dir && existsSync(w.playground.dir) ? w.playground.dir : null;
+      if (!dir) {
+        const want = cloneDir(typeof b.dir === "string" ? b.dir : "");
+        if (existsSync(want) && readdirSync(want).length) {
+          if (!existsSync(joinPath(want, "playground.json"))) return bad(`${want} isn't empty and isn't the Playground: pick another folder`, 409);
+        } else {
+          mkdirSync(dirname(want), { recursive: true });
+          const g = Bun.spawnSync(["git", "clone", "--depth", "1", cloneUrl(src), want], { stdout: "pipe", stderr: "pipe" });
+          if (g.exitCode !== 0) return bad(`couldn't get the Playground from ${src}: ${g.stderr.toString().trim().split("\n").pop()}`, 502);
+        }
+        w.playground = { dir: want }; dir = want;
+        await saveWorld();
+        await refreshPlayground(src, dir, () => {});
+      }
+      const e = playgroundNow().entries.find((x) => x.id === b.id);
+      if (!e?.path) return bad("there's no such thing in the Playground", 404);
+      if (!existsSync(e.path)) return bad(`${e.path} isn't in the Playground's folder (an older copy?)`, 409);
+      // 3. it runs in its session's Play tab (FUN-241)
+      w.runs = { ...(w.runs ?? {}), [e.path]: e.run };
+      await saveWorld();
+      // 4. a session in its folder, on the desk, to keep the person company (its folder trusted first, in the room)
+      const there = [...sessions, ...asleep].find((x) => x.cwd === e.path);
+      const out: Record<string, unknown> = { ok: true, path: e.path, kind: e.kind, name: there?.name ?? null };
+      if (!there) {
+        const taken = new Set([...sessions, ...asleep].map((x) => x.name));
+        let name = e.id; for (let n = 2; taken.has(name); n++) name = `${e.id}-${n}`;
+        const prompt = `[Room] The person is trying ${e.name}, from the room's Playground, in this folder. It runs in the Play tab of your window (\`${e.run}\`). Read its README, then say hello in two or three short lines: what it is and how to start. Then wait for them.`;
+        const r = await startBackground(name, e.path, prompt);
+        if (r.ok) { await poll(); await onDesk(name); }
+        else if (untrusted(r.out)) {
+          const t = await askTrust(name, e.path, prompt, () => publish(true));
+          if (!t.ok) return Response.json({ ok: false, out: t.out }, { status: 502 });
+          out.trust = t.id;
+        } else return Response.json(r, { status: 502 });
+        out.name = name;
+      }
+      // 5. a page: a slip to open it
+      if (e.kind === "web" && e.url) {
+        const id = crypto.randomUUID().slice(0, 8), x: Shown = { id, url: e.url, title: `${e.name}: its page, once it's running`, from: "Playground", at: Date.now() };
+        w.shown = [...(w.shown ?? []), x].slice(-12); w.shownLog = [...(w.shownLog ?? []), x].slice(-300);
+        await saveWorld();
+      }
+      publish(true);
+      return Response.json(out);
+    }
     // ---------- the kanban on the wall (FUN-159): `wohn board`, Linear's issues as its list_issues gives them ----------
     if (p === "/api/board" && req.method === "POST") {
       const b = await json(req), w = getWorld(), src = setupNow().board;
@@ -1449,6 +1514,9 @@ const server = Bun.serve<WsData>({
 onInkChange((m) => server.publish("ink", JSON.stringify(m)));
 await poll();
 setInterval(poll, 1500);
+// the Playground: what's in it and what each needs, now and every ten minutes (FUN-262)
+const playgroundAgain = () => refreshPlayground(setupNow().playground, getWorld().playground?.dir ?? null, () => publish(true)).catch((e) => console.error(`wohn: the Playground: ${e}`));
+void playgroundAgain(); setInterval(playgroundAgain, 600_000);
 {
   const t0 = Date.now(), m = getWorld().main;
   mainNote = await mainTrusted(await ensureMain(sessions, m));

@@ -34,7 +34,8 @@ export interface World {
   room: { city: string | null; place?: SkyPlace; sky?: "now" | "day" | "evening"; door: "open" | "closed"; motto: string; spike?: { x: number; z: number } };
   me: { look: Fig; name: string };    // your name (your menu, top left); how you look (the page's look picker; web/src/figure/protocol.ts); {}: the default
   shown?: Shown[];                    // what Claude has put in front of you (FUN-157): slips at the bottom left until opened or dismissed
-  shownLog?: Shown[];                 // every slip, kept after it goes (the last 300): its file stays reachable, and its card in the chat works (FUN-259/260)
+  shownLog?: Shown[];
+  playground?: { dir: string };       // where the Playground was cloned, on this Mac (FUN-262): asked at its first Try                 // every slip, kept after it goes (the last 300): its file stays reachable, and its card in the chat works (FUN-259/260)
   board?: { at: number; cards: Card[] };   // the kanban on the wall (FUN-159): Wohn's tickets, as the main session last posted them
   interior?: Interior;                // the room itself as the person has it: size, windows, anchors (FUN-211); none: the built-in
   setup?: Setup;                      // where the board's cards come from, their own keys (FUN-212); none: Wohn's defaults
@@ -164,7 +165,7 @@ function roomPart(w: World) {
     ...(w.blocks && Object.keys(w.blocks).length ? { blocks: w.blocks } : {}), ...(w.renamed && Object.keys(w.renamed).length ? { renamed: w.renamed } : {}), ...(w.runs && Object.keys(w.runs).length ? { runs: w.runs } : {}), ...(w.dress ? { dress: w.dress } : {}), ...(w.interior ? { interior: w.interior } : {}), ...(w.setup ? { setup: w.setup } : {}) };
 }
 function statePart(w: World) {
-  return { ...(w.loop ? { loop: w.loop } : {}), placed: w.placed, ...(w.doing ? { doing: w.doing } : {}), ...(w.posed?.length ? { posed: w.posed, posedN: w.posedN } : w.posedN ? { posedN: w.posedN } : {}), ...(w.shown ? { shown: w.shown } : {}), ...(w.shownLog?.length ? { shownLog: w.shownLog } : {}), ...(w.board ? { board: w.board } : {}), ...(w.main.last ? { mainLast: w.main.last } : {}), ...(w.main.lastOf && Object.keys(w.main.lastOf).length ? { mainLastOf: w.main.lastOf } : {}), ...(w.parents && Object.keys(w.parents).length ? { parents: w.parents } : {}) };
+  return { ...(w.loop ? { loop: w.loop } : {}), placed: w.placed, ...(w.doing ? { doing: w.doing } : {}), ...(w.posed?.length ? { posed: w.posed, posedN: w.posedN } : w.posedN ? { posedN: w.posedN } : {}), ...(w.shown ? { shown: w.shown } : {}), ...(w.shownLog?.length ? { shownLog: w.shownLog } : {}), ...(w.playground ? { playground: w.playground } : {}), ...(w.board ? { board: w.board } : {}), ...(w.main.last ? { mainLast: w.main.last } : {}), ...(w.main.lastOf && Object.keys(w.main.lastOf).length ? { mainLastOf: w.main.lastOf } : {}), ...(w.parents && Object.keys(w.parents).length ? { parents: w.parents } : {}) };
 }
 let roomSaid = "", stateSaid = "";
 let onRoom: (message: string) => Promise<void> | void = () => {};
@@ -233,6 +234,7 @@ export function whatChanged(a: any, b: any): string {
   const sa = cleanSetup(a.setup), sb = cleanSetup(b.setup);
   if (JSON.stringify(sa.board) !== JSON.stringify(sb.board)) { const x = sb.board as any; out.push(`Board: ${x.source === "none" ? "none" : x.source === "posted" ? "as the main session posts it" : x.source === "file" ? `from ${x.file}` : x.source === "github" ? `from GitHub ${x.repo}` : `from Linear ${x.project}`}`); }
   const keysNow = (s: Setup) => (Object.keys(KEYS_DEFAULT) as KeyAction[]).map((k) => `${k}:${s.keys[k] ?? KEYS_DEFAULT[k]}`).join();
+  if ((sa.playground ?? "") !== (sb.playground ?? "")) out.push(`Playground: ${sb.playground ?? "Wohn's own"}`);
   if (keysNow(sa) !== keysNow(sb)) out.push(`Keys: ${(Object.keys(KEYS_DEFAULT) as KeyAction[]).filter((k) => (sa.keys[k] ?? KEYS_DEFAULT[k]) !== (sb.keys[k] ?? KEYS_DEFAULT[k])).map((k) => `${sb.keys[k] ?? KEYS_DEFAULT[k]} for ${k}`).join(", ")}`);
   return out.join("; ") || "The room";
 }

@@ -6,7 +6,9 @@ export type BoardSource =
   | { source: "github"; repo: string }                // GitHub issues (owner/name): the same, with gh
   | { source: "file"; file: string }                  // a plain Markdown file in the room's folder, which Wohn reads itself
   | { source: "none" };                               // no board: it isn't on the wall
-export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>> }
+// playground: where the room's things to try come from (FUN-262): owner/name on GitHub, a git address, a folder, or
+// "none"; unset, Wohn's own (server/playground.ts)
+export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>>; playground?: string }
 
 /** the room's keys, and what each does by default (the person's own `keys` in room.json win) */
 export const KEYS_DEFAULT = { fullChat: "f", whiteboard: "w", menu: "e", dress: "d", zen: "z", sofa: "s", read: "r", snap: "p", shelf: "b", view: "v" } as const;
@@ -30,6 +32,8 @@ export function cleanSetup(raw: unknown): Setup {
   const count = new Map<string, number>();
   for (const a of Object.keys(KEYS_DEFAULT) as KeyAction[]) { const v = want.find(([k]) => k === a)?.[1] ?? KEYS_DEFAULT[a]; count.set(v, (count.get(v) ?? 0) + 1); }
   for (const [k, v] of want) if (count.get(v) === 1 && v !== KEYS_DEFAULT[k]) keys[k] = v;
-  return { board, keys };
+  const pg = typeof r.playground === "string" ? r.playground.trim() : "";
+  const playground = pg === "none" || /^[\w.-]+\/[\w.-]+$/.test(pg) || /^(https:\/\/|git@)\S+$/.test(pg) || /^(~|\/)/.test(pg) ? pg.slice(0, 300) : undefined;
+  return { board, keys, ...(playground ? { playground } : {}) };
 }
 export const keyFor = (s: Setup | undefined, a: KeyAction) => s?.keys?.[a] ?? KEYS_DEFAULT[a];
