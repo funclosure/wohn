@@ -11,11 +11,16 @@
 // - A session in a Rex pane can't be typed into from here: Open brings up its window, which says to answer in its pane.
 // - When the session stops waiting (answered here, in its terminal, or in its pane), its slip goes, as a served order's.
 //
+// - In a full-screen window (FUN-264): a question from the thread you're in is answered in it, at the foot of its
+//   conversation, full width (its slip moved into the chat's dock: placeSlips); a dialog it waits on, the chat shows
+//   itself, so its slip stands aside. A question from another session is one line in the sidebar: who, its first words,
+//   Answer; a tap goes to that thread, with the way back. Each slip knows whose it is (data-owner: a session's key).
+//
 // URL switch for screenshots: ?asks=demo shows three made-up slips (one open), and answers nothing.
 import "./asks.css";
 import { api, paneName, type Ask, type Dialog, type Posed, type Session } from "../api.ts";
 import { el, sessionOf, state, toast, typingInField } from "./common.ts";
-import { openSession } from "./window.ts";
+import { openSession, windowShows, goToThread } from "./window.ts";
 import { askBell } from "../sound/bell.ts";
 import { Pad, type Answer } from "./answering.ts";
 
@@ -80,16 +85,18 @@ export function renderAsks() {
   // the oldest on top, the newest by the foot, as Wayside's; past MAX, a line says how many more
   const live = [...slips.values()].filter((x) => !x.el.classList.contains("going")).sort((a, b) => a.since - b.since);
   live.forEach((x, i) => { x.el.style.order = String(i); x.el.hidden = i >= MAX; });
+  placeSlips();
   more.hidden = live.length <= MAX;
   more.textContent = `and ${live.length - MAX} more waiting · F for the full chat`;
   more.style.order = String(MAX);
-  host.hidden = !host.querySelector(".ask:not([hidden])");
+  host.hidden = !host.querySelector(".ask:not([hidden]):not(.here)");
 }
 const more = el("div", "ask-more");
 host.append(more);
 
 function make(s: Session, key = s.key): Slip {
   const node = el("div", "ask");
+  node.dataset.owner = s.key; node.dataset.kind = key.startsWith("q:") ? "posed" : "wait";
   node.setAttribute("role", "listitem");
   const row = el("button", "ask-row"), panel = el("div", "ask-panel");
   row.type = "button";
@@ -235,7 +242,7 @@ function drawPosed(sl: Slip, s: Session) {
   const choices = [...opts.map((label, i) => ({ n: i + 1, label, typed: false })), { n: opts.length + 1, label: opts.length ? TYPED : "Type your answer", typed: true }];
   const foot = el("div", "ask-foot"), chat = el("button", "ask-link", "Open its chat");
   chat.type = "button";
-  chat.onclick = () => { setOpen(sl, false); openSession(s, { tab: "conversation" }); };
+  chat.onclick = () => { setOpen(sl, false); openSession(s, { full: true, tab: "conversation" }); };   // (full screen: the question at its thread's foot, FUN-264)
   foot.append(chat, el("span", "ask-keys", opts.length ? (q.multi ? "1–9 ticks · Esc closes" : "1–9 picks · Esc closes") : "Esc closes"));
   sl.panel.replaceChildren(el("div", "ask-q", q.text), sl.pad.draw(choices, { multi: !!q.multi, busy: sl.busy }),
     ...(sl.busy ? [el("div", "ask-note", "Sending…")] : [el("div", "ask-note", "It carries on meanwhile; your answer goes to it as a message.")]), foot);
@@ -259,6 +266,44 @@ async function pickPosed(sl: Slip, a: Answer, said: string) {
     const s2 = sessionOf(sl.posed.session); if (s2) drawPosed(sl, s2);
   }
 }
+
+// ---------- in a full-screen window: each question in its own thread (FUN-264) ----------
+/** the slips to their places: the thread you're in has its questions at its foot (the chat's dock), the rest stand in
+ *  the sidebar, one line each; out of full screen, all of them back at the bottom left, as they were */
+export function placeSlips() {
+  const ws = windowShows(), here = ws?.full && ws.tab === "conversation" ? ws.key : null;
+  const dock = document.getElementById("chat-dock");
+  const nodes = [...host.querySelectorAll<HTMLElement>(".ask[data-owner]"), ...(dock ? [...dock.querySelectorAll<HTMLElement>(".ask[data-owner]")] : [])];
+  for (const node of nodes) {
+    if (node.classList.contains("going")) continue;
+    const mine = !!here && !!node.dataset.owner && node.dataset.owner === here;
+    const sl = [...slips.values()].find((x) => x.el === node);
+    // (a dialog it waits on: the chat shows it, with its choices, at the foot of the thread)
+    node.classList.toggle("here", mine && node.dataset.kind === "wait");
+    if (mine && node.dataset.kind !== "wait" && dock) {
+      if (node.parentElement !== dock) dock.append(node);
+      node.classList.add("inthread");
+      if (sl && !sl.open) setOpen(sl, true);
+    } else {
+      if (node.parentElement !== host) host.append(node);
+      if (node.classList.contains("inthread")) { node.classList.remove("inthread"); if (sl?.open) setOpen(sl, false); }
+    }
+  }
+  host.hidden = !host.querySelector(".ask:not([hidden]):not(.here)");
+}
+addEventListener("wohn:window", () => placeSlips());
+// a tap on another session's question in the full-screen sidebar: to its thread, where it's answered
+host.addEventListener("click", (e) => {
+  const ws = windowShows();
+  if (!ws?.full) return;
+  const node = (e.target as HTMLElement).closest<HTMLElement>(".ask[data-owner]");
+  const owner = node?.dataset.owner;
+  if (!owner || owner === ws.key) return;
+  const s = sessionOf(owner);
+  if (!s) return;
+  e.preventDefault(); e.stopPropagation();
+  goToThread(s);
+}, true);
 
 // with a slip open: its numbers pick, Esc closes it (before anything else Esc would close)
 addEventListener("keydown", (e) => {

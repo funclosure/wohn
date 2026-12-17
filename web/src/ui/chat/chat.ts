@@ -129,7 +129,9 @@ export class Chat {
     this.col.append(this.olderEl, this.itemsEl, this.queuedEl, this.sendingEl, this.workingEl);
     this.scroller.append(this.col);
     const foot = el("div", "c-foot");
-    foot.append(this.latestB, this.waitEl, this.composer.el);
+    // (where a question this thread asked sits, full width, in a full-screen window: ui/asks.ts moves it here, FUN-264)
+    const dock = el("div", "c-dock"); dock.id = "chat-dock";
+    foot.append(this.latestB, this.waitEl, dock, this.composer.el);
     this.el.append(this.scroller, foot);
     this.scroller.addEventListener("scroll", () => this.onScroll(), { passive: true });
     this.composer.onSend = (t, p, skip) => this.send(t, p, skip);

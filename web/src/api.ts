@@ -92,7 +92,7 @@ export interface ShelfItem { id: string; name: string; folder: string; about: st
 export interface Book { id: string; title: string; author: string; line?: string; link?: string; isbn?: string; cover?: number; at: number }
 export interface Found { title: string; author: string; cover: number | null }
 /** a folder Claude Code hasn't trusted yet, where a session is to start: a slip with Yes and No (FUN-180) */
-export interface Trust { id: string; name: string; cwd: string; at: number }
+export interface Trust { id: string; name: string; cwd: string; at: number; by?: string }   // by: the session that asked for it (FUN-264)
 /** a ticket on the kanban on the wall (FUN-159) */
 export interface Card { id: string; title: string; status: string; url: string; at: number; desc?: string }
 /** something a session shows you (`wohn show`, FUN-157): a slip at the bottom left until you open it or put it away */

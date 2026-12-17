@@ -122,3 +122,20 @@ open card covered the rows instead of the list making room. Now:
 - **The list ends above the slips,** by their height as it is: asks.ts measures it as they open and close
   (`--asks-h`), and the list scrolls, so no row is ever under a slip.
 - In a slip that narrow, the sender's name gives way before the title does.
+
+## In full screen, each question in its own thread (FUN-264, 2026-12-17)
+
+The person, on the slip at the foot of the sessions list: "if it's a long question, it's hard to read, and also, If
+I'm already in this thread, why showing the slip there", then "can the slip take me to the session?" This replaces
+the full slip cards at the foot of the full-screen list (FUN-248, FUN-263).
+- **A question from the thread you're in** is at the foot of its conversation, full width, above the line you write
+  in, open and ready to answer: a `wohn ask` question, and a folder to trust that this session's `wohn new` asked for
+  (the room notes which session asked, `by`). A dialog the session waits on, the chat already shows there itself, so
+  its slip stands aside. The slip is the same one, moved into the chat (asks.ts `placeSlips`, the chat's `#chat-dock`).
+- **A question from another session** is one line in the sidebar: a dot, who, its first words, Answer. A tap anywhere
+  on it goes to that session's thread, full screen, with the question at its foot. "← <the one you were in>" before
+  the name takes you back, and so do ⌥← and Esc.
+- **Links and files shown** are a line each there too, as they were; Open opens them.
+- **A question with no thread** (a folder to trust that the room itself asked for) stays a card in the sidebar.
+- **Outside full screen** the slips are as they were. A `wohn ask` slip's "Open its chat" now opens it full screen, so
+  the question is there at the foot of its thread.

@@ -51,7 +51,11 @@ const parentEl = el("span", "pj-chip w-parent"); parentEl.hidden = true;
 parentEl.setAttribute("role", "button");
 parentEl.addEventListener("mousedown", (e) => e.preventDefault());
 parentEl.addEventListener("click", (e) => { e.stopPropagation(); const p = current ? sessionOf(current)?.parent : null; const ps = p?.key ? sessionOf(p.key) : null; if (ps) openSession(ps); });
-nameRow.append(projEl, parentEl, nameEl);
+// (come here from another thread's notice in the sidebar, FUN-264: back to where you were, by this, ⌥← or Esc)
+const backEl = el("button", "pj-chip w-back"); backEl.type = "button"; backEl.hidden = true;
+backEl.addEventListener("mousedown", (e) => e.preventDefault());
+backEl.onclick = (e) => { e.stopPropagation(); threadBack(); };
+nameRow.append(backEl, projEl, parentEl, nameEl);
 title.append(nameRow, subEl);
 const tabsEl = el("div", "w-tabs");
 const fullB = el("button", "ib w-fullb"), closeB = el("button", "ib w-close");
@@ -109,7 +113,7 @@ async function moveIt(s: Session) {
 }
 chatBox.append(chat.el);
 chat.onTerminal = () => showTab("terminal");
-chat.onEscape = () => closeWindow();
+chat.onEscape = () => { if (!threadBack()) closeWindow(); };   // (come from another thread: back there first, FUN-264)
 
 let current: string | null = null, tab: Tab = "conversation", full = false;
 let firstOpen = true;
@@ -125,8 +129,9 @@ export const windowShows = () => (current ? { key: current, tab, full } : null);
 // (opened from your tag with Tab, it goes back there when it closes: FUN-221: "when I enter with tab, and ESC
 // out, I want to see the typing mode")
 let back: (() => void) | null = null;
-export function openSession(s: Session, o: { full?: boolean; tab?: Tab; back?: () => void } = {}) {
+export function openSession(s: Session, o: { full?: boolean; tab?: Tab; back?: () => void; from?: string } = {}) {
   back = o.back ?? null;
+  cameFrom = o.from ?? null;
   wakeIfAsleep(s.key);                                   // (asleep: opening it wakes it, FUN-206)
   if (firstOpen) {
     firstOpen = false;
@@ -141,6 +146,29 @@ export function openSession(s: Session, o: { full?: boolean; tab?: Tab; back?: (
   showTab(o.tab ?? (canTerm(s) ? pref() ?? "terminal" : "conversation"), false);
   refreshWindow();
   intoLine();
+  changed();
+}
+// ---------- one thread to another (FUN-264): a notice in the full-screen sidebar takes you to its thread ----------
+let cameFrom: string | null = null;
+/** the window's place changed (opened, closed, full screen or not, another tab): the slips find their places (ui/asks.ts) */
+const changed = () => { dispatchEvent(new Event("wohn:window")); renderBack(); };
+function renderBack() {
+  const s = cameFrom && current && full ? sessionOf(cameFrom) : null;
+  backEl.hidden = !s;
+  if (s) { backEl.textContent = `← ${s.name}`; backEl.title = `Back to ${s.name} (⌥← or Esc)`; }
+}
+/** to another session's thread, full screen, on its conversation, with the way back to this one */
+export function goToThread(s: Session) {
+  const from = current, keepBack = back;
+  openSession(s, { full: true, tab: "conversation", ...(keepBack ? { back: keepBack } : {}), ...(from && from !== s.key ? { from } : {}) });
+}
+/** back to the thread you came from; false when there's none */
+export function threadBack(): boolean {
+  const s = cameFrom ? sessionOf(cameFrom) : null;
+  if (!s || !current || !full) return false;
+  const keepBack = back;
+  openSession(s, { full: true, tab: "conversation", ...(keepBack ? { back: keepBack } : {}) });
+  return true;
 }
 // (FUN-261: "when I enter the full conversation view with tab, the input field is not focused": a window opened on its
 // conversation puts the caret in the message box, ready to type; Esc there still closes it. Not on a touch screen,
@@ -153,8 +181,9 @@ function intoLine() {
 export function closeWindow() {
   closeLookCard();
   closeTerm(); closePlay(); chat.pause();
-  current = null; setFull(false);
+  current = null; setFull(false); cameFrom = null;
   win.classList.remove("open");
+  changed();
   const b = back; back = null; b?.();
 }
 closeB.onclick = closeWindow;
@@ -167,6 +196,7 @@ function setFull(on: boolean) {
   win.classList.remove("swap"); void win.offsetWidth; win.classList.add("swap");
   fullB.innerHTML = on ? ICON.collapse : ICON.expand;
   fullB.title = on ? "Back to the room (F)" : "Full screen (F)";
+  queueMicrotask(changed);
   if (on) { find.value = ""; renderSide(); }
 }
 fullB.innerHTML = ICON.expand; fullB.title = "Full screen (F)";
@@ -264,7 +294,7 @@ function showTab(k: Tab, remember = true) {
   if (k === "play" && !s) k = "conversation";
   if (remember && canTerm(s) && k !== "play") try { localStorage.setItem("wohn:tab", k); } catch {}
   if (k !== "conversation" && tab === "conversation") chat.keepPlace();   // (before it's hidden: hidden, it reads 0)
-  tab = k; renderTabs();
+  tab = k; renderTabs(); queueMicrotask(changed);
   win.classList.toggle("on-term", k === "terminal");
   win.classList.toggle("on-play", k === "play");
   if (k === "play") { chat.pause(); const mode = s!.run ? "run" : "shell"; if (!P || P.key !== s!.key || P.mode !== mode) openPlay(s!, mode); else { P.fit.fit(); P.term.focus(); } return; }
@@ -367,6 +397,7 @@ function step(by: number) {
 addEventListener("keydown", (e) => {
   if (!windowOpen() || viewerOpen() || e.metaKey || e.ctrlKey) return;
   if (full && e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); step(e.key === "ArrowUp" ? -1 : 1); return; }
+  if (full && e.altKey && e.key === "ArrowLeft" && cameFrom && !typingInField()) { e.preventDefault(); threadBack(); return; }
   if (typingInField() || e.altKey) return;
   if (e.key === "f" || e.key === "F" || e.code === "KeyF") { e.preventDefault(); setFull(!full); intoLine(); }   // (e.code: with 注音 on, F types ㄑ)
   else if (e.key === "Enter" && tab === "conversation") { e.preventDefault(); chat.focus(); }

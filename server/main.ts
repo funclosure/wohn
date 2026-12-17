@@ -159,7 +159,7 @@ function room() {
     board: boardNow(),                                   // (from where the setup says: FUN-212)
     setup: setupNow(),
     dress: designOf(w.dress),
-    trusts: trustsNow(),
+    trusts: trustsNow().map((t) => (trustBy.has(t.id) ? { ...t, by: trustBy.get(t.id) } : t)),   // (by: the session whose `wohn new` asks it: FUN-264)
     shelf: shelfNow(),
     books: booksNow(),
     topics: topicsNow(),                                 // (the open ones, newest change first: FUN-228)
@@ -708,6 +708,8 @@ function referables(): Referable[] {
   }
   return out;
 }
+/** which session's `wohn new` a trust question came from, so a full-screen window shows it in that thread (FUN-264) */
+const trustBy = new Map<string, string>();
 const find = (key: unknown) => {
   if (typeof key !== "string" || !key.trim()) return null;
   const all = [...sessions, ...asleep];
@@ -1298,6 +1300,7 @@ const server = Bun.serve<WsData>({
       // a folder not trusted yet: ask the person, in the room (FUN-180)
       if (untrusted(r.out)) {
         const t = await askTrust(b.name, cwd, prompt, () => publish(true));
+        if (t.ok && by) { trustBy.set(t.id!, by.key); if (trustBy.size > 50) trustBy.delete(trustBy.keys().next().value!); publish(true); }
         if (t.ok) return Response.json({ ok: true, trust: t.id, out: `waiting for you to trust ${cwd}: a slip in the room` });
         return Response.json({ ok: false, out: t.out }, { status: 502 });
       }

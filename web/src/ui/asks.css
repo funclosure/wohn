@@ -62,10 +62,36 @@ body:has(.t-long-card:not([hidden])) .asks { display: none; }
   .ask-choice { padding: 9px 8px; }
 }
 .ask-parts { font-size: 11.5px; color: color-mix(in srgb, var(--ink-c) 60%, transparent); letter-spacing: .01em; }
-/* a conversation full screen (FUN-248): the slips stay in sight and answerable, at the foot of its sessions list, as
-   wide as it is (276px, less its margins), and solid there (FUN-263: the rows showed through). The list ends above
-   them, by their height as it is (--asks-h, measured in asks.ts), so an open one never covers a row: the list scrolls */
+/* a conversation full screen (FUN-248, FUN-263, then FUN-264): the sidebar has a line for each question another session
+   asks (a dot, who, its first words, Answer); a tap goes to that thread (asks.ts). The thread you're in has its own at
+   the foot of its conversation (the chat's dock, below), so none of its slips stand here. Links and files shown are a
+   line each too. The list ends above them, by their height (--asks-h, measured in asks.ts). */
 body:has(#win.w.open.full) .asks { z-index: 22; left: 12px; bottom: 12px; width: 252px; max-width: 252px; align-items: stretch; }
-body:has(#win.w.open.full) .ask { background: var(--paper-c); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 6px 18px rgba(0, 0, 0, 0.16); }
-body:has(#win.w.open.full) .ask.open { width: 100%; max-height: calc(100vh - 12px - 96px); max-height: calc(100dvh - 12px - 96px); }
-body:has(#win.w.open.full):has(.asks .ask:not([hidden])) .w-list { margin-bottom: calc(var(--asks-h, 0px) + 18px); }
+body:has(#win.w.open.full) .ask { background: var(--paper-c); box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(0, 0, 0, 0.12); }
+body:has(#win.w.open.full) .ask.here { display: none; }
+body:has(#win.w.open.full) .asks .ask[data-owner] .ask-panel { display: none; }
+body:has(#win.w.open.full) .asks .ask[data-owner].open { width: auto; max-height: none; border-radius: 10px; }
+body:has(#win.w.open.full) .asks .ask[data-owner].open .ask-row { border-top: 0; border-radius: 10px; }
+body:has(#win.w.open.full) .asks .ask[data-owner] .ask-row .go { background: var(--ink-c); color: color-mix(in srgb, var(--paper-c) 94%, transparent); }
+/* (a slip with no thread of its own, such as a folder to trust that the room itself asked for, stays a card here) */
+body:has(#win.w.open.full) .ask.open:not([data-owner]) { width: 100%; max-height: calc(100vh - 12px - 96px); max-height: calc(100dvh - 12px - 96px); }
+.ask.trust .ask-row .go { display: none; }
+body:has(#win.w.open.full) .asks .ask.trust[data-owner] .ask-row .go { display: inline; }
+body:has(#win.w.open.full):has(.asks .ask:not([hidden]):not(.here)) .w-list { margin-bottom: calc(var(--asks-h, 0px) + 18px); }
+
+/* the thread's own question, at the foot of its conversation, full width (FUN-264): as the chat's own "it waits on
+   you" card (chat.css .c-wait), above the line you write in */
+.c-dock { display: flex; flex-direction: column; gap: 8px; }
+.c-dock:empty { display: none; }
+.c-dock .ask { width: 100%; max-width: none; max-height: 46vh; margin-bottom: 10px; opacity: 1; transform: none; border-radius: 14px;
+  background: var(--w-lamp-soft); box-shadow: inset 0 0 0 1px rgba(217, 154, 30, 0.38); font-size: 13.5px; }
+.c-dock .ask.going { opacity: 0; transform: translateY(6px); }
+.c-dock .ask-panel { padding: 12px 14px 8px; }
+.c-dock .ask.open .ask-row { order: -1; border-top: 0; border-bottom: 1px solid rgba(217, 154, 30, 0.25); border-radius: 14px 14px 0 0; cursor: default; pointer-events: none; }
+.c-dock .ask .ask-row .go { display: none; }
+.c-dock .ask-q { font-size: 14px; }
+.c-dock .ask-detail.ask-path { max-height: none; }
+
+.c-dock .ask.posed .ask-row .ask-what { display: none; }
+/* (in its own thread: no "Open its chat"; the keys hint stays) */
+.c-dock .ask-foot .ask-link { display: none; }

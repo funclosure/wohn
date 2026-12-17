@@ -6,7 +6,7 @@
 // URL switch for screenshots: ?trust=demo shows a made-up one.
 import { api, type Trust } from "../api.ts";
 import { el, state, toast } from "./common.ts";
-import { host } from "./asks.ts";
+import { host, placeSlips } from "./asks.ts";
 import { askBell } from "../sound/bell.ts";
 
 const slips = new Map<string, HTMLElement>();
@@ -19,11 +19,13 @@ export function renderTrusts() {
   const keep = new Set(list.map((x) => x.id));
   for (const [id, node] of slips) if (!keep.has(id)) { slips.delete(id); go(node); }
   for (const x of list) {
-    if (slips.has(x.id)) continue;
+    const had = slips.get(x.id);
+    // (whose it is can come a moment after it: the room learns it as the `wohn new` that asked returns, FUN-264)
+    if (had) { if (x.by && had.dataset.owner !== x.by) { had.dataset.owner = x.by; had.dataset.kind = "trust"; } continue; }
     slips.set(x.id, make(x));
     if (primed && !demo) askBell(x.name);
   }
-  host.hidden = !host.querySelector(".ask:not([hidden])");
+  placeSlips();
   if (state.room) primed = true;
 }
 
@@ -40,6 +42,8 @@ export function pathInto(e: HTMLElement, p: string, max = 34) {
 }
 function make(x: Trust): HTMLElement {
   const node = el("div", "ask open trust");
+  // (whose it is: the session whose `wohn new` asks it, so a full-screen window shows it in that thread, FUN-264)
+  if (x.by) { node.dataset.owner = x.by; node.dataset.kind = "trust"; }
   node.setAttribute("role", "listitem");
   node.style.order = "-200";                       // over the others: nothing starts until it's answered
   const panel = el("div", "ask-panel");
@@ -64,7 +68,7 @@ function make(x: Trust): HTMLElement {
   list.append(yes, no);
   panel.append(q, where, note, list);
   const row = el("div", "ask-row");
-  row.append(el("span", "ask-dot"), el("b", "", x.name), el("span", "ask-what", "wants to start here"));
+  row.append(el("span", "ask-dot"), el("b", "", x.name), el("span", "ask-what", "wants to start here"), el("span", "go", "Answer"));
   node.append(panel, row);
   host.append(node);
   requestAnimationFrame(() => node.classList.add("in"));
