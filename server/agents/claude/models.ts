@@ -20,11 +20,16 @@ export function modelNow(s: Session): ModelNow | null {
   const m = CLAUDE_MODELS.find((x) => norm(x.name) === norm(name) || norm(x.id) === norm(name) || norm(name).includes(norm(x.name)));
   return { id: m?.id ?? name, name };
 }
-/** typed into it: a background session (attached), idle, so the line doesn't land in a turn or a dialog */
-export const modelCan = (s: Session) => s.kind === "background" && !!s.id && s.status === "idle";
+/** Off for now (2026-12-17): typed into a session, `/model <id>` also saves that model as the default for every new
+ *  session, in the person's own ~/.claude/settings.json ("Set model to … and saved as your default for new sessions").
+ *  Wohn never changes the person's settings, so Claude Code's model is shown but not switched from the room until there's
+ *  a way that changes that one session only. */
+export const modelCan = (_s: Session) => false;
+const typedCan = (s: Session) => s.kind === "background" && !!s.id && s.status === "idle";
 export async function setModel(s: Session, id: string): Promise<{ ok: boolean; out: string }> {
+  if (!modelCan(s)) return { ok: false, out: "Claude Code's model isn't switched from the room: /model would change the default for every new session too" };
   if (!CLAUDE_MODELS.some((m) => m.id === id)) return { ok: false, out: `not one of its models: ${id}` };
-  if (!modelCan(s)) return { ok: false, out: s.kind !== "background" ? "it runs in a terminal of its own: type /model there" : "it's busy: once it's done" };
+  if (!typedCan(s)) return { ok: false, out: s.kind !== "background" ? "it runs in a terminal of its own: type /model there" : "it's busy: once it's done" };
   await typeInto(s, `/model ${id}`);
   return { ok: true, out: `typed /model ${id}` };
 }
