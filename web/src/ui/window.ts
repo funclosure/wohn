@@ -315,6 +315,8 @@ function showTab(k: Tab, remember = true) {
 /** Ctrl+\` (FUN-226: "how to create a way to toggle the mode with hotkey"): the open window turns between its
  *  conversation and its terminal, from wherever you are in it: the message box, or the terminal (its shell never gets it) */
 export const isTabKey = (e: KeyboardEvent) => e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey && (e.code === "Backquote" || e.key === "\`");
+/** the open window to its conversation (from its terminal or Play), as for a topic talked about there (FUN-266) */
+export function switchToChat() { if (current && tab !== "conversation") showTab("conversation"); }
 export function switchTab(): boolean {
   if (!current) return false;
   const s = sessionOf(current);

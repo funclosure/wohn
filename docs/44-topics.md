@@ -149,3 +149,14 @@ after the open ones, marked "closed"; a queued line and the history card leave t
 page with the room's agent on Pi and the stand-in model (e23, 11/11): # and @ in a window's composer (↵ and ⇥ pick,
 "#1" and "a@b.c" stay text), the block as the session got it, the chips in the chat (a topic's chip with no session
 running aims the talk bar), and in the talk bar, # first aims (with its hint) while # later names one.
+
+## A topic tapped in a session's window stays there (FUN-266, 2026-12-17)
+
+The person: "when I click the topic in full screen, it jump back out to scene, while, should it?" Tapping a topic
+("Talk about it") closed the window and aimed the room's talk bar at it, though its session was the very thread open.
+Now, in a window (full screen or not), the topic goes over that window's line, "About <its title> · added to its log",
+the line focused: what you send goes to this session about it and into the topic's log, as the talk bar's does (`topic`
+on `/api/say`). × takes it off; it's off once the window turns to another session. Another session's topic, tapped from
+a window (⌘K's Talk, a topic chip in the chat), switches the window to that thread, "← the one you were in" with it,
+and puts the topic over its line there. Outside a window, and for a topic with no session, it aims the talk bar as
+before (`aimAtTopic`, talk.ts).

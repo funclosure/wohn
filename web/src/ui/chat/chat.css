@@ -591,3 +591,14 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
 .c-vid-about { position: absolute; right: 6px; bottom: 6px; padding: 2px 6px; border-radius: 6px; background: rgba(0,0,0,.6); color: #fff; font: 600 11px/1.4 var(--w-ui); }
 .c-vid.gone { padding: 14px; color: var(--w-quiet); background: var(--w-wash); }
 .c-vid.gone .c-vid-about { position: static; background: none; color: inherit; }
+
+/* the topic you're talking about in this window (FUN-266): over the line, what you send is about it and goes in its log */
+.c-about { display: flex; align-items: baseline; gap: 6px; margin-top: 0; margin-bottom: 6px; padding: 4px 6px 4px 10px; border-radius: 9px;
+  background: var(--w-lamp-soft); font: 12.5px/1.35 var(--w-ui); color: var(--w-ink); min-width: 0; }
+.c-about[hidden] { display: none; }
+.c-about-l { color: var(--w-quiet); flex: none; }
+.c-about-t { font-weight: 650; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-about-n { color: var(--w-quiet); flex: none; }
+.c-about-x { margin-left: auto; flex: none; width: 20px; height: 20px; border: 0; border-radius: 6px; background: none; color: var(--w-quiet);
+  font: 15px/1 var(--w-ui); cursor: pointer; }
+.c-about-x:hover { background: var(--w-wash); color: var(--w-ink); }

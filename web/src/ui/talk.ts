@@ -33,7 +33,7 @@ import type { Topic } from "../api.ts";
 import { tokenAt, candidates, candRow, tokenFor, mentionHint } from "./mention.ts";
 import { wakeIfAsleep } from "./wake.ts";
 import { heldOut } from "./history.ts";
-import { openSession, chatShown, chat, windowOpen, closeWindow } from "./window.ts";
+import { openSession, chatShown, chat, windowOpen, closeWindow, windowShows, goToThread, switchToChat } from "./window.ts";
 import { readPicture, picThumbs, grow, PIC_TYPES, MAX_PICS, type Pic } from "./chat/composer.ts";
 import { miniBlock, drawMini } from "./miniblock.ts";
 import { bubbleSay, bubbleWorking, bubbleNote, bubbleClear, onBubbleOpen } from "./chat/bubbles.ts";
@@ -140,8 +140,18 @@ export const talkTarget = () => targetKey();
 /** talk about a topic (# in your tag, the spike's card, a project's card, ⌘K's Talk): to its session, or the main
  *  session for one with none */
 export function aimAtTopic(t: Topic) {
-  if (windowOpen()) closeWindow();
   const s = sessionOfTopic(t);
+  // (in a session's window, FUN-266: "when I click the topic in full screen, it jump back out to scene". It stays: its
+  // own topic goes into the window's line, focused; another session's switches the window to that thread, the way
+  // back with it. One with no session: the room's agent, through the talk bar, as before)
+  if (windowOpen() && s) {
+    const ws = windowShows();
+    if (ws?.key !== s.key) goToThread(s);
+    if (!chatShown()) switchToChat();
+    chat.aboutTopic(t);
+    return;
+  }
+  if (windowOpen()) closeWindow();
   if (!talking) openSay();
   setTarget(s?.key ?? null, t.id);
 }

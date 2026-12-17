@@ -7,7 +7,7 @@
 //
 // One Chat is shared by the session's window and its full-screen view, so going full screen keeps your place.
 import { splitRefs, withChips } from "../mention.ts";
-import { api, paneName, typedIn, messaged, type Status, type Dialog } from "../../api.ts";
+import { api, paneName, typedIn, messaged, type Status, type Dialog, type Topic } from "../../api.ts";
 import { el, sessionOf } from "../common.ts";
 import { said, type Item, type Who, type QueueOp, type Pending } from "./data.ts";
 import { markdown } from "./md.ts";
@@ -131,7 +131,8 @@ export class Chat {
     const foot = el("div", "c-foot");
     // (where a question this thread asked sits, full width, in a full-screen window: ui/asks.ts moves it here, FUN-264)
     const dock = el("div", "c-dock"); dock.id = "chat-dock";
-    foot.append(this.latestB, this.waitEl, dock, this.composer.el);
+    this.aboutEl.hidden = true;
+    foot.append(this.latestB, this.waitEl, dock, this.aboutEl, this.composer.el);
     this.el.append(this.scroller, foot);
     this.scroller.addEventListener("scroll", () => this.onScroll(), { passive: true });
     this.composer.onSend = (t, p, skip) => this.send(t, p, skip);
@@ -174,6 +175,7 @@ export class Chat {
   /** Stop reading (the window closed, or shows the terminal). What's shown stays, for coming back. */
   pause() { clearTimeout(this.timer); this.timer = undefined; }
   private reset(key: string) {
+    this.aboutTopic(null);
     this.pause();
     this.gen++;
     this.key = key;
@@ -204,6 +206,21 @@ export class Chat {
   }
   focus() { this.composer.focus(); }
   addPictures(files: File[]) { return this.composer.addFiles(files); }
+  // ---------- a topic you're talking about, here (FUN-266) ----------
+  // (its title over the line you write: what you send goes to this session about it, and is added to its log, as the
+  // talk bar does when aimed at a topic; × takes it off, and it's off once the window turns to another session)
+  private about: Topic | null = null;
+  private aboutEl = el("div", "c-about");
+  aboutTopic(t: Topic | null) {
+    this.about = t;
+    this.aboutEl.hidden = !t;
+    if (!t) { this.aboutEl.replaceChildren(); return; }
+    const x = el("button", "c-about-x", "×"); x.type = "button"; x.title = "Not about it any more"; x.ariaLabel = x.title;
+    x.onmousedown = (e) => e.preventDefault();
+    x.onclick = () => { this.aboutTopic(null); this.composer.focus(); };
+    this.aboutEl.replaceChildren(el("span", "c-about-l", "About"), el("b", "c-about-t", t.title), el("span", "c-about-n", "· added to its log"), x);
+    this.composer.focus();
+  }
   /** a file dragged over the window: its message box lights up, where a drop lands (FUN-257) */
   dropping(on: boolean) { this.composer.el.classList.toggle("drop", on); }
 
@@ -412,7 +429,7 @@ export class Chat {
     this.sendingEl.append(it.el);
     this.toBottom(true);
     try {
-      await api.say(key, text, pics.map((p) => ({ type: p.type, data: p.data })), skip);
+      await api.say(key, text, pics.map((p) => ({ type: p.type, data: p.data })), skip, this.about?.id);
       it.state = "sent";
       this.turnAt = Date.now();
     } catch (e) {
