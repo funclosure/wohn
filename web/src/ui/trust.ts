@@ -6,7 +6,7 @@
 // URL switch for screenshots: ?trust=demo shows a made-up one.
 import { api, type Trust } from "../api.ts";
 import { el, state, toast } from "./common.ts";
-import { host, placeSlips } from "./asks.ts";
+import { host, placeSlips, rowWords } from "./asks.ts";
 import { askBell } from "../sound/bell.ts";
 
 const slips = new Map<string, HTMLElement>();
@@ -68,7 +68,7 @@ function make(x: Trust): HTMLElement {
   list.append(yes, no);
   panel.append(q, where, note, list);
   const row = el("div", "ask-row");
-  row.append(el("span", "ask-dot"), el("b", "", x.name), el("span", "ask-what", "wants to start here"), el("span", "go", "Answer"));
+  row.append(el("span", "ask-dot"), rowWords(x.name, "wants to start here"), el("span", "go", "Answer"));
   node.append(panel, row);
   host.append(node);
   requestAnimationFrame(() => node.classList.add("in"));

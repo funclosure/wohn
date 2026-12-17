@@ -109,6 +109,14 @@ function make(s: Session, key = s.key): Slip {
   requestAnimationFrame(() => node.classList.add("in"));
   return sl;
 }
+/** who asks and what, in a slip's row: a long name shortens (whole on hover), and the words keep room beside it, or under
+ *  it where it's narrow, so the button after them never leaves the card (FUN-269) */
+export function rowWords(name: string, words: string): HTMLElement {
+  const box = el("span", "ask-words"), who = el("b", "", name);
+  who.title = name;
+  box.append(who, el("span", "ask-what", words));
+  return box;
+}
 function draw(sl: Slip, s: Session) {
   const sig = JSON.stringify([s.ask, s.can, s.id, s.name]);
   if (sig === sl.sig) return;
@@ -116,7 +124,7 @@ function draw(sl: Slip, s: Session) {
   sl.sig = sig;
   const typeable = canType(s);
   const go = el("span", "go", typeable ? (sl.open ? "Close" : "Answer") : "Open");
-  sl.row.replaceChildren(el("span", "ask-dot"), el("b", "", nameOf(s)), el("span", "ask-what", what(s.ask)), go);
+  sl.row.replaceChildren(el("span", "ask-dot"), rowWords(nameOf(s), what(s.ask)), go);
   sl.row.title = typeable ? `${nameOf(s)} ${s.ask?.kind === "question" ? "asks you" : "asks to go ahead"}: open the slip to answer` : `${nameOf(s)} runs in ${paneName(s)}: open it, and answer there`;
   sl.row.setAttribute("aria-expanded", String(sl.open));
   // it asks something else now: what was read of its screen is old
@@ -233,7 +241,7 @@ function drawPosed(sl: Slip, s: Session) {
   if (sig === sl.sig) return;
   sl.sig = sig;
   sl.el.classList.add("posed");
-  sl.row.replaceChildren(el("span", "ask-dot"), el("b", "", nameOf(s)), el("span", "ask-what", q.text), el("span", "go", sl.open ? "Close" : "Answer"));
+  sl.row.replaceChildren(el("span", "ask-dot"), rowWords(nameOf(s), q.text), el("span", "go", sl.open ? "Close" : "Answer"));
   sl.row.title = `${nameOf(s)} asks you, and carries on meanwhile: open the slip to answer`;
   sl.row.setAttribute("aria-expanded", String(sl.open));
   if (!sl.open) return;

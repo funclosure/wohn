@@ -139,3 +139,12 @@ the full slip cards at the foot of the full-screen list (FUN-248, FUN-263).
 - **A question with no thread** (a folder to trust that the room itself asked for) stays a card in the sidebar.
 - **Outside full screen** the slips are as they were. A `wohn ask` slip's "Open its chat" now opens it full screen, so
   the question is there at the foot of its thread.
+
+### A long name in that notice (FUN-269, 2026-12-17)
+
+A session with a long name filled its notice in the full-screen sidebar: its Answer stood out past the card, over the
+chat, and none of the question's words showed. The name couldn't shrink. Now the name and the words share what's left
+of the button (`rowWords` in asks.ts, for a dialog, a `wohn ask` and a folder to trust alike): the words keep at least
+7em, a name too long for the rest shortens with "…" (whole on hover), and in the sidebar the words go to a second line
+when they don't fit beside the name. The same row in the room, 440px at most, stays one line. Measured with names of
+3 to 57 characters and short and long questions, day and night: Answer inside every card.

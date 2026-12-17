@@ -19,6 +19,10 @@ body:has(.t-long-card:not([hidden])) .asks { display: none; }
 .ask-row b { font-weight: 600; white-space: nowrap; }
 .ask-dot { flex: none; align-self: center; width: 7px; height: 7px; border-radius: 50%; background: var(--w-lamp); box-shadow: 0 0 0 2.5px rgba(217, 154, 30, 0.25); }
 .ask-what { flex: 1 1 auto; min-width: 0; color: color-mix(in srgb, var(--ink-c) 72%, transparent); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+/* who asks, and what (FUN-269): the name gives way with "…" once the words are down to their least, never the button */
+.ask-words { flex: 1 1 auto; min-width: 0; display: flex; align-items: baseline; column-gap: 7px; }
+.ask-words b { flex: 0 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ask-words .ask-what { flex: 1 0 7em; min-width: 7em; }
 .ask-row .go { flex: none; margin-left: 6px; padding: 3px 9px; border-radius: 7px; background: var(--ink-c); color: color-mix(in srgb, var(--paper-c) 94%, transparent);
   font-weight: 600; font-size: 12px; transition: background .15s; }
 .ask-row:hover .go, .ask-row:focus-visible .go { background: #c2850f; }
@@ -73,6 +77,10 @@ body:has(#win.w.open.full) .asks .ask[data-owner] .ask-panel { display: none; }
 body:has(#win.w.open.full) .asks .ask[data-owner].open { width: auto; max-height: none; border-radius: 10px; }
 body:has(#win.w.open.full) .asks .ask[data-owner].open .ask-row { border-top: 0; border-radius: 10px; }
 body:has(#win.w.open.full) .asks .ask[data-owner] .ask-row .go { background: var(--ink-c); color: color-mix(in srgb, var(--paper-c) 94%, transparent); }
+/* (the words beside a short name; a long one takes the line, and they go under it: FUN-269) */
+body:has(#win.w.open.full) .asks .ask[data-owner] .ask-row { align-items: center; }
+body:has(#win.w.open.full) .asks .ask[data-owner] .ask-words { flex-wrap: wrap; row-gap: 1px; }
+body:has(#win.w.open.full) .asks .ask[data-owner] .ask-words b { max-width: 100%; }
 /* (a slip with no thread of its own, such as a folder to trust that the room itself asked for, stays a card here) */
 body:has(#win.w.open.full) .ask.open:not([data-owner]) { width: 100%; max-height: calc(100vh - 12px - 96px); max-height: calc(100dvh - 12px - 96px); }
 .ask.trust .ask-row .go { display: none; }
