@@ -69,9 +69,10 @@ async function entriesOf(source: string): Promise<{ entries: PlayEntry[]; error?
   if (!m) return { entries: [], error: `the index is read from GitHub (owner/name) or a folder, not ${source}` };
   try {
     const r = await fetch(`https://raw.githubusercontent.com/${m[1]}/${m[2]}/HEAD/playground.json`, { signal: AbortSignal.timeout(6000) });
+    // (one that can't be read is asked again in two minutes, not an hour: it may just have been made public)
     fetched = r.ok ? { source, at: Date.now(), entries: cleanEntries(await r.json()) }
-      : { source, at: Date.now(), entries: null, error: r.status === 404 ? `${m[1]}/${m[2]} has no playground.json that can be read (is it public?)` : `GitHub said ${r.status}` };
-  } catch (e) { fetched = { source, at: Date.now() - 3_000_000, entries: null, error: `couldn't reach GitHub (${(e as Error).message})` }; }
+      : { source, at: Date.now() - 3_480_000, entries: null, error: r.status === 404 ? `${m[1]}/${m[2]} has no playground.json that can be read (is it public?)` : `GitHub said ${r.status}` };
+  } catch (e) { fetched = { source, at: Date.now() - 3_480_000, entries: null, error: `couldn't reach GitHub (${(e as Error).message})` }; }
   return { entries: fetched.entries ?? [], ...(fetched.error ? { error: fetched.error } : {}) };
 }
 
