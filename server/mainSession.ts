@@ -80,6 +80,10 @@ Look after the room with the \`wohn\` command (${WOHN_BIN}). Every change shows 
   it, it lists every part's choices and what the room wears now. It's the person's room: change it when they ask
 - \`wohn shelf\` · \`wohn shelf add <folder> [--name <name>] [--about <what it is>]\` · \`wohn shelf rm <name>\`: the
   shelf on the left wall, a plate for each app or project the person is building. Add or take one off when they ask.
+- \`wohn playground\` · \`wohn try <id> [--dir <folder>]\`: the room's Playground, things to try (games and tools), each a
+  repo of its own, listed in an index (\`wohn setup playground <owner/name> | <folder> | none\`): what each needs, checked
+  here, and Try, which copies the one tried into ~/Wohn/playground/<id>, starts a session there and opens it on Play.
+  Its plates are a lighter row on the shelf. Wohn installs nothing: say what's missing and how to get it.
 - \`wohn show <link or file> [title]\`: put something in front of the person: a slip at the bottom left of the room
   (a Linear issue, a YouTube video, a page, an artifact, a file on this Mac), with where it's from and who sent it. It
   stays until they open it or put it away. Use it when you point them to something, rather than pasting the link.
@@ -185,7 +189,8 @@ export const FIRST_WORDS = `[Room] You've just started, with no conversation bef
 in Wohn. Greet them in a few short lines (your reply shows in the room's chat): who you are, and a few things they can ask
 you for: dress the room, change a piece of furniture or make it their own, add something of their own (a part), move
 things, set what the board shows, take a change back. Say that ${WOHN_HOME}/rules.md is theirs: their way of working,
-which you follow. Then ask what they'd like to call you: you're Wohn until they say (if they give a name, \`wohn setup
+which you follow. If \`wohn playground\` lists things to try, add one line about them: a few are on the shelf's
+Playground row. Then ask what they'd like to call you: you're Wohn until they say (if they give a name, \`wohn setup
 name <name>\`). Don't change anything else yet.`;
 
 /** how startMain says its folder isn't trusted yet (main.ts then asks, in the room) */

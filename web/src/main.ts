@@ -131,7 +131,9 @@ onRoom((r: Room) => {
   renderDoor(); refreshWindow(); syncParts(r.parts); shapeChanged(r.interior);
   refreshTalk(); renderAsks(); renderShown(); renderTrusts(); renderDress(); renderZen();
   setBoard(state.room?.board?.cards ?? null); renderBoard(); showBoard((state.room?.setup as Setup | undefined)?.board?.source !== "none");
-  setShelf(r.shelf, r.books); renderShelf(); renderBooks(); renderJump();
+  // (the Playground's things to try, a row of their own: FUN-262)
+  setShelf(r.shelf, r.books, (r.playground?.entries ?? []).map((e) => ({ id: "play:" + e.id, name: e.name, folder: e.path ?? e.id, about: e.about, icon: false, tried: e.tried })));
+  renderShelf(); renderBooks(); renderJump();
   showMainNote(r);
   if (first) {
     first = false;

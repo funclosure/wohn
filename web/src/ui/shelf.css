@@ -41,3 +41,16 @@
 /* (its rows inside the card's padding: a long name ends in … before its button, FUN-229) */
 .shelf-list, .shelf-row { min-width: 0; }
 .shelf-name { flex: 1 1 auto; }
+
+/* a thing to try, from the room's Playground (FUN-262): what it needs, each checked, and Try */
+.pg-needs { list-style: none; margin: 2px 0 8px; padding: 0; display: grid; gap: 4px; font-size: 12.5px; }
+.pg-need { display: grid; grid-template-columns: 16px 1fr; column-gap: 6px; align-items: baseline; }
+.pg-mark { font-weight: 700; text-align: center; }
+.pg-need.ok .pg-mark { color: #4f7a3e; }
+.pg-need.no .pg-mark { color: #b4472f; }
+.pg-need.opt .pg-mark, .pg-need.opt .pg-what { color: var(--w-quiet); }
+.pg-how { grid-column: 2; font-size: 11.5px; color: var(--w-quiet); overflow-wrap: anywhere; }
+.pg-dir-row { margin: 0 0 8px; }
+.pg-dir { width: 100%; box-sizing: border-box; padding: 6px 9px; border: 1px solid var(--w-line); border-radius: 8px; background: var(--paper-c);
+  color: var(--w-ink); font: 12.5px/1.4 var(--w-mono); }
+.pg-try:disabled { opacity: .5; cursor: default; }

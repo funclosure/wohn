@@ -586,11 +586,11 @@ switch (cmd) {
   case "playground": {
     const r = await api("/playground");
     if (!r.source) { console.log("This room has no Playground (wohn setup playground <owner/name> to give it one)."); break; }
-    console.log(`The Playground, from ${r.source}${r.dir ? `, cloned in ${r.dir}` : " (not cloned yet: the first Try clones it)"}`);
+    console.log(`The Playground, listed in ${r.source}${r.dir ? `; what's tried goes under ${r.dir}` : " (nothing tried yet: Try copies one into a folder of its own, ~/Wohn/playground/<id>)"}`);
     if (r.error) console.log(`  ${r.error}`);
     for (const e of r.entries) {
       console.log(`\n  ${e.id}  ${e.name}${e.tried ? "  (tried)" : ""}  · ${e.kind === "web" ? "a page" : "in a terminal"}\n    ${e.about}`);
-      for (const n of e.needs) console.log(`    ${n.ok ? "✓" : n.optional ? "·" : "✗"} ${n.what}${n.found ? ` (${n.found})` : ""}${!n.ok && n.how ? `: ${n.how}` : ""}${n.optional ? " (optional)" : ""}`);
+      for (const n of e.needs) console.log(`    ${n.ok ? "✓" : n.optional ? "·" : "✗"} ${n.what}${n.found ? ` (${n.found})` : ""}${!n.ok && n.how ? `: ${n.how}` : ""}${n.optional && !/optional/i.test(n.what) ? " (optional)" : ""}`);
     }
     if (r.entries.length) console.log(`\nwohn try <id> [--dir <folder>] to try one (in the room: the shelf's Playground row)`);
     break;
@@ -602,6 +602,8 @@ switch (cmd) {
     if (r.missing) { console.error(`It needs:\n${r.missing.map((m: any) => `  ✗ ${m.what}${m.how ? `: ${m.how}` : ""}`).join("\n")}`); process.exit(1); }
     if (!r.ok) { console.error(`wohn: ${r.error ?? r.out ?? "it didn't start"}`); process.exit(1); }
     console.log(r.trust ? `${r.path}: waiting for the person to trust the folder (a slip in the room); then ${r.name} starts there` : `${r.name ?? "its session"} is on the desk, in ${r.path}; it plays in its window's Play tab`);
+    if (r.url) console.log(`its page, once it's running: ${r.url} (a slip in the room opens it)`);
+    if (r.pulled) console.log(`its copy was ${r.pulled}`);
     break;
   }
   // ---------- the room's folder, kept in git (FUN-208) ----------

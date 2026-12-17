@@ -8,7 +8,7 @@
 //   dedicated tray window?"): a tap on the tray, or its tag, opens ⌘K with a "Tray" chip in the field; only what's in
 //   the tray, the last busy first, no topics. "tray " or "in:tray" typed enters it; ⌫ on an empty field leaves it.
 //   A row dragged onto the desk lands where it's dropped (main.ts).
-import { api, type Session, type Topic } from "../api.ts";
+import { api, type Session, type Topic, type PlayEntry } from "../api.ts";
 import { sortedTopics, sessionOfTopic, whoChip, projectOfTopic, topicHooks, closeTopicB, setTopicState } from "./topics.ts";
 import { projIcon } from "./projicon.ts";
 import { blocks, type Block } from "../scene/blocks.ts";
@@ -68,7 +68,8 @@ document.body.append(pal);
 // point". ↵ on one opens its session's window, the topic over it; Talk aims your talk bar at it)
 type Item = { s: Session; t?: undefined; more?: undefined; c?: undefined; depth?: number } | { t: Topic; s?: undefined; more?: undefined; c?: undefined }
   | { more: number; of: string; depth: number; s?: undefined; t?: undefined; c?: undefined }
-  | { c: Topic; s?: undefined; t?: undefined; more?: undefined };
+  | { c: Topic; s?: undefined; t?: undefined; more?: undefined }
+  | { p: PlayEntry; s?: undefined; t?: undefined; more?: undefined; c?: undefined };   // (a thing to try, from the Playground: FUN-262)
 // (closed topics, FUN-252: found as you type, under Closed, and opened again; fetched each time ⌘K opens)
 let closed: Topic[] = [];
 const fetchClosed = () => api.allTopics().then((r) => { closed = r.topics.filter((t) => t.state === "done"); if (jumpOpen()) draw(); }, () => {});
@@ -172,7 +173,10 @@ function draw() {
   // (with nothing typed, a session started by another under it, a step in: FUN-229)
   const nested: Item[] = !q && !tray ? nest(ss.map((x) => x.s!), state.room?.sessions ?? []) : ss;
   const cs: Item[] = q && !tray ? closed.map((t) => ({ t, k: topicScore(t, q) })).filter((x) => x.k > 0).sort((a, b) => b.k - a.k).slice(0, 8).map((x) => ({ c: x.t })) : [];
-  shown = [...ts, ...nested, ...cs];
+  // (the Playground's things not tried yet, after the rest: found as you type, all of them when nothing is: FUN-262)
+  const ps: Item[] = tray ? [] : (state.room?.playground?.entries ?? []).filter((e) => !e.tried)
+    .filter((e) => !q || `${e.name} ${e.about} ${e.id}`.toLowerCase().includes(q)).slice(0, 6).map((p) => ({ p }));
+  shown = [...ts, ...nested, ...cs, ...ps];
   sel = Math.max(0, Math.min(sel, shown.length - 1));
   if (!shown.length) {
     rows.replaceChildren(el("div", "jump-none", tray ? (q ? `Nothing in the tray called "${input.value.trim()}".` : "Nothing in the tray: every session is on the desk.")
@@ -220,7 +224,23 @@ function draw() {
   }));
   if (cs.length) out.push(el("div", "jump-grp", "Closed"));
   cs.forEach((x, j) => out.push(closedRowEl(x.c!, ts.length + nested.length + j)));
+  if (ps.length) out.push(el("div", "jump-grp", "Playground · things to try"));
+  ps.forEach((x, j) => out.push(playRowEl((x as { p: PlayEntry }).p, ts.length + nested.length + cs.length + j)));
   rows.replaceChildren(...out);
+}
+/** a thing to try (FUN-262): its name and what it is; a tap or ↵ takes it off the shelf's Playground row, its card by it */
+function playRowEl(p: PlayEntry, i: number) {
+  const r = el("div", "jump-row jump-play" + (i === sel ? " on" : "")); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(i === sel));
+  const words = el("span", "jump-words");
+  words.append(el("b", "", p.name), el("span", "jump-cwd", p.about));
+  r.append(el("span", "jump-dot jump-play-dot"), words, el("span", "jump-st", p.ready ? "Try" : "needs more"));
+  r.onmouseenter = () => { if (sel !== i) { sel = i; mark(); } };
+  r.onclick = () => goPlay(p);
+  return r;
+}
+function goPlay(p: PlayEntry) {
+  toggleJump(false);
+  void import("./atshelf.ts").then((m) => m.tapOnShelf("plate", "play:" + p.id));
 }
 function mark() {
   const rs = [...rows.querySelectorAll<HTMLElement>(".jump-row")];
@@ -246,7 +266,7 @@ input.onkeydown = (e) => {
     if (shown.length) { sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length; mark(); }
   } else if (e.key === "Enter" && !e.isComposing) {
     e.preventDefault();
-    const it = shown[sel]; if (it?.t) goTopic(it.t); else if (it?.c) void reopen(it.c); else if (it?.s) go(it.s, e.shiftKey); else if (it?.more) { unfold(it.of); draw(); }
+    const it = shown[sel]; if (it && "p" in it && it.p) goPlay(it.p); else if (it?.t) goTopic(it.t); else if (it?.c) void reopen(it.c); else if (it?.s) go(it.s, e.shiftKey); else if (it?.more) { unfold(it.of); draw(); }
   } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); toggleJump(false); }
 };
 // a click outside it puts it away

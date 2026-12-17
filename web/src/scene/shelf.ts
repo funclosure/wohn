@@ -125,13 +125,15 @@ function faceOf(it: ShelfItem): THREE.MeshStandardMaterial {
   return m;
 }
 
-let lastItems: ShelfItem[] = [], lastBooks: Book[] = [];
+let lastItems: ShelfItem[] = [], lastBooks: Book[] = [], lastPlay: PlayPlate[] = [];
+/** a thing to try from the room's Playground (FUN-262): a plate of its own, lighter until it's been tried */
+export type PlayPlate = ShelfItem & { tried: boolean };
 /** the lists from the room: plates and books put up again when either changes */
-export function setShelf(items: ShelfItem[] | undefined, bookList: Book[] | undefined = lastBooks) {
-  const list = items ?? [], bl = bookList ?? [];
-  const s = JSON.stringify([list.map((i) => [i.id, i.name, i.icon]), bl.map((b) => [b.id, b.title, b.cover ?? 0])]);
+export function setShelf(items: ShelfItem[] | undefined, bookList: Book[] | undefined = lastBooks, playList: PlayPlate[] | undefined = lastPlay) {
+  const list = items ?? [], bl = bookList ?? [], pl = playList ?? [];
+  const s = JSON.stringify([list.map((i) => [i.id, i.name, i.icon]), bl.map((b) => [b.id, b.title, b.cover ?? 0]), pl.map((i) => [i.id, i.name, i.tried])]);
   if (s === sig) return;
-  sig = s; lastItems = list; lastBooks = bl;
+  sig = s; lastItems = list; lastBooks = bl; lastPlay = pl;
   clear();
   // the apps and projects (FUN-205; the person: "lets move the projects to the second top layer, and making it sit like
   // books"): all on the second row from the top, side by side, each a thin plate on its edge, its spine to the room;
@@ -146,6 +148,14 @@ export function setShelf(items: ShelfItem[] | undefined, bookList: Book[] | unde
     let x = L + 0.01, edge = x;
     while (k0 < list.length && x + PT <= R - BE_W - 0.01) { putPlate(list[k0], x + PT / 2, ROWS[row]); edge = x + PT; x += PT + 0.006; k0++; }
     putBookend(edge, ROWS[row]);                          // (touching the last one)
+  }
+  // the Playground (FUN-262): its things to try on a row of their own, the second from the bottom, labelled on its edge
+  if (pl.length) {
+    projRows.add(PLAY_ROW);
+    let x = L + 0.01, edge = x;
+    for (const it of pl) { if (x + PT > R - BE_W - 0.01) break; putPlate(it, x + PT / 2, ROWS[PLAY_ROW], !it.tried); edge = x + PT; x += PT + 0.006; }
+    putBookend(edge, ROWS[PLAY_ROW]);
+    putRowLabel("Playground", L + 0.01, ROWS[PLAY_ROW]);
   }
   ROWS.forEach((_, row) => { if (!projRows.has(row)) free.push([row, L, R]); });
   // his books: eye height first, then the rows round it, left to right in the room each row has
@@ -261,6 +271,22 @@ function putBook(bk: Book, x: number, y0: number, w: number, h: number, d: numbe
 const PT = 0.045, PH = 0.21, PDP = 0.2;                  // its thickness (the spine), height, depth
 const BE_W = 0.03;                                       // the bookend
 const PLATE_ROWS = [3, 2];                               // the second row from the top; then the one under it
+const PLAY_ROW = 1;                                      // the Playground's: the second from the bottom (FUN-262)
+/** a row's name, painted small on the front edge of its board, as a label on a drawer */
+function putRowLabel(text: string, x: number, y0: number) {
+  const W = 512, H = 64, c = document.createElement("canvas"); c.width = W; c.height = H;
+  const cx = c.getContext("2d")!;
+  cx.font = "600 40px system-ui, -apple-system, sans-serif"; cx.textBaseline = "middle";
+  const tw = Math.min(W - 20, cx.measureText(text).width + 28);
+  cx.fillStyle = "rgba(246, 239, 226, 0.92)"; cx.beginPath(); cx.roundRect(0, 6, tw, H - 12, 10); cx.fill();
+  cx.fillStyle = "#5a4630"; cx.fillText(text, 14, H / 2 + 1);
+  const tex = new THREE.CanvasTexture(c); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4;
+  const w = 0.2, h = w * H / W;
+  const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshStandardMaterial({ map: tex, transparent: true, roughness: 0.7 }));
+  m.position.set(x + w / 2, y0 - 0.012, SHZ + SHD / 2 + 0.002);
+  m.userData.own = true; m.castShadow = false;
+  on.add(m);
+}
 const bookendM = Mt(0xc9a466, { roughness: 0.42, metalness: 0.3 });          // (brass)
 function putBookend(x: number, y0: number) {
   const z = SHZ + SHD / 2 - 0.02 - 0.06;
@@ -306,8 +332,10 @@ function spineOf(it: ShelfItem): THREE.MeshStandardMaterial {
   if (it.icon) { const img = new Image(); img.onload = () => draw(img); img.src = `/api/shelf/icon?id=${encodeURIComponent(it.id)}&v=${encodeURIComponent(it.folder)}`; }
   return m;
 }
-function putPlate(it: ShelfItem, x: number, y0: number) {
+function putPlate(it: ShelfItem, x: number, y0: number, light = false) {
   const face = faceOf(it), spine = spineOf(it), side = sideOf(woodOf(it.id));
+  // (one from the Playground not tried yet: lighter, a little see-through, not yet yours: FUN-262)
+  if (light) for (const m of [face, spine, side]) { m.transparent = true; m.opacity = 0.62; m.emissive = new THREE.Color(0xf3e6cc); m.emissiveIntensity = 0.22; }
   // (a box's faces: +x, -x, +y, -y, +z, -z): its face on its side, its spine to the room
   // (its face, its cover, on both its sides)
   // (its cover on both broad sides, always: a gap in the row, as when its neighbour is taken out, shows one, FUN-214)

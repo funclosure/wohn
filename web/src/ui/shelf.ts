@@ -2,7 +2,7 @@
 // what it is, its folder, its sessions (each opened, or brought from the tray to the desk), or a new one started there.
 import "./shelf.css";
 import { el, state, toast } from "./common.ts";
-import { api, type Session, type ShelfItem, type Status } from "../api.ts";
+import { api, type Session, type ShelfItem, type Status, type PlayEntry } from "../api.ts";
 import { colourOfName } from "../scene/blocks.ts";
 import { openSession } from "./window.ts";
 import { usable, shortSite, siteLink } from "./sites.ts";
@@ -13,7 +13,13 @@ const card = el("div", "shelf-card"); card.hidden = true;
 card.setAttribute("role", "dialog");
 document.body.append(tip, card);
 
-const itemOf = (id: string | null | undefined) => (state.room?.shelf ?? []).find((x) => x.id === id) ?? null;
+// (a plate from the Playground's row is "play:<its id>": FUN-262)
+const playOf = (id: string | null | undefined) => (id?.startsWith("play:") ? (state.room?.playground?.entries ?? []).find((e) => "play:" + e.id === id) ?? null : null);
+const itemOf = (id: string | null | undefined): ShelfItem | null => {
+  const p = playOf(id);
+  if (p) return { id: "play:" + p.id, name: p.name, folder: p.path ?? p.id, about: p.about, icon: false };
+  return (state.room?.shelf ?? []).find((x) => x.id === id) ?? null;
+};
 const home = (p: string) => p.replace(/^\/Users\/[^/]+/, "~");
 const inFolder = (s: Session, f: string) => s.cwd === f || s.cwd.startsWith(f + "/");
 const WORD: Record<Status, string> = { busy: "working", waiting: "waiting for you", idle: "idle", asleep: "asleep" };
@@ -38,6 +44,7 @@ export function openShelf(id: string, x: number, y: number) {
 }
 /** the room changed: its sessions, or the list */
 export function renderShelf() {
+  playWhenThere();
   if (!open) return;
   const it = itemOf(open);
   if (!it) { closeShelf(); return; }
@@ -73,6 +80,8 @@ export function sessionRow(s: Session, close: () => void): HTMLElement {
   return r;
 }
 function draw(it: ShelfItem) {
+  const pe = playOf(it.id);
+  if (pe) { drawPlay(it, pe); return; }
   card.setAttribute("aria-label", it.name);
   const head = el("div", "shelf-head"), names = el("div", "shelf-names");
   names.append(el("b", "", it.name), el("span", "shelf-folder", home(it.folder)));
@@ -128,3 +137,79 @@ function draw(it: ShelfItem) {
 }
 
 addEventListener("pointerdown", (e) => { if (!card.hidden && !card.contains(e.target as Node)) closeShelf(); }, true);
+
+// ---------- a thing to try, from the room's Playground (FUN-262) ----------
+// Its card: what it is, what it needs (each checked on this Mac: ✓, or ✗ with how to get it; Wohn installs nothing),
+// and Try. Try copies that one's repo to this Mac, in a folder of its own under ~/Wohn/playground (where, asked the first
+// time); then its session comes onto the desk and its window opens on Play. A page also gets a slip, to open it once
+// it's running.
+let asking: string | null = null;                       // (the one whose Try is asking for the folder)
+let waitingFor: { path: string; at: number } | null = null;
+/** after Try: its session, once it's in the room, opened on Play */
+function playWhenThere() {
+  if (!waitingFor) return;
+  if (Date.now() - waitingFor.at > 15 * 60_000) { waitingFor = null; return; }
+  const s = (state.room?.sessions ?? []).find((x) => x.cwd === waitingFor!.path && x.status !== "asleep");
+  if (!s) return;
+  waitingFor = null;
+  void import("./atshelf.ts").then((m) => m.goShelf(false));
+  openSession(s, { tab: "play" });
+}
+function drawPlay(it: ShelfItem, e: PlayEntry) {
+  card.setAttribute("aria-label", e.name);
+  const head = el("div", "shelf-head"), names = el("div", "shelf-names");
+  names.append(el("b", "", e.name), el("span", "shelf-folder", "From the Playground"));
+  const x = el("button", "shelf-x"); x.type = "button"; x.title = "Close (Esc)"; x.setAttribute("aria-label", "Close");
+  x.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>`;
+  x.onclick = () => closeShelf();
+  head.append(iconOf(it), names, x);
+  const parts: HTMLElement[] = [head];
+  if (e.about) parts.push(el("p", "shelf-about", e.about));
+  parts.push(el("div", "shelf-sub", e.kind === "web" ? "It needs · it runs as a page" : "It needs · it runs in a terminal"));
+  const needs = el("ul", "pg-needs");
+  for (const n of e.needs) {
+    const li = el("li", "pg-need " + (n.ok ? "ok" : n.optional ? "opt" : "no"));
+    li.append(el("span", "pg-mark", n.ok ? "✓" : n.optional ? "·" : "✗"), el("span", "pg-what", n.what + (n.ok && n.found ? ` (${n.found})` : "")));
+    if (!n.ok && n.how) li.append(el("span", "pg-how", n.how));
+    needs.append(li);
+  }
+  if (e.needs.length) parts.push(needs);
+  const s = e.path ? (state.room?.sessions ?? []).find((q) => q.cwd === e.path) : null;
+  const acts = el("div", "shelf-acts");
+  if (s) {
+    const b = el("button", "shelf-btn shelf-new", "Open it"); b.type = "button";
+    b.onclick = () => { closeShelf(); void import("./atshelf.ts").then((m) => m.goShelf(false)); openSession(s, { tab: "play" }); };
+    acts.append(b);
+  } else {
+    const pg = state.room?.playground;
+    const tryB = el("button", "shelf-btn shelf-new pg-try", "Try"); tryB.type = "button";
+    tryB.disabled = !e.ready;
+    if (!e.ready) tryB.title = "It needs what's marked ✗ first";
+    const dirIn = el("input", "pg-dir"); dirIn.value = "~/Wohn/playground"; dirIn.spellcheck = false;
+    if (!pg?.dir && asking === e.id) {
+      parts.push(el("div", "shelf-sub", "What you try is copied to this Mac, each in a folder of its own, under:"));
+      const row = el("div", "pg-dir-row"); row.append(dirIn); parts.push(row);
+      dirIn.onkeydown = (k) => { k.stopPropagation(); if (k.key === "Enter") go(); if (k.key === "Escape") { asking = null; draw(it); } };
+      requestAnimationFrame(() => { dirIn.focus(); dirIn.select(); });
+    }
+    const go = async () => {
+      if (!pg?.dir && asking !== e.id) { asking = e.id; draw(it); return; }
+      tryB.disabled = true; tryB.textContent = e.path ? "Starting…" : "Copying it…";
+      const r = await fetch("/api/playground/try", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: e.id, ...(!pg?.dir ? { dir: dirIn.value } : {}) }) })
+        .then((x) => x.json()).catch((err) => ({ error: String(err) }));
+      asking = null;
+      if (r.missing) { toast(`${e.name} needs: ${r.missing.map((m: { what: string }) => m.what).join(", ")}`); draw(it); return; }
+      if (!r.ok) { toast(`Couldn't try it: ${r.error ?? r.out ?? "it didn't start"}`); draw(it); return; }
+      if (r.pulled) toast(`${e.name}: its copy was ${r.pulled}`);
+      closeShelf();
+      if (r.trust) toast(`First, trust ${e.name}'s folder: the question is in the room`);
+      else toast(`${e.name}: its session is coming onto the desk${r.url ? "; its page opens from a slip" : ""}`);
+      waitingFor = { path: r.path, at: Date.now() };
+      playWhenThere();
+    };
+    tryB.onclick = go;
+    acts.append(tryB);
+  }
+  parts.push(acts);
+  card.replaceChildren(...parts);
+}
