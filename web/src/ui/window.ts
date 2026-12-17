@@ -140,6 +140,15 @@ export function openSession(s: Session, o: { full?: boolean; tab?: Tab; back?: (
   if (o.full !== undefined) setFull(o.full);
   showTab(o.tab ?? (canTerm(s) ? pref() ?? "terminal" : "conversation"), false);
   refreshWindow();
+  intoLine();
+}
+// (FUN-261: "when I enter the full conversation view with tab, the input field is not focused": a window opened on its
+// conversation puts the caret in the message box, ready to type; Esc there still closes it. Not on a touch screen,
+// where it would bring the keyboard up over the conversation each time.)
+const coarse = () => matchMedia("(pointer: coarse)").matches;
+function intoLine() {
+  if (tab !== "conversation" || coarse()) return;
+  requestAnimationFrame(() => requestAnimationFrame(() => { if (current && tab === "conversation") chat.focus(); }));
 }
 export function closeWindow() {
   closeLookCard();
@@ -353,12 +362,13 @@ function step(by: number) {
 }
 
 // keys: F full screen and back; Enter (or /) into the line; in full screen, Option+↑/↓ (or [ and ]) to the session
-// above or below. The line isn't focused when the window opens, so these keys are free until you start writing.
+// above or below. Opened on its conversation, the window puts the caret in the line (FUN-261), so F, [ and ] are
+// free once you've left it (a click outside it); Option+↑/↓ works from anywhere.
 addEventListener("keydown", (e) => {
   if (!windowOpen() || viewerOpen() || e.metaKey || e.ctrlKey) return;
   if (full && e.altKey && (e.key === "ArrowUp" || e.key === "ArrowDown")) { e.preventDefault(); step(e.key === "ArrowUp" ? -1 : 1); return; }
   if (typingInField() || e.altKey) return;
-  if (e.key === "f" || e.key === "F" || e.code === "KeyF") { e.preventDefault(); setFull(!full); }   // (e.code: with 注音 on, F types ㄑ)
+  if (e.key === "f" || e.key === "F" || e.code === "KeyF") { e.preventDefault(); setFull(!full); intoLine(); }   // (e.code: with 注音 on, F types ㄑ)
   else if (e.key === "Enter" && tab === "conversation") { e.preventDefault(); chat.focus(); }
   else if (full && (e.key === "[" || e.key === "]")) { e.preventDefault(); step(e.key === "[" ? -1 : 1); }
 });

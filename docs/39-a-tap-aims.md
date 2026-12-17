@@ -66,3 +66,12 @@ my-app, and Esc did nothing.
     hidden while you type.
   - Esc with nothing else open puts the card away too. The Esc that ends `/` only ends `/`, so leaving takes one Esc
     and putting the card away a second.
+
+## The caret in the message box when a window opens (FUN-261, 2026-12-17)
+
+The person: "when I enter the full conversation view with tab, the input field is not focused?" Until now, a window
+opened with nothing focused, so its keys (F, [ and ]) were free until you pressed Enter to write. Now a window that
+opens on its conversation puts the caret in the message box, by every way in: Tab from your tag, ⌘K, a click, a
+session down the side, and F. Esc there closes the window and goes back to your tag, as before. The cost is that F, [
+and ] type in the box while it has the caret: click outside it first. ⌥↑/↓ still steps between sessions from anywhere.
+On a touch screen it isn't focused, so the keyboard doesn't come up over the conversation each time.
