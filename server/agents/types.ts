@@ -31,6 +31,12 @@ export interface Can {
   stop: boolean;
 }
 
+/** a session's model as the room shows it (FUN-265): what it runs on, its effort where the tool has one, and what it
+ *  will run on from its next turn, if that's been chosen and not yet taken */
+export interface ModelNow { id: string; name: string; effort?: string; next?: { id: string; name: string; effort?: string } }
+/** a model it could switch to: its efforts where it has them, the default one first */
+export interface ModelChoice { id: string; name: string; efforts?: string[] }
+
 /** a session that has ended and could be carried on (Claude Code: a background session it retired, or one stopped) */
 export interface Ended { key: string; id: string; name: string; cwd: string; startedAt: number; state: string; kind?: Kind }   // kind: as it wakes (background, unless said)
 
@@ -103,6 +109,16 @@ export interface AgentAdapter {
   /** what went wrong that the person should hear of (Pi: a relay left without its Pi), lately */
   problems?(): string[];
   /** what the room's agent needs of this tool when it runs it (docs/48 §7) */
+  /** its model, and choosing another from its window's head (FUN-265). Each tool its own way: Claude Code's /model typed
+   *  into it, Pi's set_model, Codex's model for its next turn. None: its model isn't shown as a choice */
+  models?: {
+    now(s: Session): ModelNow | null;
+    /** whether it can be switched from the room now (Claude Code: a background session, idle) */
+    can(s: Session): boolean;
+    list(s: Session): Promise<ModelChoice[]>;
+    /** next: it takes effect from its next turn (Codex), not at once */
+    set(s: Session, id: string, effort?: string): Promise<{ ok: boolean; out: string; next?: boolean }>;
+  };
   /** a line under each session, as the person's own status line has it (Claude Code's statusLine: FUN-219) */
   statusLines?: {
     step(list: Session[], onChange: () => void): Promise<void>;

@@ -10,9 +10,13 @@ export interface Can {
   terminal: boolean;                     // the Terminal tab
   rename: boolean; wake: boolean; stop: boolean;
 }
+/** a session's model (FUN-265): its effort where its tool has one; next: chosen, taken from its next turn (Codex) */
+export interface SessionModel { id: string; name: string; effort?: string; next?: { id: string; name: string; effort?: string }; can: boolean }
+export interface ModelChoice { id: string; name: string; efforts?: string[] }
 export interface Session {
   key: string; id: string | null; pid: number; name: string; cwd: string;
   agent: string; agentName: string;      // the tool that runs it: "claude", "Claude Code"
+  model?: SessionModel;                  // what it runs on, and whether it can be switched from its window now (FUN-265)
   can: Can; status: Status; waitingFor?: string;
   host?: string;              // the terminal app an interactive one runs in: Rex, Herdr, Ghostty… (FUN-242)
   main: boolean; place: { x: number; z: number } | null;
@@ -131,6 +135,8 @@ export const api = {
   shelfAdd: (folder: string, name: string, about: string) => call<{ ok: boolean }>("/shelf", { add: folder, name, about }),
   shelfRemove: (id: string) => call<{ ok: boolean }>("/shelf", { remove: id }),
   tryIt: (id: string, dir?: string) => call<{ ok: boolean; path?: string; kind?: string; name?: string | null; trust?: string; missing?: { what: string; how?: string }[] }>("/playground/try", { id, ...(dir ? { dir } : {}) }),
+  models: (key: string) => call<{ now: SessionModel | null; can: boolean; models: ModelChoice[] }>(`/models?key=${encodeURIComponent(key)}`),
+  setModel: (key: string, id: string, effort?: string) => call<{ ok: boolean; out: string; next?: boolean }>("/model", { key, id, ...(effort ? { effort } : {}) }),
   start: (name: string, cwd: string) => call<{ ok: boolean; trust?: string; out?: string }>("/new", { name, cwd }),
   dress: (b: Record<string, string>) => call<{ design: Design; bad: string[] }>("/dress", b),
   startMain: () => call<{ ok: boolean; note?: string }>("/main/start", {}),

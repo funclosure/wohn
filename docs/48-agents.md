@@ -1077,3 +1077,28 @@ here is with stand-ins only; the real loop on their agents is Wohn's to run.
   handover and to Claude Code, and `wohn loop` shows the legs and how it ended.
 
 The real loop on their agents (their Codex login, Pi on their Claude login) is Wohn's to run.
+
+## 19 · A session's model, chosen from its window (FUN-265, 2026-12-17)
+
+The person, pointing at "Opus 5.5" in the room agent's window head: "can I select the model from here". Each adapter
+has an optional `models`: `now(s)` (what it runs on, its effort, and what it will run on from its next turn), `can(s)`
+(whether it can be switched from the room now), `list(s)` and `set(s, id, effort?)`. The room sends `model` with each
+session; `/api/models?key=` lists, `POST /api/model {key, id, effort?}` switches. In the window's head, the model's
+name is tappable where `can` says so: the part of Claude Code's status line that names it, or a chip of its own for a
+tool with no status line. A tap lists its models, the one it runs on ticked (at the top if its tool doesn't list it),
+its efforts under it where it has them.
+
+- **Claude Code:** `/model <id>` typed into it, as the person would, in a background session Wohn can type into, and
+  only while it's idle (a line typed mid-turn would join the turn or a dialog). Claude Code doesn't list its models to
+  other programs, so the choices are a short list in `server/agents/claude/models.ts`. Its status line follows, from
+  the transcript. An interactive session (a terminal of its own) isn't switched from here: its name isn't tappable.
+  Not tested against a live session here, since that needs the person's login; checked by Wohn on one.
+- **Pi:** its RPC: `get_available_models`, then `set_model {provider, modelId}` and `set_thinking_level` (off,
+  minimal, low, medium, high, for a model that reasons). At once; `get_state` then gives the model the room shows.
+  Tested on a scratch Pi with two stand-in models.
+- **Codex:** `model/list` (its own, hidden ones left out, each with its efforts, its default first). Codex has no
+  request that changes a thread's model by itself; `turn/start`'s `model` and `effort` set it "for this turn and
+  subsequent turns". So the choice is held and goes with the next turn from the room, and the head says
+  "→ <model> from its next turn" meanwhile. A thread's model is read from `thread/read`, `thread/start` and
+  `thread/settings/updated`. Tested on a scratch Codex home with a stand-in model: Codex's own record has the new model
+  after the next turn.

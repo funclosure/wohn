@@ -1,5 +1,6 @@
 // Claude Code as one agent among others (FUN-244, docs/48-agents.md §3): its adapter, put together from the parts in
 // this folder. Step 2 moves today's code here area by area, with no change in behaviour.
+import { CLAUDE_MODELS, modelNow, modelCan, setModel } from "./models.ts";
 import type { AgentAdapter } from "../types.ts";
 import { listSessions, ended, retired, hintOf } from "./find.ts";
 import { attachCommand } from "./attach.ts";
@@ -47,5 +48,6 @@ export const claude: AgentAdapter = {
   stop: stopBackground,
   trust: { untrusted, ask: askTrust, answer: answerTrust, state: trustState, now: trustsNow, watched },
   statusLines: { step: stepStatusLines, of: statusLineOf },
+  models: { now: modelNow, can: modelCan, list: async () => CLAUDE_MODELS, set: (s, id) => setModel(s, id) },   // (FUN-265)
   roomAgent: { briefFile: roomAgent.briefFile, prepare: roomAgent.prepare, allow: roomAgent.allow, carryOn: roomAgent.carryOn, ready: roomAgent.ready },
 };

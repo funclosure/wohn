@@ -149,6 +149,8 @@ function room() {
       main: s === main,
       ...(s !== main && parentOf(s, everyone, main) ? { parent: parentOf(s, everyone, main) } : {}),   // (who started it: FUN-229)
       ...(runOf(s) ? { run: runOf(s) } : {}),                     // (what its project runs: FUN-241)
+      // (its model, and whether it can be switched from its window now: FUN-265)
+      ...(() => { const m = agentOf(s).models, now = m?.now(s); return now ? { model: { ...now, can: !!m?.can(s) } } : {}; })(),
       place: w.placed[s.key] ?? (s === main ? MAIN_SPOT : null),
       ...(!w.placed[s.key] && s !== main ? { active: activeAt(s) ?? undefined } : {}),   // (in the tray: when it last did anything, FUN-229)
       ...(sleep.has(s.key) ? { asleep: sleep.get(s.key) } : inBetween.has(s.key) ? { asleep: { since: inBetween.get(s.key)!.at, why: "renamed", waking: true } } : {}),
@@ -1248,6 +1250,22 @@ const server = Bun.serve<WsData>({
         return new Response(mdPage(await f.text(), path.split("/").pop()!), { headers: { "content-type": "text/html; charset=utf-8", ...safe } });
       const type = f.type.split(";")[0], text = /^text\/|json|xml|javascript/.test(type) && !/svg/.test(type);
       return new Response(f, { headers: { "content-type": text ? `${type}; charset=utf-8` : type, "content-disposition": "inline", ...safe } });
+    }
+    // ---------- a session's model, chosen from its window (FUN-265): each agent its own way (server/agents/*) ----------
+    if (p === "/api/models" && req.method !== "POST") {
+      const s = find(url.searchParams.get("key")), m = s ? agentOf(s).models : undefined;
+      if (!s || !m) return bad("no such session, or its model can't be chosen from here", 404);
+      try { return Response.json({ now: m.now(s), can: m.can(s), models: await m.list(s) }); }
+      catch (e) { return bad(`couldn't list its models: ${(e as Error).message}`, 502); }
+    }
+    if (p === "/api/model" && req.method === "POST") {
+      const b = await json(req), s = find(b.key), m = s ? agentOf(s).models : undefined;
+      if (!s || !m) return bad("no such session, or its model can't be chosen from here", 404);
+      if (typeof b.id !== "string" || !b.id) return bad("which model: {key, id, effort?}");
+      if (!m.can(s)) return bad("it can't be switched from here now", 409);
+      const r = await m.set(s, b.id, typeof b.effort === "string" && b.effort ? b.effort : undefined);
+      if (r.ok) setTimeout(() => publish(true), 300);
+      return Response.json(r, { status: r.ok ? 200 : 409 });
     }
     // ---------- the Playground (FUN-262): things to try, from their own repo (server/playground.ts) ----------
     if (p === "/api/playground" && req.method !== "POST") {

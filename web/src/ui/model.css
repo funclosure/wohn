@@ -1,0 +1,20 @@
+/* a session's model in its window's head, and the list to choose another (ui/model.ts, FUN-265) */
+.model-tap { cursor: pointer; border-radius: 5px; text-decoration: underline dotted color-mix(in srgb, currentColor 45%, transparent); text-underline-offset: 3px; }
+.model-tap:hover, .model-tap:focus-visible { background: var(--w-wash); outline: none; }
+.w-model { white-space: nowrap; }
+.w-model-next { color: var(--w-lamp-ink); white-space: nowrap; }
+.model-pick { position: fixed; z-index: 40; width: 280px; max-height: min(420px, 70vh); overflow-y: auto; padding: 6px; border-radius: 12px;
+  background: var(--w-card); box-shadow: var(--w-shadow); font: 13px/1.35 var(--w-ui); color: var(--w-ink); }
+.model-pick[hidden] { display: none; }
+.mp-head { padding: 4px 8px 6px; font-size: 11.5px; font-weight: 600; color: var(--w-quiet); }
+.mp-row { display: flex; align-items: center; gap: 6px; width: 100%; padding: 6px 8px; border: 0; border-radius: 8px; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.mp-row:hover:not(:disabled) { background: var(--w-lamp-soft); }
+.mp-row.on .mp-name { font-weight: 650; }
+.mp-tick { width: 14px; color: var(--w-lamp-ink); font-weight: 700; }
+.mp-efforts { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; padding: 2px 8px 6px 28px; }
+.mp-ef-label { font-size: 11.5px; color: var(--w-quiet); margin-right: 2px; }
+.mp-ef { padding: 2px 8px; border: 0; border-radius: 99px; background: var(--w-wash); color: inherit; font: 12px/1.4 var(--w-ui); cursor: pointer; }
+.mp-ef.on { background: var(--w-lamp); color: #2a1d08; font-weight: 600; }
+.mp-ef:hover:not(:disabled):not(.on) { background: var(--w-lamp-soft); }
+.mp-note { padding: 6px 8px 4px; font-size: 11.5px; color: var(--w-quiet); }

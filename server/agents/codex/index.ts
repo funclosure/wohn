@@ -7,7 +7,7 @@
 import { withWohn } from "../path.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
-import type { AgentAdapter, Session, Can, Ended, Ask, Dialog, Answered, Status, Page, Tail, Pending, StartOptions } from "../types.ts";
+import type { AgentAdapter, Session, Can, Ended, Ask, Dialog, Answered, Status, Page, Tail, Pending, StartOptions, ModelNow, ModelChoice } from "../types.ts";
 import { openDaemon, openOwn, type Rpc, type Msg } from "./rpc.ts";
 import { pageOf, tailOf, type Entry } from "./said.ts";
 import { askOf, dialogOf, replyFor, refusal, type Req } from "./asks.ts";
@@ -20,7 +20,9 @@ const codexBin = () => process.env.WOHN_CODEX || Bun.which("codex") || ["/opt/ho
 // (threads people talk to: from a terminal, an editor, or an app-server client such as Wohn; not sub-agents)
 const SOURCES = ["cli", "vscode", "appServer"];
 
-interface Thread { id: string; name: string; cwd: string; status: any; createdAt: number; updatedAt: number; via: "daemon" | "own"; turn?: string }
+// model, effort: as Codex last said; next: chosen in the room, sent with its next turn (FUN-265)
+interface Thread { id: string; name: string; cwd: string; status: any; createdAt: number; updatedAt: number; via: "daemon" | "own"; turn?: string;
+  model?: string; effort?: string; next?: { model: string; effort?: string } }
 const threads = new Map<string, Thread>();            // by thread id: the loaded ones, as of the last list
 let stored: Thread[] = [];                             // recent stored threads not loaded: asleep, to wake
 const held = new Map<string, Req[]>();                // what each thread asks, waiting for an answer, oldest first
@@ -48,7 +50,10 @@ const handlers = (via: Thread["via"]) => ({
       if (statusOf(p.status) === "waiting" && !subscribed.has(id)) void subscribe(id);
     } else if (m.method === "thread/started" && p.thread?.id) {
       const t = p.thread;
-      threads.set(t.id, { id: t.id, name: nameOf(t), cwd: t.cwd, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, via });
+      threads.set(t.id, { id: t.id, name: nameOf(t), cwd: t.cwd, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, via, model: t.model, effort: t.reasoningEffort });
+    } else if (m.method === "thread/settings/updated" && id) {   // (its model or effort changed, here or in its own terminal)
+      const t = threads.get(id), st = p.threadSettings ?? {};
+      if (t) { if (st.model) t.model = st.model; if (st.effort) t.effort = st.effort; if (t.next && t.next.model === t.model) delete t.next; }
     } else if (m.method === "thread/name/updated" && id) {
       const t = threads.get(id);
       if (t && typeof p.threadName === "string") t.name = p.threadName;
@@ -124,7 +129,8 @@ async function loadedOn(r: Rpc, via: Thread["via"], recent: Map<string, any>) {
       if (!t || !SOURCES.includes(typeof t.source === "string" ? t.source : t.source?.type ?? "")) continue;   // (a helper thread)
     }
     const was = threads.get(id);
-    threads.set(id, { id, name: nameOf(t), cwd: t.cwd, status: was?.status ?? t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, via, turn: was?.turn });
+    threads.set(id, { id, name: nameOf(t), cwd: t.cwd, status: was?.status ?? t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, via, turn: was?.turn,
+      model: t.model ?? was?.model, effort: t.reasoningEffort ?? was?.effort, ...(was?.next ? { next: was.next } : {}) });
   }
   return new Set(ids);
 }
@@ -175,7 +181,40 @@ function replyTo(s: Session, n: number, label: string, words?: string): Answered
   return { ok: true };
 }
 
+// ---------- its model (FUN-265): model/list, and a thread's model set with its next turn (Codex has no other way) ----------
+let modelsSeen: { at: number; list: ModelChoice[]; names: Map<string, string> } | null = null;
+async function codexModels(): Promise<ModelChoice[]> {
+  if (modelsSeen && Date.now() - modelsSeen.at < 600_000) return modelsSeen.list;
+  await connect();
+  const r = daemon ?? (await ownServer());
+  const d: any = await r.call("model/list", {});
+  const list: ModelChoice[] = (d.data ?? []).filter((m: any) => !m.hidden).map((m: any) => {
+    const ef: string[] = (m.supportedReasoningEfforts ?? []).map((e: any) => String(e.reasoningEffort ?? e)).filter(Boolean);
+    const first = m.defaultReasoningEffort ? [String(m.defaultReasoningEffort)] : [];
+    return { id: String(m.model ?? m.id), name: String(m.displayName ?? m.model ?? m.id), ...(ef.length ? { efforts: [...new Set([...first, ...ef])] } : {}) };
+  });
+  modelsSeen = { at: Date.now(), list, names: new Map(list.map((m) => [m.id, m.name])) };
+  return list;
+}
+const nameOfModel = (id: string) => modelsSeen?.names.get(id) ?? id;
+function codexModelNow(s: Session): ModelNow | null {
+  const t = threads.get(idOf(s));
+  if (!t?.model) return null;
+  return { id: t.model, name: nameOfModel(t.model), ...(t.effort ? { effort: t.effort } : {}),
+    ...(t.next ? { next: { id: t.next.model, name: nameOfModel(t.next.model), ...(t.next.effort ? { effort: t.next.effort } : {}) } } : {}) };
+}
+async function codexSetModel(s: Session, id: string, effort?: string): Promise<{ ok: boolean; out: string; next?: boolean }> {
+  const t = threads.get(idOf(s));
+  if (!t) return { ok: false, out: "Codex isn't running it now" };
+  const list = await codexModels().catch(() => [] as ModelChoice[]);
+  if (list.length && !list.some((m) => m.id === id)) return { ok: false, out: `not one of Codex's models: ${id}` };
+  if (id === t.model && (!effort || effort === t.effort)) { delete t.next; return { ok: true, out: "as it is" }; }
+  t.next = { model: id, ...(effort ? { effort } : {}) };
+  return { ok: true, out: `${nameOfModel(id)} from its next turn`, next: true };
+}
+
 export const codex: AgentAdapter = {
+  models: { now: codexModelNow, can: (s) => threads.has(idOf(s)), list: () => codexModels(), set: codexSetModel },   // (FUN-265)
   id: "codex",
   name: "Codex",
   worktree: /\/\.codex\/worktrees\/[^/]+\/?$/,
@@ -267,7 +306,10 @@ export const codex: AgentAdapter = {
       const ok = await r.call("turn/steer", { threadId: id, input, expectedTurnId: t.turn }).then(() => true, () => false);
       if (ok) return "typed";
     }
-    await r.call("turn/start", { threadId: id, input });
+    // (a model chosen in the room since its last turn goes with this one: Codex keeps it for the turns after, FUN-265)
+    const nx = t?.next;
+    await r.call("turn/start", { threadId: id, input, ...(nx ? { model: nx.model, ...(nx.effort ? { effort: nx.effort } : {}) } : {}) });
+    if (t && nx) { t.model = nx.model; if (nx.effort) t.effort = nx.effort; delete t.next; }
     entries.delete(id);
     return "typed";
   },
@@ -292,7 +334,7 @@ export const codex: AgentAdapter = {
       } else {
         const t = (await r.call("thread/start", { cwd: o.cwd, ...params(o) })).thread;
         id = t.id;
-        threads.set(id, { id, name: o.name, cwd: t.cwd ?? o.cwd, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, via: r === daemon ? "daemon" : "own" });
+        threads.set(id, { id, name: o.name, cwd: t.cwd ?? o.cwd, status: t.status, createdAt: t.createdAt, updatedAt: t.updatedAt, via: r === daemon ? "daemon" : "own", model: t.model, effort: t.reasoningEffort });
         if (r === daemon) subscribed.add(id);
       }
       mine.add(id);

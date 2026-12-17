@@ -15,7 +15,7 @@ import { homedir } from "node:os";
 import { dirname } from "node:path";
 import { randomBytes } from "node:crypto";
 import { WOHN_HOME } from "../../world.ts";
-import type { AgentAdapter, Session, Can, Ended, Ask, Dialog, Answered, Choice, Page, Tail, Pending } from "../types.ts";
+import type { AgentAdapter, Session, Can, Ended, Ask, Dialog, Answered, Choice, Page, Tail, Pending, ModelNow, ModelChoice } from "../types.ts";
 import { RELAY_VERSION } from "./relay.ts";
 import { pageOf, tailOf, pictureAt, midTurn, nameOf, readFile } from "./said.ts";
 import * as room from "./room-agent.ts";
@@ -112,6 +112,8 @@ interface Relay {
   id: string; relay: number; pi: number; cwd: string; started: number;
   conn: any | null; ok: boolean;                // connected; its version is this server's
   session: { id: string; file: string; name: string | null } | null;
+  model?: { provider: string; id: string; name: string; reasoning: boolean } | null;   // as its get_state last said (FUN-265)
+  thinking?: string;
   busy: boolean;
   dialogs: any[];                                // open dialogs, oldest first
   waiting: Map<string, (m: any) => void>;
@@ -146,6 +148,8 @@ const tell = (r: Relay, o: any) => { if (r.conn) toRelay.send(r.conn, JSON.strin
 async function state(r: Relay) {
   const d = await call(r, { type: "get_state" }).catch(() => null);
   if (d?.sessionId) { r.session = { id: d.sessionId, file: d.sessionFile, name: d.sessionName ?? null }; r.busy = !!d.isStreaming || r.busy && !!d.isStreaming; }
+  if (d?.model) r.model = { provider: String(d.model.provider ?? ""), id: String(d.model.id ?? ""), name: String(d.model.name ?? d.model.id ?? ""), reasoning: !!d.model.reasoning };
+  if (typeof d?.thinkingLevel === "string") r.thinking = d.thinkingLevel;
 }
 async function connect(r: Relay) {
   const read = lineReader((l) => { try { line(r, JSON.parse(l)); } catch {} });
@@ -248,10 +252,38 @@ function answerWith(s: Session, n: number, label: string, words?: string): Answe
 }
 const imageType = (p: string) => /\.png$/i.test(p) ? "image/png" : /\.gif$/i.test(p) ? "image/gif" : /\.webp$/i.test(p) ? "image/webp" : "image/jpeg";
 
+// ---------- its model (FUN-265): Pi's own RPC, get_available_models, set_model, set_thinking_level ----------
+const THINKING = ["off", "minimal", "low", "medium", "high"];   // (xhigh and max: only some models have them; Pi says which when set)
+const pickId = (m: { provider: string; id: string }) => `${m.provider}/${m.id}`;
+function piModelNow(s: Session): ModelNow | null {
+  const r = relayOf(idOf(s));
+  if (!r?.model?.id) return null;
+  return { id: pickId(r.model), name: r.model.name, ...(r.model.reasoning && r.thinking ? { effort: r.thinking } : {}) };
+}
+async function piModels(s: Session): Promise<ModelChoice[]> {
+  const r = relayOf(idOf(s));
+  if (!r) return [];
+  const d = await call(r, { type: "get_available_models" });
+  return (d.models ?? []).map((m: any) => ({ id: pickId({ provider: String(m.provider), id: String(m.id) }), name: String(m.name ?? m.id), ...(m.reasoning ? { efforts: THINKING } : {}) }));
+}
+async function piSetModel(s: Session, id: string, effort?: string): Promise<{ ok: boolean; out: string }> {
+  const r = relayOf(idOf(s));
+  if (!r) return { ok: false, out: "its Pi isn't reachable now" };
+  const at = id.indexOf("/");
+  if (at < 1) return { ok: false, out: `not a model of Pi's: ${id}` };
+  try {
+    if (!r.model || pickId(r.model) !== id) await call(r, { type: "set_model", provider: id.slice(0, at), modelId: id.slice(at + 1) });
+    if (effort) await call(r, { type: "set_thinking_level", level: effort });
+    await state(r);
+    return { ok: true, out: `now ${r.model?.name ?? id}${effort ? `, thinking ${effort}` : ""}` };
+  } catch (e) { return { ok: false, out: (e as Error).message }; }
+}
+
 export const pi: AgentAdapter = {
   id: "pi",
   name: "Pi",
   worktree: /$^/,                                  // (Pi has no worktrees of its own)
+  models: { now: piModelNow, can: (s) => s.kind === "protocol" && !!relayOf(idOf(s)), list: piModels, set: piSetModel },   // (FUN-265)
   can(s: Session): Can {
     const live = s.kind === "protocol";
     return { read: true, say: live ? "typed" : false, answer: live ? "protocol" : false, terminal: false, rename: live, wake: live || s.status === "asleep", stop: live };

@@ -14,6 +14,7 @@ import { ICON } from "./chat/icons.ts";
 import { viewerOpen } from "./chat/viewer.ts";
 import { miniBlock, drawMini } from "./miniblock.ts";
 import { statusLineEl } from "./statusline.ts";
+import { modelInHead } from "./model.ts";
 import { usable, siteLink } from "./sites.ts";
 import { projChip, projSig } from "./project.ts";
 import { toggleLookCard, refreshLookCard, closeLookCard } from "./lookcard.ts";
@@ -254,7 +255,10 @@ export function refreshWindow() {
     else if (s.status === "busy") bits.push("working");
   }
   subEl.replaceChildren();
-  if (s?.statusline) subEl.append(statusLineEl(s.statusline), " · ");
+  const slEl = s?.statusline ? statusLineEl(s.statusline) : null;
+  if (slEl) subEl.append(slEl, " · ");
+  // (its model: in the status line, or a chip of its own; tappable where it can be switched from here, FUN-265)
+  if (s) subEl.append(...modelInHead(s, slEl));
   // (what it hosts, a tap away, in a new tab, before what may be cut off at the end: FUN-222)
   for (const u of usable(s?.sites)) subEl.append(siteLink(u), " · ");
   subEl.append(bits.join(" · "));
