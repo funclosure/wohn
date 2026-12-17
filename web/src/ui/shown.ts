@@ -3,7 +3,8 @@
 // link, or a page"). Claude runs `wohn show <link or file> [title]`; a slip comes up in the stack at the bottom left
 // (ui/asks.ts), above the asks: where it's from (Linear, YouTube, GitHub, Claude, a file, a site), its title, who sent
 // it, and Open. Open takes it to a new tab and the slip goes; × puts it away unopened. It stays until one or the other
-// (the room keeps the last twelve).
+// (the room keeps the last twelve). A file's slip has ↓, Download. The same slip shows as a card in the chat of the
+// session that showed it (ui/shown-card.ts, FUN-260).
 //
 // URL switch for screenshots: ?shown=demo shows three made-up ones.
 import "./shown.css";
@@ -12,6 +13,7 @@ import { el, state } from "./common.ts";
 import { host } from "./asks.ts";
 import { showBell } from "../sound/bell.ts";
 import { renderReload } from "./reload.ts";
+import { sourceOf, downloadLink } from "./shown-card.ts";
 
 const slips = new Map<string, HTMLElement>();
 const demo = new URLSearchParams(location.search).get("shown") === "demo";
@@ -20,18 +22,6 @@ const DEMO: Shown[] = [
   { id: "d2", url: "https://www.youtube.com/watch?v=jfKfPfyJRdk", title: "lofi hip hop radio, beats to relax/study to", from: "Claude", at: Date.now() - 30_000 },
   { id: "d3", url: "/api/shown/file?id=d3", title: "view-1797092660039.png", from: "wohn-builder", at: Date.now() },
 ];
-
-/** where it's from, in a word, and its colour */
-function sourceOf(url: string): { name: string; tone: string } {
-  if (url.startsWith("/api/shown/file")) return { name: "File", tone: "file" };
-  let h = "";
-  try { h = new URL(url).hostname.replace(/^www\./, ""); } catch { return { name: "Link", tone: "page" }; }
-  if (/(^|\.)linear\.app$/.test(h)) return { name: "Linear", tone: "linear" };
-  if (/(^|\.)(youtube\.com|youtu\.be)$/.test(h)) return { name: "YouTube", tone: "youtube" };
-  if (/(^|\.)github\.com$/.test(h)) return { name: "GitHub", tone: "github" };
-  if (/(^|\.)claude\.ai$/.test(h)) return { name: "Claude", tone: "claude" };
-  return { name: h, tone: "page" };
-}
 
 export function renderShown() {
   const list = demo ? DEMO : state.room?.shown ?? [];
@@ -63,7 +53,10 @@ function make(x: Shown): HTMLElement {
   const put = el("button", "shown-x", "×");
   put.type = "button"; put.title = "Put it away"; put.ariaLabel = "Put it away";
   put.onclick = () => done(x.id, node);
-  row.append(kind, title, from, open, put);
+  row.append(kind, title, from, open);
+  // (a file: Download too, which leaves the slip up; it stays reachable after the slip goes anyway: FUN-259)
+  if (x.url.startsWith("/api/shown/file/")) { const d = downloadLink(x.url, "shown-dl"); d.textContent = "↓"; d.ariaLabel = d.title; row.append(d); }
+  row.append(put);
   node.append(row);
   host.append(node);
   requestAnimationFrame(() => node.classList.add("in"));

@@ -17,6 +17,33 @@ export interface Said {
   tid?: string;                 // a tool call's id (its result can come in a later read)
   error?: boolean;              // a tool call whose result was an error
   cut?: boolean;                // the text was cut at TEXT_MAX
+  file?: string;                // a tool step's picture, as the tool named it (FUN-256): the room makes it `pics`
+  shows?: number;               // a tool step that ran `wohn show` (so many times): the room makes its slips `cards` (FUN-260)
+  cards?: ShownCard[];          // what it showed, as cards in the chat that keep working after the slip goes (FUN-260)
+}
+/** a slip as the chat shows it, where it was posted (FUN-260) */
+export interface ShownCard { id: string; url: string; title: string; from: string; at: number; download?: string }
+/** the picture a tool step read, viewed or wrote, as it was named (FUN-256): Claude Code's Read and Write, Pi's read
+ *  and write, Codex's View image; any agent's, by these names */
+export const IMAGE_FILE = /\.(png|jpe?g|gif|webp)$/i;
+export function imageOf(name: string, input: any): string | undefined {
+  const p = input?.file_path ?? input?.path;
+  return /^(read|write|view image)$/i.test(name) && typeof p === "string" && IMAGE_FILE.test(p.trim()) ? p.trim() : undefined;
+}
+/** The room's own word to a session, "[Room] …" ("[Wohn] …" before): from the room, not the person (FUN-213), shown
+ *  as "The room", not "Wohn", which may be the agent's own name now (FUN-217). Its first-start note isn't shown at all:
+ *  an instruction, whose answer, the greeting, is what the person sees (FUN-258). Any agent's; null: not the room's. */
+export function roomWord(text: string, at?: string): Said[] | null {
+  const m = /^\s*\[(?:Room|Wohn)\]\s*([\s\S]*)$/.exec(text);
+  if (!m) return null;
+  if (/^You've just started, with no conversation before this one/.test(m[1])) return [];
+  return [{ who: "peer", from: "The room", ...(at ? { at } : {}), ...cut(tidy(m[1]), TEXT_MAX) }];
+}
+/** how many times a tool step's command runs `wohn show` (FUN-260): a shell tool's command, any agent's */
+export function showsIn(input: any): number | undefined {
+  const c = typeof input === "string" ? input : input?.command ?? input?.cmd;
+  const n = typeof c === "string" ? (c.match(/(?:^|[\s/;&|(])wohn\s+show\s/g) ?? []).length : 0;
+  return n || undefined;
 }
 /** Claude Code's queue: a message sent while the session worked waits there (enqueue), then the oldest becomes the
  *  next turn (dequeue), or one is taken in mid-turn or dropped (remove). The page keeps the queue from these. */
@@ -91,10 +118,8 @@ function userText(s: string, meta: boolean, at?: string): Said[] {
     const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(s)?.[1]?.trim() ?? "";
     return [{ who: "you", at, ...cut(`${cmd[1].trim()} ${args}`.trim(), TEXT_MAX) }];
   }
-  // (the room's own word to a session, "[Room] …", "[Wohn] …" before: from the room, not the person (FUN-213); not
-  // "Wohn", which may be the agent's own name now, FUN-217)
-  const wohn = /^\s*\[(?:Room|Wohn)\]\s*([\s\S]*)$/.exec(s);
-  if (wohn) return [{ who: "peer", from: "The room", at, ...cut(tidy(wohn[1]), TEXT_MAX) }];
+  const room = roomWord(s, at);
+  if (room) return room;
   const channel = /<channel\b[^>]*>([\s\S]*?)<\/channel>/.exec(s);
   const p = pictureLines(tidy(channel ? channel[1] : s));
   return p.text || p.pics.length ? [{ who: "you", at, ...cut(p.text, TEXT_MAX), ...(p.pics.length ? { pics: p.pics } : {}) }] : [];
@@ -160,7 +185,8 @@ function itemsOf(rec: any, errors: Set<string>, queue: QueueOp[], pic: (i: numbe
         const t = b.text.trim();
         if (t && t !== "(no content)") out.push({ who: "agent", at, ...cut(t, TEXT_MAX) });
       } else if (b?.type === "tool_use" && typeof b.name === "string") {
-        out.push({ who: "tool", at, text: toolLine(b.name, b.input), ...(typeof b.id === "string" ? { tid: b.id } : {}), ...(errors.has(b.id) ? { error: true } : {}) });
+        const file = imageOf(b.name, b.input), shows = showsIn(b.input);
+        out.push({ who: "tool", at, text: toolLine(b.name, b.input), ...(typeof b.id === "string" ? { tid: b.id } : {}), ...(errors.has(b.id) ? { error: true } : {}), ...(file ? { file } : {}), ...(shows ? { shows } : {}) });
       }
     }
     return out;

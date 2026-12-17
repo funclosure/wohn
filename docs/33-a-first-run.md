@@ -62,3 +62,12 @@ Nowhere. Everything they wanted was in `~/.wohn`, through the main session or `w
 - **The whiteboard "by the bookshelf"** stood in front of the shelf's books. The layout keeps it clear of the shelf's
   case, not of the space in front of it.
 - **`room.json` keeps the main session's folder as a full path,** so a room moved to another Mac would need it fixed.
+
+## The first-start note, out of the chat (FUN-258, 2026-12-17)
+
+A room agent with no conversation yet starts with the room's note "[Room] You've just started…" (`FIRST_WORDS`,
+server/mainSession.ts). It holds the room folder's path. On Pi and Codex it showed in the chat as the person's own
+bubble, because only Claude Code's reader knew that "[Room]" lines are the room's. Now one rule serves every agent
+(`roomWord`, server/agents/claude/transcript.ts):
+- a "[Room]" line shows as a note from "The room";
+- the first-start note doesn't show at all. It's an instruction, and its answer, the greeting, is what the person sees.

@@ -3,7 +3,7 @@
 // position is a byte offset in the file, as Claude Code's transcripts have it, so one reader serves every Pi session:
 // Wohn's own, one in a terminal, one asleep.
 import { readFileSync, statSync } from "node:fs";
-import type { Said } from "../claude/transcript.ts";
+import { imageOf, showsIn, roomWord, type Said } from "../claude/transcript.ts";
 
 const TEXT_MAX = 12000, TOOL_MAX = 160;
 const cut = (t: string, max: number) => (t.length > max ? { text: t.slice(0, max), cut: true as const } : { text: t });
@@ -55,6 +55,8 @@ export function saidOf(x: Entry, pic: PicUrl, errors: Set<string>): Said[] {
   if (m.role === "user") {
     const text = blocks.filter((b) => b?.type === "text").map((b) => String(b.text ?? "")).join("\n");
     const pics = blocks.flatMap((b, i) => (b?.type === "image" ? [pic(x.at, i)] : []));
+    const room = pics.length ? null : roomWord(text, e.timestamp);   // (the room's word, not the person's: FUN-258)
+    if (room) return room;
     return text.trim() || pics.length ? [{ who: "you", ...at, ...cut(text, TEXT_MAX), ...(pics.length ? { pics } : {}) }] : [];
   }
   if (m.role === "bashExecution") return [{ who: "you", ...at, ...cut(`! ${m.command ?? ""}`, TEXT_MAX) }];
@@ -64,7 +66,11 @@ export function saidOf(x: Entry, pic: PicUrl, errors: Set<string>): Said[] {
     const flush = () => { if (text.trim()) out.push({ who: "agent", ...at, ...cut(text.trim(), TEXT_MAX) }); text = ""; };
     for (const b of blocks) {
       if (b?.type === "text") text += (text ? "\n\n" : "") + String(b.text ?? "");
-      else if (b?.type === "toolCall") { flush(); out.push({ who: "tool", ...at, text: toolLine(String(b.name ?? "tool"), b.arguments), ...(b.id ? { tid: String(b.id) } : {}), ...(errors.has(b.id) ? { error: true } : {}) }); }
+      else if (b?.type === "toolCall") {
+        flush();
+        const file = imageOf(String(b.name ?? ""), b.arguments), shows = showsIn(b.arguments);
+        out.push({ who: "tool", ...at, text: toolLine(String(b.name ?? "tool"), b.arguments), ...(b.id ? { tid: String(b.id) } : {}), ...(errors.has(b.id) ? { error: true } : {}), ...(file ? { file } : {}), ...(shows ? { shows } : {}) });
+      }
     }
     flush();
     if (m.stopReason === "error") out.push({ who: "note", ...at, text: cut(`It stopped: ${m.errorMessage ?? "an error"}`, 600).text });

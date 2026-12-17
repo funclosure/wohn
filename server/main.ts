@@ -9,6 +9,7 @@
 //                                  {items, queue, older, next, status, waitingFor?, pending}; `older` pages back further
 //   GET  /api/said?key=&from=      the live tail after byte `from`: {items, queue, next, more, errors, restart?, status, …}
 //   GET  /api/picture?key=&at=&i=  a picture from a transcript (the i-th of the prompt at byte `at`); ?file= one Wohn saved
+//                                 ?path= one a tool step read or a reply named, as the chat showed it (FUN-256)
 //   POST /api/new {name, cwd, prompt?}     start a background session: {ok, out}; in a folder Claude Code hasn't trusted,
 //                                  {ok, trust: id}: the question waits in the room as a slip (FUN-180, server/trust.ts)
 //   GET  /api/trust?id=            what became of it: {state: asking|starting|started|declined|failed, out}
@@ -34,10 +35,10 @@
 //   POST /api/books {add: {isbn?, title, author?, line?, link?}} | {remove}   the books on the shelf (FUN-192)
 //   /api/ink…                      the whiteboard on its stand (FUN-161): its lines and notes, `wohn ink`, `wohn note` (server/ink.ts)
 import { running, newLoop, loopText, handoverText, type Loop, type Leg } from "./loop.ts";
-import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, lastCwd, carriedFrom, readPage, readTail, NoTranscript, activeAt, pending, picture, say, startBackground, stopBackground, askOf, dialog, dismiss, answer, answerTyped, answerMany, type Session, type Ended, type Ask, paneOfSession, askTrust, answerTrust, trustState, trustsNow, untrusted, watched, stepStatusLines, statusLineOf, defaultAgent, agentFor, agentOf, reachFor, agents, agentProblems } from "./sessions.ts";
+import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, lastCwd, carriedFrom, readPage, readTail, NoTranscript, activeAt, pending, picture, saveVideo, say, startBackground, stopBackground, askOf, dialog, dismiss, answer, answerTyped, answerMany, type Session, type Ended, type Ask, paneOfSession, askTrust, answerTrust, trustState, trustsNow, untrusted, watched, stepStatusLines, statusLineOf, defaultAgent, agentFor, agentOf, reachFor, agents, agentProblems } from "./sessions.ts";
 import { mdPage } from "./mdpage.ts";
 import { resolve as resolvePath } from "node:path";
-import { loadWorld, getWorld, place, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, type Place, type Card } from "./world.ts";
+import { loadWorld, getWorld, place, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown } from "./world.ts";
 import { homedir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
 import { cleanSetup, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
@@ -55,6 +56,7 @@ import { buildNow, newsSince } from "./build.ts";
 import { stepSites, sitesFor } from "./sites.ts";
 import { projectOf } from "./projects.ts";
 import { playOpen, playMessage, playClose, type PlayWs } from "./play.ts";
+import { withPictures, pictureAt } from "./inline.ts";
 import { topicsNow, topicShow, topicNew, topicChange, knownProjects, TOPICS_DIR, type TopicOp } from "./topics.ts";
 import { withRefs, type Referable } from "./refs.ts";
 import { shelfNow, shelfIcon, folderIcon, iconFile, shelfAdd, shelfRemove, shelfFolders, shelfRoot, keepShelf } from "./shelf.ts";
@@ -771,6 +773,7 @@ async function see(part?: string, ui = false): Promise<{ path: string; view: any
 
 const server = Bun.serve<WsData>({
   port,
+  maxRequestBodySize: 210 * 1024 * 1024,      // (a video in a message, up to 200 MB: FUN-257)
   hostname: "127.0.0.1",
   async fetch(req, server) {
     const url = new URL(req.url);
@@ -1149,12 +1152,13 @@ const server = Bun.serve<WsData>({
       if (f === "-1") {
         const at = heldFrom.get(s.key);
         if (s.status === "asleep" || at === undefined) return Response.json({ items: [], queue: [], next: -1, errors: [], more: false, status: s.status === "asleep" || held.has(lineOf(s)) ? "busy" : s.status, waitingFor: null, pending: null });
-        const read = await readTail(s, at);
+        const read = withPictures(await readTail(s, at), s);
         return Response.json({ ...read, status: s.status, waitingFor: s.waitingFor ?? null, pending: await pending(s) });
       }
       try {
-        const read = f !== null ? await readTail(s, Number(f) || 0)
-          : await readPage(s, b === null ? null : Number(b) || 0, Number(q.get("limit")) || undefined);
+        // (pictures a tool step read or a reply named, shown inline: FUN-256)
+        const read = withPictures(f !== null ? await readTail(s, Number(f) || 0)
+          : await readPage(s, b === null ? null : Number(b) || 0, Number(q.get("limit")) || undefined), s);
         return Response.json({ ...read, status: s.status, waitingFor: s.waitingFor ?? null, pending: await pending(s) });
       } catch (e) { if (e instanceof NoTranscript) return bad(e.message, 404); throw e; }
     }
@@ -1193,26 +1197,33 @@ const server = Bun.serve<WsData>({
       } else if (!/^https?:\/\//.test(url)) return bad("a link (http or https) or a file's path");
       const by = find(b.session), from = typeof b.from === "string" && b.from ? b.from : by ? nameOf(by) : w.main.name;
       const title = (typeof b.title === "string" && b.title.trim()) || (file ? file.split("/").pop()! : url);
-      w.shown = [...(w.shown ?? []), { id, url, title: title.slice(0, 200), from, at: Date.now(), ...(file ? { file } : {}) }].slice(-12);
+      const x: Shown = { id, url, title: title.slice(0, 200), from, at: Date.now(), ...(file ? { file } : {}), ...(by ? { by: by.key } : {}) };
+      w.shown = [...(w.shown ?? []), x].slice(-12);
+      w.shownLog = [...(w.shownLog ?? []), x].slice(-300);   // (kept after the slip goes: FUN-259/260)
       await saveWorld(); publish();
       return Response.json({ ok: true, id });
     }
     if (p === "/api/shown/done" && req.method === "POST") {
       const b = await json(req), w = getWorld();
       const keep = (w.shown ?? []).filter((x) => b.all ? false : x.id !== b.id);
+      // (who put slips away, in the log: one went without anyone opening it, FUN-259)
+      if (keep.length !== (w.shown ?? []).length)
+        console.log(`wohn: slip${b.all ? "s all" : ` ${String(b.id).slice(0, 12)}`} put away (${req.headers.get("x-wohn-by") ?? (req.headers.get("user-agent")?.includes("Mozilla") ? "a page" : "a command")})`);
       if (keep.length !== (w.shown ?? []).length) { w.shown = keep; await saveWorld(); publish(); }
       return Response.json({ ok: true });
     }
     // a file you're shown, by its slip's id: /api/shown/file/<id>/<its name>, and beside it (so a README's pictures and its
     // links to the files next to it work: FUN-175) pictures, videos and other Markdown or text from its own folder, never
     // above it. Text goes out as UTF-8; Markdown as a page (mdPage), unless ?raw.
+    // A slip's file stays reachable after the slip goes, as long as the room's log keeps it (the last 300; FUN-259).
+    // ?download sends it as an attachment, by its own name.
     if (p === "/api/shown/file") {           // (slips from before: the path form)
-      const x = (getWorld().shown ?? []).find((s) => s.id === url.searchParams.get("id") && s.file);
+      const x = shownById(url.searchParams.get("id"));
       return x?.file ? Response.redirect(`/api/shown/file/${x.id}/${encodeURIComponent(x.file.split("/").pop() || "file")}`, 302) : bad("no such file", 404);
     }
     if (p.startsWith("/api/shown/file/")) {
       const [, id, ...rest] = p.slice("/api/shown/file".length).split("/");
-      const x = (getWorld().shown ?? []).find((s) => s.id === id && s.file);
+      const x = shownById(id);
       if (!x?.file) return bad("no such file", 404);
       const dir = x.file.slice(0, x.file.lastIndexOf("/") + 1), want = decodeURIComponent(rest.join("/"));
       const path = resolvePath(dir, want);
@@ -1221,6 +1232,10 @@ const server = Bun.serve<WsData>({
       const f = Bun.file(path);
       if (!(await f.exists())) return bad("no such file", 404);
       const safe = { "content-security-policy": "default-src 'none'; img-src 'self' https: data:; media-src 'self' https:; style-src 'unsafe-inline'", "x-content-type-options": "nosniff" };
+      if (url.searchParams.has("download")) {
+        const name = path.split("/").pop()!, ascii = name.replace(/[^\x20-\x7e]|["\\]/g, "_");
+        return new Response(f, { headers: { "content-type": f.type.split(";")[0] || "application/octet-stream", "content-disposition": `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`, ...safe } });
+      }
       if (/\.(md|markdown)$/i.test(path) && !url.searchParams.has("raw"))
         return new Response(mdPage(await f.text(), path.split("/").pop()!), { headers: { "content-type": "text/html; charset=utf-8", ...safe } });
       const type = f.type.split(";")[0], text = /^text\/|json|xml|javascript/.test(type) && !/svg/.test(type);
@@ -1254,8 +1269,18 @@ const server = Bun.serve<WsData>({
     }
     if (p === "/api/picture") {
       const q = url.searchParams, s = find(q.get("key"));
+      // (a picture a conversation showed, by its path: only those, FUN-256)
+      if (q.has("path")) {
+        const f = pictureAt(q.get("path"));
+        return f ? new Response(f, { headers: { "content-type": f.type, "cache-control": "private, max-age=600" } }) : bad("no such picture", 404);
+      }
       const pic = await picture(s, { file: q.get("file") ?? undefined, at: q.has("at") ? Number(q.get("at")) : undefined, i: Number(q.get("i")) || 0 });
       return pic ? new Response(pic.bytes, { headers: { "content-type": pic.type, "cache-control": "private, max-age=86400" } }) : bad("no such picture", 404);
+    }
+    // a video dropped in a message (FUN-257), saved in the room's pictures/ as it's dropped: its path, for the line
+    if (p === "/api/upload" && req.method === "POST") {
+      const r = await saveVideo(req.body, req.headers.get("content-type") ?? "", url.searchParams.get("name") ?? "video");
+      return "error" in r ? bad(r.error, 413) : Response.json(r);
     }
     if (p === "/api/new" && req.method === "POST") {
       const b = await json(req);

@@ -10,6 +10,8 @@
 <p align="center"><img src="docs/readme/wohn-room.png" alt="房間：靠著大窗的書桌，桌上擺著代表代理工作階段的毛氈方塊，牆上有看板，畫架上有白板，還有一座翻頁鐘"></p>
 <p align="center"><img src="docs/readme/wohn-conversation.png" alt="全螢幕的工作階段：側邊列出所有工作階段（子工作階段排在啟動它的那個底下；分成工作中、桌上、托盤；Rex 標籤），右邊是與房間代理的對話，有工具步驟、編號清單和連結"></p>
 
+https://github.com/user-attachments/assets/d03bfe66-d264-4194-8a5b-dadf094ce657
+
 Wohn 是給你的程式代理工作階段（session）住的 3D 房間：Claude Code、Codex 和 Pi 都行。每個工作階段都是書桌上的一塊毛氈方塊，哪個在哪裡、誰挨著誰、哪個正在忙或在等你，一眼就看得出來。點一下方塊，它的視窗就會在房間上方打開；關掉，你又回到書桌前。
 
 房間有自己的助手，也就是房間的助手（主工作階段）：在你幫它取名之前，它叫 Wohn。它預設在 Claude Code 上執行，也可以換成 Codex 或 Pi。在任何地方按 `/` 就能跟它說話：它可以幫你整理房間、開新的工作階段、在白板上貼便利貼和畫圖，並讓牆上的看板保持最新。

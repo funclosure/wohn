@@ -49,6 +49,26 @@ something, links or something, also stacking on the bottom left, like, Linear li
 - **Not yet:** playing a YouTube video on a screen in the room, which the issue says would be lovely. For now it
   opens in a new tab.
 
+### After the slip goes: its file, a Download, and a card in the chat (FUN-259, FUN-260, 2026-12-17)
+
+The person, on a MacBook, looking at the room on the mini: "I cannot download". Opening a slip took it out of the
+room's list, and its file's link only worked while the slip was there, so the new tab got a 404 straight away. Then:
+"when we posting the slip, the one in the history should also serve as the entry as well".
+
+- **A log of slips:** every slip also goes into `shownLog` in `state.json`, which keeps the last 300. A slip's file is
+  found by its id in either list, so it stays reachable after the slip is opened or put away. It's still only by id:
+  no path ever reaches the page.
+- **Download:** `?download` on a file's link sends it as an attachment, by its own name. A file's slip has ↓ for it,
+  next to Open, and it leaves the slip up.
+- **A card in the chat:** a tool step that ran `wohn show` gets a card under its run of steps for each slip it made.
+  The card shows the kind (Picture, Video, File, Linear, …), the title, who sent it, Open, and Download for a file.
+  Pictures and videos get a thumbnail. Opening from the card puts the slip away too, if it's still up. Each agent
+  writes its tool output differently, so the card isn't found from the output. It's matched by the session (the
+  slip now records which session sent it, `by`) and by the time: the first slips that session made from just before
+  the step was written. Slips from before this change have no `by`, so their steps get no card.
+- **Who put a slip away:** the service log now has a line for each, from a page or from a command. Open or × on any
+  page the room is open in takes the slip off every page, and a bare `wohn unshow` takes them all.
+
 ## Answering a session in a Rex pane (FUN-162, 2026-12-13)
 
 The person, twice on 12-13 with wayside-55's questions: "how to answer from here", then "actually, I need to way to interact".

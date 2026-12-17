@@ -24,3 +24,24 @@
 .reload-news:empty { display: none; }
 .reload-line { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 420px; }
 .reload-line b { color: var(--w-ink); font-weight: 600; margin-right: 6px; }
+
+/* ↓ Download, on a file's slip (FUN-259) */
+.shown-dl { flex: none; width: 22px; height: 22px; display: grid; place-items: center; border-radius: 6px; margin-left: -2px;
+  color: color-mix(in srgb, var(--ink-c) 60%, transparent); text-decoration: none; font: 600 14px/1 var(--w-ui); }
+.shown-dl:hover, .shown-dl:focus-visible { background: var(--w-wash); color: var(--w-ink); }
+
+/* What a session showed, as a card in its chat (ui/shown-card.ts, FUN-260): under its run of steps */
+.c-shown-cards { display: grid; gap: 8px; margin: 6px 0 4px; justify-items: start; }
+.c-shown { display: grid; width: min(420px, 100%); border: 1px solid var(--c-line, rgba(0,0,0,.1)); border-radius: 12px;
+  overflow: hidden; background: var(--c-card, rgba(255,255,255,.6)); }
+.c-shown-thumb { position: relative; display: block; background: #1f1b16; }
+.c-shown-thumb img, .c-shown-thumb video { display: block; width: 100%; max-height: 220px; object-fit: cover; }
+.c-shown-play { position: absolute; inset: 0; margin: auto; width: 44px; height: 44px; display: grid; place-items: center;
+  border-radius: 50%; background: rgba(0,0,0,.55); color: #fff; font-size: 16px; padding-left: 3px; }
+.c-shown-row { display: flex; align-items: center; gap: 8px; padding: 8px 10px; font-size: 13px; min-width: 0; }
+.c-shown-row .shown-title { flex: 1 1 auto; min-width: 0; max-width: none; white-space: nowrap; }
+.c-shown-from { flex: none; color: var(--w-quiet, #8a8278); max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c-shown-go { flex: none; padding: 3px 10px; border-radius: 7px; background: #d9971a; color: #fff; text-decoration: none; font-weight: 600; font-size: 12px; }
+.c-shown-go:hover { background: #c2850f; }
+.c-shown-go.quiet { background: var(--w-wash, rgba(0,0,0,.06)); color: var(--w-ink, inherit); }
+.c-shown-go.quiet:hover { background: color-mix(in srgb, var(--w-ink, #000) 12%, transparent); }

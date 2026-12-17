@@ -463,14 +463,19 @@ const pickPictures = () => file.click();
 picB.onclick = pickPictures; longPic.onclick = pickPictures;
 file.onchange = () => { addPics([...(file.files ?? [])]); file.value = ""; };
 export function dropPictures(files: File[]) {
+  // (a session's window open: its message box takes pictures and videos, FUN-257)
+  if (chatShown()) return chat.addPictures(files);
   const imgs = files.filter((f) => PIC_TYPES.test(f.type));
-  if (!imgs.length) return false;
-  if (chatShown()) return chat.addPictures(imgs);
+  if (!imgs.length) {
+    if (files.some((f) => f.type.startsWith("video/"))) { toast("A video goes in a session's window: open one, and drop it on its message box"); return true; }
+    return false;
+  }
   if (!talking) openSay();
   addPics(imgs);
   return true;
 }
 export function dragOverPictures(on: boolean) {
+  chat.dropping(on && chatShown());
   const yes = on && !chatShown();
   meEl.classList.toggle("drop", yes && !longOpen()); card.classList.toggle("drop", yes && longOpen());
 }

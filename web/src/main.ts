@@ -325,7 +325,10 @@ addEventListener("drop", async (e) => {
     try { await api.place(key, p && !inTray(p) ? clearSpot(clampDesk(p)) : "anywhere"); } catch (err) { toast(String(err)); }
     return;
   }
-  if (dropPictures([...(e.dataTransfer?.files ?? [])])) e.preventDefault();
+  // (a file dropped anywhere is the room's, never the browser leaving the room to open it: FUN-257)
+  if (!e.dataTransfer?.types.includes("Files")) return;
+  e.preventDefault();
+  if (!dropPictures([...(e.dataTransfer.files ?? [])])) toast("Only pictures and videos can be dropped here");
 });
 
 // The keys go by where they are on the keyboard (e.code) as well as what they type (e.key): with an input method on

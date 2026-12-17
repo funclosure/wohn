@@ -34,6 +34,7 @@ export interface World {
   room: { city: string | null; place?: SkyPlace; sky?: "now" | "day" | "evening"; door: "open" | "closed"; motto: string; spike?: { x: number; z: number } };
   me: { look: Fig; name: string };    // your name (your menu, top left); how you look (the page's look picker; web/src/figure/protocol.ts); {}: the default
   shown?: Shown[];                    // what Claude has put in front of you (FUN-157): slips at the bottom left until opened or dismissed
+  shownLog?: Shown[];                 // every slip, kept after it goes (the last 300): its file stays reachable, and its card in the chat works (FUN-259/260)
   board?: { at: number; cards: Card[] };   // the kanban on the wall (FUN-159): Wohn's tickets, as the main session last posted them
   interior?: Interior;                // the room itself as the person has it: size, windows, anchors (FUN-211); none: the built-in
   setup?: Setup;                      // where the board's cards come from, their own keys (FUN-212); none: Wohn's defaults
@@ -97,7 +98,10 @@ export function cleanPlace(p: unknown): SkyPlace | undefined {
 /** a ticket on the kanban: its id (FUN-157), title, column (Linear's status), link, and when it last changed */
 export interface Card { id: string; title: string; status: string; url: string; at: number; desc?: string }
 /** a link or a file a session shows you (`wohn show`): a slip at the bottom left */
-export interface Shown { id: string; url: string; title: string; from: string; at: number; file?: string }
+export interface Shown { id: string; url: string; title: string; from: string; at: number; file?: string; by?: string }   // by: the session that showed it
+
+/** a slip by its id, up now or kept in the log after it went (FUN-259) */
+export const shownById = (id: string | null | undefined) => id ? (world.shown ?? []).find((s) => s.id === id) ?? (world.shownLog ?? []).find((s) => s.id === id) : undefined;
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const DEFAULT: World = {
@@ -160,7 +164,7 @@ function roomPart(w: World) {
     ...(w.blocks && Object.keys(w.blocks).length ? { blocks: w.blocks } : {}), ...(w.renamed && Object.keys(w.renamed).length ? { renamed: w.renamed } : {}), ...(w.runs && Object.keys(w.runs).length ? { runs: w.runs } : {}), ...(w.dress ? { dress: w.dress } : {}), ...(w.interior ? { interior: w.interior } : {}), ...(w.setup ? { setup: w.setup } : {}) };
 }
 function statePart(w: World) {
-  return { ...(w.loop ? { loop: w.loop } : {}), placed: w.placed, ...(w.doing ? { doing: w.doing } : {}), ...(w.posed?.length ? { posed: w.posed, posedN: w.posedN } : w.posedN ? { posedN: w.posedN } : {}), ...(w.shown ? { shown: w.shown } : {}), ...(w.board ? { board: w.board } : {}), ...(w.main.last ? { mainLast: w.main.last } : {}), ...(w.main.lastOf && Object.keys(w.main.lastOf).length ? { mainLastOf: w.main.lastOf } : {}), ...(w.parents && Object.keys(w.parents).length ? { parents: w.parents } : {}) };
+  return { ...(w.loop ? { loop: w.loop } : {}), placed: w.placed, ...(w.doing ? { doing: w.doing } : {}), ...(w.posed?.length ? { posed: w.posed, posedN: w.posedN } : w.posedN ? { posedN: w.posedN } : {}), ...(w.shown ? { shown: w.shown } : {}), ...(w.shownLog?.length ? { shownLog: w.shownLog } : {}), ...(w.board ? { board: w.board } : {}), ...(w.main.last ? { mainLast: w.main.last } : {}), ...(w.main.lastOf && Object.keys(w.main.lastOf).length ? { mainLastOf: w.main.lastOf } : {}), ...(w.parents && Object.keys(w.parents).length ? { parents: w.parents } : {}) };
 }
 let roomSaid = "", stateSaid = "";
 let onRoom: (message: string) => Promise<void> | void = () => {};

@@ -2,6 +2,8 @@
 // session's own agent (server/agents/: Claude Code, Codex); what's the room's own stays here: the pictures it saves,
 // and saying something (where a reply starts, then the agent puts the line in). Nothing here knows a tool's files or
 // commands: those are in server/agents/<tool>/.
+import { mkdirSync } from "node:fs";
+import { rm } from "node:fs/promises";
 import { WOHN_HOME } from "./world.ts";
 import { agentOf, defaultAgent, agents } from "./agents/index.ts";
 import type { Session, AgentAdapter, Can, StartOptions } from "./agents/types.ts";
@@ -59,10 +61,31 @@ export async function savePictures(pics: Picture[] = []): Promise<string[]> {
   }
   return paths;
 }
+// a video dropped in a message (FUN-257), saved as it's dropped, before the message is sent: the room's pictures/,
+// named by the time and its own name (letters, digits, . _ - only), so the line it's sent as can name it
+const VIDEO_EXT: Record<string, string> = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
+export const MAX_VIDEO = 200 * 1024 * 1024;
+export async function saveVideo(body: ReadableStream<Uint8Array> | null, type: string, name: string): Promise<{ path: string; file: string } | { error: string }> {
+  const ext = VIDEO_EXT[type.split(";")[0].trim()];
+  if (!ext) return { error: "only mp4, mov or webm videos" };
+  if (!body) return { error: "no video in it" };
+  const stem = (name.replace(/\.[^.]*$/, "").replace(/[^\w.-]+/g, "-").replace(/^[-.]+|-+$/g, "") || "video").slice(0, 60);
+  const file = `${Date.now()}-${stem}.${ext}`, path = `${IMG_DIR}/${file}`;
+  mkdirSync(IMG_DIR, { recursive: true });
+  const w = Bun.file(path).writer();
+  let n = 0;
+  for await (const chunk of body) {
+    n += chunk.length;
+    if (n > MAX_VIDEO) { await w.end(); await rm(path, { force: true }); return { error: "too big: videos up to 200 MB" }; }
+    w.write(chunk);
+  }
+  await w.end();
+  return { path, file };
+}
 /** a picture: one Wohn saved (`file`), or the i-th of the prompt at `at` in a session's conversation */
 export async function picture(s: Session | null, q: { at?: number; i?: number; file?: string }): Promise<{ bytes: Buffer | Blob; type: string } | null> {
   if (q.file !== undefined) {
-    if (!/^[\w-]+\.(png|jpe?g|gif|webp)$/.test(q.file)) return null;
+    if (!/^[\w-]+\.(png|jpe?g|gif|webp)$/.test(q.file) && !/^\d+-[\w.-]+\.(mp4|mov|webm)$/.test(q.file)) return null;   // (a video too: FUN-257)
     const f = Bun.file(`${IMG_DIR}/${q.file}`);
     return (await f.exists()) ? { bytes: f, type: f.type } : null;
   }

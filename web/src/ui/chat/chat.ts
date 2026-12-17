@@ -17,6 +17,8 @@ import { pasteParts, pastedEl } from "./paste.ts";
 import { miniBlock, drawMini } from "../miniblock.ts";
 import { Pad, type Answer } from "../answering.ts";
 import { openViewer } from "./viewer.ts";
+import { shownCard } from "../shown-card.ts";
+import { videoLines, videoBox } from "./videos.ts";
 import "./chat.css";
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -136,6 +138,8 @@ export class Chat {
     this.composer.onEscape = () => this.onEscape();
     this.workingEl.hidden = true;
     new ResizeObserver(() => { if (this.stick) this.scroller.scrollTop = this.scroller.scrollHeight; }).observe(this.scroller);
+    // (a picture that loads late grows the chat: kept at the end if it was there, FUN-256)
+    this.scroller.addEventListener("load", (e) => { if (e.target instanceof HTMLImageElement && this.stick) this.scroller.scrollTop = this.scroller.scrollHeight; }, true);
   }
 
   // ---------- which session ----------
@@ -198,6 +202,8 @@ export class Chat {
   }
   focus() { this.composer.focus(); }
   addPictures(files: File[]) { return this.composer.addFiles(files); }
+  /** a file dragged over the window: its message box lights up, where a drop lands (FUN-257) */
+  dropping(on: boolean) { this.composer.el.classList.toggle("drop", on); }
 
   // ---------- reading ----------
   private async loadLatest() {
@@ -306,14 +312,18 @@ export class Chat {
         m.innerHTML = markdown(it.text);
         withCopy(m);
         if (it.cut) m.append(el("div", "c-cut", "Cut here: the rest is in the transcript."));
+        if (it.pics?.length) m.append(pictures(it.pics, "c-pics c-said-pics"));   // (pictures the reply named: FUN-256)
         into.append(m);
       } else if (it.who === "you") {
         const m = el("div", "c-m you");
         if (it.at) m.dataset.at = it.at;
         if (it.pics?.length) m.append(pictures(it.pics));
-        if (it.text) {
+        // (videos you sent, from their lines: FUN-257)
+        const v = videoLines(it.text);
+        if (v.videos.length) m.append(videoBox(v.videos));
+        if (v.text) {
           // (the topics and sessions you named, as chips; the block the room attached for them left out: FUN-251)
-          const { text, refs } = splitRefs(it.text);
+          const { text, refs } = splitRefs(v.text);
           const b = el("div", "c-b");
           for (const p of pasteParts(text)) b.append(...(p.pasted ? [pastedEl(p.text, 280, "pasted block")] : withChips(p.text, refs, linkify)));
           m.append(b);
@@ -411,7 +421,9 @@ export class Chat {
   private drawSending(it: Sending) {
     const m = el("div", "c-m you sending " + it.state);
     if (it.pics.length) m.append(pictures(it.pics.map((p) => p.url)));
-    if (it.text) { const b = el("div", "c-b"); b.append(linkify(it.text)); m.append(b); }
+    const v = videoLines(it.text);
+    if (v.videos.length) m.append(videoBox(v.videos));
+    if (v.text) { const b = el("div", "c-b"); b.append(linkify(v.text)); m.append(b); }
     const st = el("div", "c-t");
     if (it.state === "failed") {
       st.textContent = `Not sent: ${it.why ?? "the server didn't answer"} · `;
@@ -590,6 +602,20 @@ function addTool(run: HTMLElement, it: Item) {
   row.title = it.text;
   if (it.tid) row.dataset.tid = it.tid;
   list.append(row);
+  // (a picture the step read, viewed or wrote, under the run's lines: there even when they fold, FUN-256)
+  if (it.pics?.length) {
+    let shots = run.querySelector<HTMLElement>(".c-tool-pics");
+    if (!shots) { shots = el("div", "c-pics c-tool-pics"); run.append(shots); }
+    for (const u of it.pics) if (!shots.querySelector(`img[src="${CSS.escape(u)}"]`)) shots.append(...pictures([u]).children);
+    const all = [...shots.querySelectorAll<HTMLImageElement>("img")].map((i) => i.getAttribute("src")!);
+    shots.querySelectorAll<HTMLButtonElement>(".c-pic").forEach((b, i) => { b.onclick = (e) => { e.stopPropagation(); openViewer(all, i); }; });
+  }
+  // (what a `wohn show` step showed, as cards that keep working after the slip goes: FUN-260)
+  if (it.cards?.length) {
+    let box = run.querySelector<HTMLElement>(".c-shown-cards");
+    if (!box) { box = el("div", "c-shown-cards"); run.append(box); }
+    for (const c of it.cards) if (!box.querySelector(`[data-id="${CSS.escape(c.id)}"]`)) { const k = shownCard(c); k.dataset.id = c.id; box.append(k); }
+  }
   const n = list.children.length;
   // a run of more than three folds to one line: how many, and the latest
   if (n > 3) {

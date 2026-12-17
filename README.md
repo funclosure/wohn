@@ -10,9 +10,7 @@
 <p align="center"><img src="docs/readme/wohn-room.png" alt="The room: a desk by a big window, felt blocks for agent sessions on it, a kanban board on the wall, a whiteboard on an easel, a flip clock"></p>
 <p align="center"><img src="docs/readme/wohn-conversation.png" alt="A session full screen: the sessions down the side (sub-sessions under the one that started them; working, on the desk, in the tray; Rex tags) and a conversation with the room's agent, with its tool steps, a numbered list and a link"></p>
 
-
 https://github.com/user-attachments/assets/d03bfe66-d264-4194-8a5b-dadf094ce657
-
 
 Wohn is a 3D room for your coding-agent sessions: Claude Code, Codex and Pi. Each session is a felt block on your desk, so you can see at a glance where things are, what sits next to what, and what's busy or waiting for you. Tap a block and its window opens over the room. Close it and you're back at your desk.
 

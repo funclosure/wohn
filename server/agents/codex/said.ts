@@ -1,7 +1,7 @@
 // What was said in a Codex thread, as the room shows it (FUN-244 step 5, docs/48 §14). Codex's app-server gives a
 // thread's items in order (`thread/items/list`: {turnId, item, startedAtMs, completedAtMs}); each becomes the room's
 // Said: what you said, what the agent said, a line per tool. A position in the conversation is an item's index.
-import type { Said } from "../claude/transcript.ts";
+import { imageOf, showsIn, roomWord, type Said } from "../claude/transcript.ts";
 
 const TEXT_MAX = 12000, TOOL_MAX = 160;
 const cut = (t: string, max: number) => (t.length > max ? { text: t.slice(0, max), cut: true as const } : { text: t });
@@ -24,6 +24,8 @@ export function saidOf(e: Entry, at: number, pic: PicUrl): Said[] {
       const text = parts.filter((p) => p?.type === "text").map((p) => String(p.text ?? "")).join("\n");
       const pics = parts.flatMap((p, i) => (p?.type === "localImage" || p?.type === "image" ? [pic(at, i)] : []));
       if (!text.trim() && !pics.length) return [];
+      const room = pics.length ? null : roomWord(text, when);       // (the room's word, not the person's: FUN-258)
+      if (room) return room;
       return [{ who: "you", ...base, ...cut(text, TEXT_MAX), ...(pics.length ? { pics } : {}) }];
     }
     case "agentMessage":
@@ -31,7 +33,7 @@ export function saidOf(e: Entry, at: number, pic: PicUrl): Said[] {
     case "plan":
       return it.text?.trim() ? [{ who: "agent", ...base, ...cut(String(it.text), TEXT_MAX) }] : [];
     case "commandExecution":
-      return [{ who: "tool", ...base, text: tool("Shell", it.commandActions?.[0]?.command ?? it.command), tid: it.id, ...(failed(it) ? { error: true } : {}) }];
+      return [{ who: "tool", ...base, text: tool("Shell", it.commandActions?.[0]?.command ?? it.command), tid: it.id, ...(failed(it) ? { error: true } : {}), ...(showsIn(it.command) ? { shows: showsIn(it.command) } : {}) }];
     case "fileChange": {
       const files = (it.changes ?? []).map((c: any) => c?.path).filter(Boolean);
       return [{ who: "tool", ...base, text: tool("Edit", files.join(", ")), tid: it.id, ...(it.status === "failed" || it.status === "declined" ? { error: true } : {}) }];
@@ -43,7 +45,7 @@ export function saidOf(e: Entry, at: number, pic: PicUrl): Said[] {
     case "webSearch":
       return [{ who: "tool", ...base, text: tool("Web search", it.query ?? it.action?.query), tid: it.id }];
     case "imageView":
-      return [{ who: "tool", ...base, text: tool("View image", it.path), tid: it.id }];
+      return [{ who: "tool", ...base, text: tool("View image", it.path), tid: it.id, ...(imageOf("View image", it) ? { file: imageOf("View image", it) } : {}) }];
     default:
       return [];                                   // reasoning, hook prompts, sub-agent activity…: not shown
   }
