@@ -44,10 +44,10 @@ export const claude: AgentAdapter = {
   answerMany,
   pane: paneOfSession,
   say: sayTo,
-  start: (o) => startBackground(o.name, o.cwd, o.prompt, o.resume),
+  start: (o) => startBackground(o.name, o.cwd, o.prompt, o.resume, o.model),
   stop: stopBackground,
   trust: { untrusted, ask: askTrust, answer: answerTrust, state: trustState, now: trustsNow, watched },
   statusLines: { step: stepStatusLines, of: statusLineOf },
-  models: { now: modelNow, can: modelCan, list: async () => CLAUDE_MODELS, set: (s, id) => setModel(s, id) },   // (FUN-265)
+  models: { now: modelNow, can: modelCan, list: async () => CLAUDE_MODELS, set: (s, id) => setModel(s, id), byRestart: true },   // (FUN-265)
   roomAgent: { briefFile: roomAgent.briefFile, prepare: roomAgent.prepare, allow: roomAgent.allow, carryOn: roomAgent.carryOn, ready: roomAgent.ready },
 };

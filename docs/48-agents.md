@@ -1088,11 +1088,18 @@ name is tappable where `can` says so: the part of Claude Code's status line that
 tool with no status line. A tap lists its models, the one it runs on ticked (at the top if its tool doesn't list it),
 its efforts under it where it has them.
 
-- **Claude Code:** `/model <id>` typed into it, as the person would, in a background session Wohn can type into, and
-  only while it's idle (a line typed mid-turn would join the turn or a dialog). Claude Code doesn't list its models to
-  other programs, so the choices are a short list in `server/agents/claude/models.ts`. Its status line follows, from
-  the transcript. An interactive session (a terminal of its own) isn't switched from here: its name isn't tappable.
-  Not tested against a live session here, since that needs the person's login; checked by Wohn on one.
+- **Claude Code:** first built as `/model <id>` typed into the session. Tried on a live one by Wohn, it worked, but
+  Claude Code answered "Set model to Sonnet 5.5 and saved as your default for new sessions": it wrote the model into
+  the person's own `~/.claude/settings.json`, which changes every new session, and Wohn never edits it. It was pulled
+  at once (`/model` has no session-only form; "session-only (nothing saved)" in Claude Code is about effort levels).
+  Now: the session is carried on, restarted on the model, `claude --bg --resume <its session> -n <its name> --model
+  <id>`, as a rename restarts it (`carryOnAs` in main.ts; `byRestart` on the adapter). `--model` is "for the current
+  session": nothing is saved. Wohn checked that on the live playground session (settings.json byte-identical before and
+  after, the reply on the new model, the block in its place). Only for a background session that's idle, never the
+  room's agent (its own start brings its brief), and asked first: "Restart <it> on <model>? … Only this session".
+  Meanwhile its block shows "switching to <model>…", pulsing as waking does. Tested in a scratch room with a stand-in
+  `claude` that acts out stop and resume: `--resume <the old session> --model claude-opus-5-5`, the block in its place
+  under its new key, no settings file written. The choices are a short list in `server/agents/claude/models.ts`.
 - **Pi:** its RPC: `get_available_models`, then `set_model {provider, modelId}` and `set_thinking_level` (off,
   minimal, low, medium, high, for a model that reasons). At once; `get_state` then gives the model the room shows.
   Tested on a scratch Pi with two stand-in models.

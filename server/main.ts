@@ -150,10 +150,10 @@ function room() {
       ...(s !== main && parentOf(s, everyone, main) ? { parent: parentOf(s, everyone, main) } : {}),   // (who started it: FUN-229)
       ...(runOf(s) ? { run: runOf(s) } : {}),                     // (what its project runs: FUN-241)
       // (its model, and whether it can be switched from its window now: FUN-265)
-      ...(() => { const m = agentOf(s).models, now = m?.now(s); return now ? { model: { ...now, can: !!m?.can(s) } } : {}; })(),
+      ...(() => { const m = agentOf(s).models, now = m?.now(s); return now ? { model: { ...now, can: !!m?.can(s) && !(m?.byRestart && inMain(s)), ...(m?.byRestart ? { restart: true } : {}) } } : {}; })(),
       place: w.placed[s.key] ?? (s === main ? MAIN_SPOT : null),
       ...(!w.placed[s.key] && s !== main ? { active: activeAt(s) ?? undefined } : {}),   // (in the tray: when it last did anything, FUN-229)
-      ...(sleep.has(s.key) ? { asleep: sleep.get(s.key) } : inBetween.has(s.key) ? { asleep: { since: inBetween.get(s.key)!.at, why: "renamed", waking: true } } : {}),
+      ...(sleep.has(s.key) ? { asleep: sleep.get(s.key) } : inBetween.has(s.key) ? { asleep: { since: inBetween.get(s.key)!.at, why: inBetween.get(s.key)!.why, waking: true, ...(inBetween.get(s.key)!.to ? { to: inBetween.get(s.key)!.to } : {}) } } : {}),
       ...(wasOf(s, s === main) ? { was: wasOf(s, s === main) } : {}),
     })),
     ...(agentProblems().length ? { problems: agentProblems() } : {}),   // (a Pi relay left without its Pi…: said once by the page)
@@ -601,25 +601,41 @@ async function tellMain(text: string) {
 const renames = new Map<string, string>();            // a session's key → the name it's to carry on under
 const renamedFrom = new Map<string, string>();        // a new name's line → the key it was before
 // (between its stop and its new self coming up: still shown, waking under its new name, so its block and window stay)
-const inBetween = new Map<string, { s: Session; at: number }>();
+// (why: renamed, or switching to another model, FUN-265; to: that model's name)
+const inBetween = new Map<string, { s: Session; at: number; why: "renamed" | "switching"; to?: string }>();
+const switches = new Map<string, { id: string; name: string }>();   // a session's key → the model it's to carry on on (FUN-265)
 async function renameWorking() {
+  // (another model, FUN-265: carried on on it, its conversation and block kept; --model is for that session alone)
+  for (const [k, m] of switches) {
+    const s = sessions.find((x) => x.key === k);
+    if (!s) { switches.delete(k); continue; }
+    if (s.status !== "idle" || !s.id) continue;
+    switches.delete(k);
+    await carryOnAs(s, s.name, m);
+  }
   for (const [k, name] of renames) {
     const s = sessions.find((x) => x.key === k) ?? asleep.find((x) => x.key === k);
     if (!s || s.name === name) { renames.delete(k); continue; }
     if (s.status === "asleep") { renames.delete(k); renamedFrom.set(lineOf({ name, cwd: s.cwd }), s.key); void wake(s, name); continue; }
     if (s.status !== "idle" || !s.id) continue;
     renames.delete(k);
-    renamedFrom.set(lineOf({ name, cwd: s.cwd }), s.key);
-    const at = await lastCwd(s).catch(() => null), here = at && existsSync(at) ? at : s.cwd;
-    const talk = await talkOf(s);
-    inBetween.set(s.key, { s: { ...s, name, status: "asleep" }, at: Date.now() });
-    const stop = await stopBackground(s.id);
-    if (!stop.ok) { inBetween.delete(s.key); console.error(`wohn: couldn't stop ${s.name} to rename it: ${stop.out.slice(0, 200)}`); continue; }
-    console.error(`wohn: ${s.name} carries on as ${name}`);
-    const r = await startBackground(name, here, undefined, talk);
-    if (!r.ok) { console.error(`wohn: ${name} didn't start: ${r.out.slice(0, 200)}`); continue; }
-    void settleStart(lineOf({ name, cwd: s.cwd }), Date.now(), name, s.cwd).then(() => poll());
+    await carryOnAs(s, name);
   }
+}
+/** a background session, between turns, stopped and carried on: under a new name, or on another model (FUN-265); its
+ *  conversation, block, place, look and doing line kept, as it comes up again under its new key */
+async function carryOnAs(s: Session, name: string, model?: { id: string; name: string }) {
+  renamedFrom.set(lineOf({ name, cwd: s.cwd }), s.key);
+  const at = await lastCwd(s).catch(() => null), here = at && existsSync(at) ? at : s.cwd;
+  const talk = await talkOf(s);
+  inBetween.set(s.key, { s: { ...s, name, status: "asleep" }, at: Date.now(), why: model ? "switching" : "renamed", ...(model ? { to: model.name } : {}) });
+  publish(true);
+  const stop = await stopBackground(s.id!);
+  if (!stop.ok) { inBetween.delete(s.key); console.error(`wohn: couldn't stop ${s.name} to ${model ? "switch its model" : "rename it"}: ${stop.out.slice(0, 200)}`); return; }
+  console.error(model ? `wohn: ${s.name} carries on on ${model.name}` : `wohn: ${s.name} carries on as ${name}`);
+  const r = await startBackground(name, here, undefined, talk, undefined, undefined, model?.id);
+  if (!r.ok) { console.error(`wohn: ${name} didn't start: ${r.out.slice(0, 200)}`); return; }
+  void settleStart(lineOf({ name, cwd: s.cwd }), Date.now(), name, s.cwd).then(() => poll());
 }
 /** rename a session (FUN-218): the room's agent as FUN-217 does; a background one carried on under the new name once it's
  *  between turns. Null when it's done or under way, else why not */
@@ -1262,7 +1278,15 @@ const server = Bun.serve<WsData>({
       const b = await json(req), s = find(b.key), m = s ? agentOf(s).models : undefined;
       if (!s || !m) return bad("no such session, or its model can't be chosen from here", 404);
       if (typeof b.id !== "string" || !b.id) return bad("which model: {key, id, effort?}");
-      if (!m.can(s)) return bad("it can't be switched from here now", 409);
+      if (!m.can(s) || (m.byRestart && inMain(s))) return bad(inMain(s) ? "the room's agent isn't switched from here yet" : "it can't be switched from here now", 409);
+      // (switched by carrying it on, restarted on the model: the room does it, as for a rename, FUN-265)
+      if (m.byRestart) {
+        const choice = (await m.list(s)).find((x) => x.id === b.id);
+        if (!choice) return bad(`not one of its models: ${b.id}`, 409);
+        switches.set(s.key, { id: choice.id, name: choice.name });
+        void renameWorking().then(() => publish(true));
+        return Response.json({ ok: true, out: `restarting on ${choice.name}`, restart: true });
+      }
       const r = await m.set(s, b.id, typeof b.effort === "string" && b.effort ? b.effort : undefined);
       if (r.ok) setTimeout(() => publish(true), 300);
       return Response.json(r, { status: r.ok ? 200 : 409 });

@@ -118,6 +118,9 @@ export interface AgentAdapter {
     list(s: Session): Promise<ModelChoice[]>;
     /** next: it takes effect from its next turn (Codex), not at once */
     set(s: Session, id: string, effort?: string): Promise<{ ok: boolean; out: string; next?: boolean }>;
+    /** switched by carrying it on, restarted on the model (Claude Code: --resume with --model): the room does that, as for a
+     *  rename, so its block stays; set() isn't used */
+    byRestart?: boolean;
   };
   /** a line under each session, as the person's own status line has it (Claude Code's statusLine: FUN-219) */
   statusLines?: {
@@ -138,7 +141,8 @@ export interface AgentAdapter {
 }
 /** how a session is started (or carried on: resume, a session's key); `room` when it's the room's agent (FUN-247):
  *  the note it's given besides its brief, and the room's folder it may write in */
-export interface StartOptions { name: string; cwd: string; prompt?: string; resume?: string; room?: { note: string; home: string } }
+// model: the model it starts on, for this session only (FUN-265: Claude Code's --model; nothing saved)
+export interface StartOptions { name: string; cwd: string; prompt?: string; resume?: string; room?: { note: string; home: string }; model?: string }
 /** asking the person, in the room, whether the tool may work in a folder; then starting the session there */
 export interface TrustFlow {
   /** whether a start's output says the folder isn't trusted */

@@ -62,7 +62,7 @@ function draw(s: Session, list: ModelChoice[], cur: string | null, effort: strin
   for (const m of list) {
     const b = el("button", "mp-row" + (m.id === cur ? " on" : "")); b.type = "button";
     b.append(el("span", "mp-tick", m.id === cur ? "✓" : ""), el("span", "mp-name", m.name));
-    b.onclick = () => void choose(s, m.id, m.id === cur ? effort ?? undefined : undefined, m.name);
+    b.onclick = () => (s.model?.restart && m.id !== cur ? confirmRestart(s, list, cur, effort, m) : void choose(s, m.id, m.id === cur ? effort ?? undefined : undefined, m.name));
     parts.push(b);
     // (the one it runs on: its efforts, where its tool has them)
     if (m.id === cur && m.efforts?.length) {
@@ -77,12 +77,23 @@ function draw(s: Session, list: ModelChoice[], cur: string | null, effort: strin
     }
   }
   if (s.agent === "codex") parts.push(el("div", "mp-note", "Codex takes a new model from its next turn."));
-  else if (s.agent === "claude") parts.push(el("div", "mp-note", "Typed into it as /model, as you would."));
+  else if (s.model?.restart) parts.push(el("div", "mp-note", "It restarts on the model you pick, its conversation carried on: for this session only."));
   pick.replaceChildren(...parts);
+}
+/** Claude Code (FUN-265): switched by restarting the session on it; asked first, in the list */
+function confirmRestart(s: Session, list: ModelChoice[], cur: string | null, effort: string | null, m: ModelChoice) {
+  const yes = el("button", "mp-yes", `Restart on ${m.name}`), no = el("button", "mp-no", "Cancel");
+  yes.type = no.type = "button";
+  yes.onclick = () => void choose(s, m.id, undefined, m.name);
+  no.onclick = () => draw(s, list, cur, effort);
+  const row = el("div", "mp-confirm-row"); row.append(yes, no);
+  pick.replaceChildren(el("div", "mp-head", `Restart ${s.name} on ${m.name}?`),
+    el("div", "mp-note", "It stops and carries on, its conversation and its block kept, on this model. Only this session: nothing else changes."), row);
+  yes.focus();
 }
 async function choose(s: Session, id: string, effort: string | undefined, said: string) {
   pick.querySelectorAll("button").forEach((b) => ((b as HTMLButtonElement).disabled = true));
-  try { const r = await api.setModel(s.key, id, effort); toast(`${s.name}: ${r.next ? `${said} from its next turn` : r.out || said}`); closeModelPick(); }
+  try { const r = await api.setModel(s.key, id, effort); toast(`${s.name}: ${r.restart ? `restarting on ${said}…` : r.next ? `${said} from its next turn` : r.out || said}`); closeModelPick(); }
   catch (e) { toast(`Couldn't switch it: ${(e as Error).message}`); closeModelPick(); }
 }
 addEventListener("pointerdown", (e) => { if (!pick.hidden && !pick.contains(e.target as Node) && !(e.target as HTMLElement).closest?.(".model-tap")) closeModelPick(); }, true);

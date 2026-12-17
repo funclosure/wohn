@@ -18,3 +18,8 @@
 .mp-ef.on { background: var(--w-lamp); color: #2a1d08; font-weight: 600; }
 .mp-ef:hover:not(:disabled):not(.on) { background: var(--w-lamp-soft); }
 .mp-note { padding: 6px 8px 4px; font-size: 11.5px; color: var(--w-quiet); }
+.mp-confirm-row { display: flex; gap: 6px; padding: 4px 8px 6px; }
+.mp-yes, .mp-no { padding: 5px 11px; border: 0; border-radius: 8px; font: 600 12.5px/1.3 var(--w-ui); cursor: pointer; }
+.mp-yes { background: var(--w-ink); color: var(--paper-c); }
+.mp-yes:hover { background: #c2850f; }
+.mp-no { background: var(--w-wash); color: var(--w-ink); }

@@ -11,7 +11,8 @@ export interface Can {
   rename: boolean; wake: boolean; stop: boolean;
 }
 /** a session's model (FUN-265): its effort where its tool has one; next: chosen, taken from its next turn (Codex) */
-export interface SessionModel { id: string; name: string; effort?: string; next?: { id: string; name: string; effort?: string }; can: boolean }
+// restart: switched by restarting the session on the model, its conversation carried on (Claude Code)
+export interface SessionModel { id: string; name: string; effort?: string; next?: { id: string; name: string; effort?: string }; can: boolean; restart?: boolean }
 export interface ModelChoice { id: string; name: string; efforts?: string[] }
 export interface Session {
   key: string; id: string | null; pid: number; name: string; cwd: string;
@@ -30,7 +31,7 @@ export interface Session {
   posed?: Posed[];               // what it asks with `wohn ask`, and carries on meanwhile (ui/asks.ts)
   doing?: Doing;                 // its own line of what it's doing (FUN-181, `wohn doing`)
   /** retired by Claude Code for idling (FUN-206): since when, and whether it's waking now */
-  asleep?: { since: number; why: string; waking?: boolean };
+  asleep?: { since: number; why: string; waking?: boolean; to?: string };   // (why "switching": to another model, `to`: FUN-265)
   was?: string[];                // the keys it had before it was woken (newest first)
   /** who started it (FUN-229): the key of that session as it is now, if it's in the room, and its name */
   parent?: { key?: string; name: string };
@@ -136,7 +137,7 @@ export const api = {
   shelfRemove: (id: string) => call<{ ok: boolean }>("/shelf", { remove: id }),
   tryIt: (id: string, dir?: string) => call<{ ok: boolean; path?: string; kind?: string; name?: string | null; trust?: string; missing?: { what: string; how?: string }[] }>("/playground/try", { id, ...(dir ? { dir } : {}) }),
   models: (key: string) => call<{ now: SessionModel | null; can: boolean; models: ModelChoice[] }>(`/models?key=${encodeURIComponent(key)}`),
-  setModel: (key: string, id: string, effort?: string) => call<{ ok: boolean; out: string; next?: boolean }>("/model", { key, id, ...(effort ? { effort } : {}) }),
+  setModel: (key: string, id: string, effort?: string) => call<{ ok: boolean; out: string; next?: boolean; restart?: boolean }>("/model", { key, id, ...(effort ? { effort } : {}) }),
   start: (name: string, cwd: string) => call<{ ok: boolean; trust?: string; out?: string }>("/new", { name, cwd }),
   dress: (b: Record<string, string>) => call<{ design: Design; bad: string[] }>("/dress", b),
   startMain: () => call<{ ok: boolean; note?: string }>("/main/start", {}),

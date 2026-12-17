@@ -250,7 +250,7 @@ export function refreshWindow() {
     // (another agent than Claude Code says which: "Codex", or "Codex · in a terminal" where Wohn only reads it)
     const other = s.agent !== "claude" ? s.agentName : null;
     bits.push(s.main ? (other ? `the room's agent · ${other}` : "the room's agent") : typedIn(s) ? other ?? "background" : other ? `${other} · in ${paneName(s)}` : `in ${paneName(s)}`);
-    if (s.status === "asleep") bits.push(s.asleep?.waking ? "waking…" : "asleep");
+    if (s.status === "asleep") bits.push(s.asleep?.why === "switching" ? `switching to ${s.asleep.to ?? "another model"}…` : s.asleep?.waking ? "waking…" : "asleep");
     if (needsYou(s)) bits.push("needs you" + (s.waitingFor ? `: ${s.waitingFor}` : s.posed?.length ? `: ${s.posed[0].text}` : ""));
     else if (s.status === "busy") bits.push("working");
   }

@@ -104,8 +104,8 @@ export async function say(s: Session, text: string, pics: Picture[] = []): Promi
 // ---------- a session's life: started, carried on, stopped ----------
 /** start a background session (carrying on conversation `resume`, if given): by the agent whose conversation it carries
  *  on, else the one asked for, else the default (Claude Code) */
-export const startBackground = (name: string, cwd: string, prompt?: string, resume?: string, agent?: string, room?: StartOptions["room"]) =>
-  (resume ? agentOf({ key: resume }) : agents.find((a) => a.id === agent) ?? defaultAgent).start({ name, cwd, prompt, resume, ...(room ? { room } : {}) });
+export const startBackground = (name: string, cwd: string, prompt?: string, resume?: string, agent?: string, room?: StartOptions["room"], model?: string) =>
+  (resume ? agentOf({ key: resume }) : agents.find((a) => a.id === agent) ?? defaultAgent).start({ name, cwd, prompt, resume, ...(room ? { room } : {}), ...(model ? { model } : {}) });
 /** stop a background session by its id (its conversation is kept, to carry on); by its agent, given its key */
 export const stopBackground = (id: string, key?: string) => (key ? agentOf({ key }) : defaultAgent).stop(id);
 

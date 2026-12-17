@@ -20,10 +20,10 @@ const WOHN = `${process.env.WOHN_PORT && process.env.WOHN_PORT !== "5180" ? `WOH
 export const ASK_NOTE = `You are running in Wohn, a room where the person sees their Claude sessions as blocks on a desk and talks to them from there.
 When you need the person's answer or decision, prefer asking with \`${WOHN} ask "<question>" -o "<option>" -o "<option>"\` (\`--multi\` if several may be picked; no -o for an open question) over the AskUserQuestion tool. It shows your question in their room and returns at once with an id (q1, q2…), so they can keep talking to you meanwhile. Their answer comes later as an ordinary message that starts "Answer to your question q1". Carry on with what doesn't depend on it, or end your turn. \`${WOHN} ask --done <id>\` takes a question back once it no longer matters. Use AskUserQuestion only if that command fails.
 A message from the person may end with a block that starts "[Wohn: what the person referred to above": the topics (#) and sessions (@) they named, a line each. It is context, not a request to message them: read a topic with \`wohn topic show <id>\` or a session with \`wohn said "<name>"\` if it helps.`;
-export async function startBackground(name: string, cwd: string, prompt?: string, resume?: string): Promise<{ ok: boolean; out: string }> {
+export async function startBackground(name: string, cwd: string, prompt?: string, resume?: string, model?: string): Promise<{ ok: boolean; out: string }> {
   // (it goes on claude's command line: one starting with "-" would be read as an option, and "--help" never returns)
   if (name.startsWith("-")) return { ok: false, out: `${name} can't be a name: it starts with -` };
-  const args = [CLAUDE, "--bg", "-n", name, "--append-system-prompt", ASK_NOTE, "--settings", claudePathSettings(), ...(resume ? ["--resume", resume] : []), ...(prompt ? [prompt.startsWith("-") ? ` ${prompt}` : prompt] : [])];   // (a prompt starting with - isn't an option)
+  const args = [CLAUDE, "--bg", "-n", name, "--append-system-prompt", ASK_NOTE, "--settings", claudePathSettings(), ...(resume ? ["--resume", resume] : []), ...(model ? ["--model", model] : []), ...(prompt ? [prompt.startsWith("-") ? ` ${prompt}` : prompt] : [])];   // (a prompt starting with - isn't an option)
   const p = Bun.spawn(args, { cwd, stdout: "pipe", stderr: "pipe" });
   const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
   const code = await p.exited;
