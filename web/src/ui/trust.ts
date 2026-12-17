@@ -11,7 +11,7 @@ import { askBell } from "../sound/bell.ts";
 
 const slips = new Map<string, HTMLElement>();
 const demo = new URLSearchParams(location.search).get("trust") === "demo";
-const DEMO: Trust[] = [{ id: "demo", name: "my-app", cwd: "/Users/you/code/my-app", at: Date.now() }];
+const DEMO: Trust[] = [{ id: "demo", name: "my-app", cwd: "/Users/you/Workspace/Projects/clients/my-app-playground", at: Date.now() }];
 let primed = false;
 
 export function renderTrusts() {
@@ -30,13 +30,22 @@ export function renderTrusts() {
 const home = () => state.room?.home?.replace(/\/\.wohn$/, "") ?? "";
 const short = (p: string) => { const h = home(); return h && p.startsWith(h + "/") ? "~" + p.slice(h.length) : p; };
 
+/** a folder's path in a slip (FUN-263: "wohn-pl / ayground"): it breaks only after a "/", never inside a name, and a
+ *  long one is shortened in the middle, its first part and its last two kept ("~/…/Projects/wohn-playground"); the
+ *  whole path is the title */
+export function pathInto(e: HTMLElement, p: string, max = 34) {
+  const parts = p.split("/");
+  const shown = p.length > max && parts.length > 4 ? [parts[0], "…", ...parts.slice(-2)] : parts;
+  e.replaceChildren(...shown.flatMap((part, i) => (i < shown.length - 1 ? [part + "/", document.createElement("wbr")] : [part])));
+}
 function make(x: Trust): HTMLElement {
   const node = el("div", "ask open trust");
   node.setAttribute("role", "listitem");
   node.style.order = "-200";                       // over the others: nothing starts until it's answered
   const panel = el("div", "ask-panel");
   const q = el("div", "ask-q", "Trust this folder?");
-  const where = el("code", "ask-detail", short(x.cwd)); where.title = x.cwd;
+  const where = el("code", "ask-detail ask-path"); where.title = x.cwd;
+  pathInto(where, short(x.cwd));
   const note = el("div", "ask-note", `So ${x.name} can start there. Claude Code will be able to read, edit and run the files in it.`);
   const list = el("div", "ask-choices");
   const yes = el("button", "ask-choice"), no = el("button", "ask-choice");

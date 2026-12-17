@@ -108,3 +108,17 @@ The person, 12-13: "how to have you to remind me that I can refresh" (they had a
   they're taken back out of the address.
 - Nothing shows under Vite (`bun run web`): that page has no built script.
 - Tested 12-13 on a scratch server: a rebuild under an open page showed the slip, and Reload came back at the same turn.
+
+## The slip at the foot of the full-screen list (FUN-263, 2026-12-17)
+
+In a full-screen window the slips sit at the foot of the sessions list (FUN-248). The person, with a picture of the
+trust slip there: the path broke mid-word ("wohn-pl / ayground"), the list's rows showed through the card, and the
+open card covered the rows instead of the list making room. Now:
+- **As wide as the list** (252px inside its 276), every slip, open or not.
+- **A folder's path breaks only after a "/"** (trust.ts puts the line breaks there), and one longer than about 34
+  characters is shortened in the middle, its first part and its last two kept ("~/…/Projects/wohn-playground"). The
+  whole path is the title, on hover.
+- **Solid:** the paper colour of day or night with a soft shadow, nothing showing through.
+- **The list ends above the slips,** by their height as it is: asks.ts measures it as they open and close
+  (`--asks-h`), and the list scrolls, so no row is ever under a slip.
+- In a slip that narrow, the sender's name gives way before the title does.

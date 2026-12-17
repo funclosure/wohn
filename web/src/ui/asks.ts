@@ -22,6 +22,8 @@ import { Pad, type Answer } from "./answering.ts";
 /** the stack at the bottom left: the asks, and what sessions show you (ui/shown.ts) above them */
 export const host = el("div", "asks");
 host.id = "asks";
+// (how tall the slips stand, for the full-screen sessions list to end above them: FUN-263)
+new ResizeObserver(() => document.body.style.setProperty("--asks-h", `${host.hidden ? 0 : host.offsetHeight}px`)).observe(host);
 host.setAttribute("role", "list");
 host.setAttribute("aria-label", "Waiting for you");
 host.hidden = true;

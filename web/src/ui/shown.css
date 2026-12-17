@@ -8,8 +8,9 @@
 .shown-src.s-github { background: #eceae6; color: #24292f; }
 .shown-src.s-claude { background: #fbeee8; color: #b85c3c; }
 .shown-src.s-file { background: #f3ecdf; color: #7a5a2e; }
-.shown-title { min-width: 0; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
-.shown-from { flex: none; max-width: 110px; }
+.shown-title { flex: 1 1 auto; min-width: 2.5em; max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+/* (the sender gives way first when it's narrow, as at the foot of the full-screen list: FUN-263) */
+.shown-from { flex: 0 3 auto; min-width: 0; max-width: 110px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .shown-row a.go { text-decoration: none; }
 .shown-row:hover a.go { background: var(--ink-c); }
 .shown-row a.go:hover, .shown-row a.go:focus-visible { background: #c2850f; }
