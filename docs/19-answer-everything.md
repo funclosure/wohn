@@ -82,3 +82,24 @@ The person answered the main session's "Quick way into a session…" (four long 
 
 Checked with their exact question on private sessions: the slip and the chat card at 393 (phone), 760, 900 and 1400 px,
 before and after the answer.
+
+## Feedback at once, and no fixed waits (FUN-271, 2026-12-18)
+
+The person, answering a question in a Rex pane's session with typed words: "when I press send, it seems delayed for
+2s". Nothing on the card changed while the room pressed the keys: the "Answering…" note was at the card's foot, out of
+sight under the words, and Send just went dim.
+
+- **At once:** the card's top says "Sending your answer…" (then "✓ <the answer>", or "Not answered"). The row it was
+  sent from stays lit, the other choices dim, the typed words stay readable, and Send (or a multi-select's Submit)
+  turns to "Sending…" with a small spinner. The pad remembers which row it sent from (answering.ts), since the answer's
+  label is the words, not the row's.
+- **Faster:** every fixed wait after a key (220 ms a row, 250 to 350 ms to read back, 250 ms twice after Enter, 300 and
+  600 ms elsewhere) is now a read straight after the key, then every 50 ms, until the screen shows what the key should
+  have done (`waitFor` in server/agents/claude/answer.ts), with the same time limits as before. A question's next part
+  is read until two reads agree (`steady`). The keys sent are the same (the answer tests' recorded keys unchanged).
+- **Measured** with `bun test/answer-pace.ts` (the answering code on the test stand-in; each pane command 15 ms, the
+  screen 60 ms behind a key): a choice 287 → 102 ms, words in the third row 1340 → 505 ms, two ticks and words then
+  Submit 2315 → 810 ms. On a slow screen (250 and 500 ms behind) it still lands, a little slower than before (1.8 s
+  against 1.6 s for words), since it waits for the screen rather than reading too soon. A Rex or Herdr command costs
+  about 10 ms here (`--version`), so the waits were most of it. End to end on a stand-in Rex pane (a fake `rex` over
+  the stand-in): Send to answered in about 0.25 s.

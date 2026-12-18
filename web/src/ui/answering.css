@@ -32,3 +32,12 @@
 .cw-choice .ap-label { color: var(--w-ink); }
 .cw-choice.typed .ap-label { color: var(--w-quiet); }
 .cw-choice .ap-hint { color: var(--w-lamp-ink); }
+
+/* sending (FUN-271): what was sent stays lit, its button says so with a small spinner; the other choices step back */
+.ap-row:disabled:not(.going) { opacity: .45; }
+.ap-send.sending, .ap-send.sending:disabled { opacity: 1; display: inline-flex; align-items: center; gap: 7px; background: var(--w-ink); }
+.ap-send.sending::before { content: ""; width: 10px; height: 10px; border-radius: 50%; border: 1.6px solid color-mix(in srgb, var(--paper-c) 35%, transparent);
+  border-top-color: var(--paper-c); animation: ap-spin .7s linear infinite; }
+@keyframes ap-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { .ap-send.sending::before { animation-duration: 2s; } }
+.ap-input.sent { border-color: var(--w-lamp); background: var(--w-lamp-soft); color: var(--w-ink); cursor: default; }

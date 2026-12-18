@@ -56,8 +56,7 @@ export function dismiss(s: Session): Promise<{ ok: boolean; error?: string }> {
   return queued(s, () => withTerm(s, async (d, term) => {
     if (!d) return { ok: true };                                  // (nothing on its screen now: nothing to put aside)
     await term.key("escape");
-    await Bun.sleep(600);
-    return dialogOf(await term.read()) ? { ok: false, error: "its question is still on its screen" } : { ok: true };
+    return (await waitFor(term, (x) => !x, 1500)) ? { ok: false, error: "its question is still on its screen" } : { ok: true };
   }));
 }
 export function answer(s: Session, n: number, label: string): Promise<{ ok: boolean; error?: string; dialog?: Dialog | null; next?: Dialog | null }> {
@@ -73,22 +72,15 @@ export async function pickOne(d: Dialog | null, term: Term, n: number, label: st
     // the cursor in a row you type in: a number would be typed there, so first up out of it, onto a choice
     if (d.choices.find((x) => x.n === d.at)?.typed) {
       await term.key("up");
-      await Bun.sleep(300);
-      const now = dialogOf(await term.read());
+      const now = await waitFor(term, (x) => !x || !x.choices.find((y) => y.n === x.at)?.typed, 800);
       if (!now || now.choices.find((x) => x.n === now.at)?.typed) return { ok: false, error: "its cursor is in a row you type in: answer it in its terminal", dialog: now };
     }
     await term.key(String(n));
     // gone, or a different one now: taken
-    for (const t0 = Date.now(); Date.now() - t0 < 3000; ) {
-      await Bun.sleep(250);
-      const now = dialogOf(await term.read());
-      if (!now) return { ok: true, next: null };
-      if (now.title !== d.title || now.choices.length !== d.choices.length || !sameChoice(now.choices[0].label, d.choices[0].label) || now.tabs !== d.tabs) {
-        await Bun.sleep(250);
-        return { ok: true, next: dialogOf(await term.read()) ?? now };
-      }
-    }
-    return { ok: false, error: "it didn't take the key: answer it in its terminal", dialog: dialogOf(await term.read()) };
+    const now = await waitFor(term, (x) => !x || !sameDialog(x, d), 3000);
+    if (!now) return { ok: true, next: null };
+    if (!sameDialog(now, d)) return { ok: true, next: await steady(term, now) };
+    return { ok: false, error: "it didn't take the key: answer it in its terminal", dialog: now };
   }
 
 // ---------- answering with words, or with several ticks (FUN-190: "whats the limitation for having this on our
@@ -103,7 +95,29 @@ type Answered = { ok: boolean; error?: string; dialog?: Dialog | null; next?: Di
 const sameDialog = (a: Dialog, b: Dialog) => a.title === b.title && a.choices.length === b.choices.length && sameChoice(a.choices[0].label, b.choices[0].label) && a.tabs === b.tabs;
 /** words as one line: no returns (Enter would send them half-written), no control characters */
 const typedLine = (t: string) => t.replace(/[\r\n\t]+/g, " ").replace(/[\x00-\x1f\x7f]/g, "").trim().slice(0, 2000);
-async function settle(term: Term, ms = 300) { await Bun.sleep(ms); return dialogOf(await term.read()); }
+/** its screen read again and again (at once, then every 50 ms) until `ok` says what was pressed shows, or `ms` pass;
+ *  the dialog as last read. In place of fixed waits (FUN-271: Send seemed to do nothing for 2 s): a screen that draws
+ *  fast answers fast, a slow one still gets its time */
+export async function waitFor(term: Term, ok: (d: Dialog | null) => boolean, ms = 1500): Promise<Dialog | null> {
+  let d: Dialog | null = null;
+  for (const t0 = Date.now(); ; await Bun.sleep(50)) {
+    d = dialogOf(await term.read());
+    if (ok(d) || Date.now() - t0 > ms) return d;
+  }
+}
+/** a dialog drawn to its end: read until two reads agree (a question's next part draws in a few frames) */
+async function steady(term: Term, d: Dialog, ms = 600): Promise<Dialog> {
+  let was = JSON.stringify(d);
+  for (const t0 = Date.now(); Date.now() - t0 < ms; ) {
+    await Bun.sleep(60);
+    const now = dialogOf(await term.read());
+    if (!now) return d;
+    const sig = JSON.stringify(now);
+    if (sig === was) return now;
+    was = sig; d = now;
+  }
+  return d;
+}
 /** the cursor to choice `n` (or to the Submit row), a row at a time; the dialog as it is then, or null if it won't go */
 async function moveTo(term: Term, d: Dialog, n: number | "submit"): Promise<Dialog | null> {
   let now: Dialog | null = d;
@@ -112,18 +126,17 @@ async function moveTo(term: Term, d: Dialog, n: number | "submit"): Promise<Dial
     const from = now.onSubmit ? now.choices.length + 1 : now.at;
     if (!from) return null;                                   // (no cursor to count from)
     await term.key((n === "submit" ? now.choices.length + 1 : n) > from ? "down" : "up");
-    now = await settle(term, 220);
+    // (until the cursor has moved off the row it was on)
+    now = await waitFor(term, (x) => !x || (x.onSubmit ? x.choices.length + 1 : x.at) !== from, 800);
   }
   return null;
 }
 /** after the last key: the dialog gone, or a different one (the next part of a question in parts) */
 async function landed(term: Term, d: Dialog): Promise<Answered> {
-  for (const t0 = Date.now(); Date.now() - t0 < 3500; ) {
-    const now = await settle(term, 250);
-    if (!now) return { ok: true, next: null };
-    if (!sameDialog(now, d)) return { ok: true, next: (await settle(term, 250)) ?? now };
-  }
-  return { ok: false, error: "it didn't take it: answer it in its terminal", dialog: dialogOf(await term.read()) };
+  const now = await waitFor(term, (x) => !x || !sameDialog(x, d), 3500);
+  if (!now) return { ok: true, next: null };
+  if (!sameDialog(now, d)) return { ok: true, next: await steady(term, now) };
+  return { ok: false, error: "it didn't take it: answer it in its terminal", dialog: now };
 }
 
 /** Answer with words: in choice `n`'s row (a question's "Type something else", or a permission prompt's choice amended:
@@ -143,18 +156,14 @@ export async function wordsInto(d: Dialog | null, term: Term, n: number, label: 
     if (!now) return { ok: false, error: "couldn't reach that row: answer it in its terminal", dialog: dialogOf(await term.read()) };
     if (!now.choices[n - 1]?.typed) {                         // (a permission prompt's choice: open it to words)
       await term.key("tab");
-      now = await settle(term, 350);
+      now = await waitFor(term, (x) => !x || (x.at === n && !!x.choices[n - 1]?.typed), 1200);
       if (!now || now.at !== n || !now.choices[n - 1]?.typed) return { ok: false, error: "it didn't open that one to words: answer it in its terminal", dialog: now };
     }
     await term.text(text);
     // read back: the row shows what was typed (its start, on a narrow screen), and the cursor is still there
-    let back: Dialog | null = null;
-    for (const t0 = Date.now(); Date.now() - t0 < 2000; ) {
-      back = await settle(term, 250);
-      const row = back?.choices[n - 1]?.label ?? "";
-      if (back && back.at === n && (sameChoice(row, text) || norm(row).includes(norm(text).slice(0, 24)))) break;
-      back = null;
-    }
+    const shows = (x: Dialog | null) => { const row = x?.choices[n - 1]?.label ?? ""; return !!x && x.at === n && (sameChoice(row, text) || norm(row).includes(norm(text).slice(0, 24))); };
+    let back: Dialog | null = await waitFor(term, shows, 2000);
+    if (!shows(back)) back = null;
     if (!back) return { ok: false, error: "what was typed didn't show in its row: answer it in its terminal", dialog: dialogOf(await term.read()) };
     await term.key("enter");
     return landed(term, back);
@@ -177,11 +186,11 @@ export async function tickAll(d: Dialog | null, term: Term, picks: { n: number; 
     if (!picks.length && !text) return { ok: false, error: "pick at least one", dialog: d };
     let now: Dialog | null = d;
     // out of the row you type in first: a digit there would be typed
-    if (own && now.at === own.n) { await term.key("up"); now = await settle(term); if (!now || now.at === own.n) return { ok: false, error: "its cursor is in a row you type in: answer it in its terminal", dialog: now }; }
+    if (own && now.at === own.n) { await term.key("up"); now = await waitFor(term, (x) => !x || x.at !== own.n, 800); if (!now || now.at === own.n) return { ok: false, error: "its cursor is in a row you type in: answer it in its terminal", dialog: now }; }
     const want = new Set(picks.map((p) => p.n));
     for (const c of now.choices) {
       if (c === own || c.n > 9) continue;
-      if (!!c.checked !== want.has(c.n)) { await term.key(String(c.n)); now = await settle(term, 250); if (!now) break; }
+      if (!!c.checked !== want.has(c.n)) { const was = !!c.checked; await term.key(String(c.n)); now = await waitFor(term, (x) => !x || !!x.choices[c.n - 1]?.checked !== was, 800); if (!now) break; }
     }
     if (!now) return { ok: false, error: "the question went away: look at its terminal", dialog: null };
     if (now.choices.some((c) => c.n !== own?.n && c.n <= 9 && !!c.checked !== want.has(c.n))) return { ok: false, error: "the ticks didn't all take: answer it in its terminal", dialog: now };
@@ -190,7 +199,7 @@ export async function tickAll(d: Dialog | null, term: Term, picks: { n: number; 
       now = await moveTo(term, now, own.n);
       if (!now) return { ok: false, error: "couldn't reach its row to type in: answer it in its terminal", dialog: dialogOf(await term.read()) };
       await term.text(text);
-      now = await settle(term, 400);
+      now = await waitFor(term, (x) => { const rw = x?.choices[own.n - 1]; return !x || (!!rw && (sameChoice(rw.label, text) || norm(rw.label).includes(norm(text).slice(0, 24)))); }, 1500);
       const row = now?.choices[own.n - 1];
       if (!now || !row || !(sameChoice(row.label, text) || norm(row.label).includes(norm(text).slice(0, 24)))) return { ok: false, error: "what was typed didn't show: answer it in its terminal", dialog: now };
     }

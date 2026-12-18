@@ -25,10 +25,16 @@ export class Pad {
   private words = "";
   private input: HTMLInputElement | null = null;
   private busy = false;
+  // (what was sent from here, while it's being answered, FUN-271: its row lit and its Send saying "Sending…", the rest
+  // dimmed, the words left readable; null once the room says it's done. A number: that row; "many": the Submit)
+  private sent: number | "many" | null = null;
   private rows: { c: Choice; b: HTMLButtonElement }[] = [];
   private submit: HTMLButtonElement | null = null;
   /** cls: the room's look for a row ("ask-choice" in the slip, "cw-choice" in the chat) */
-  constructor(private cls: string, private onAnswer: (a: Answer, said: string) => void) {}
+  private onAnswer: (a: Answer, said: string) => void;
+  constructor(private cls: string, onAnswer: (a: Answer, said: string) => void) {
+    this.onAnswer = (a, said) => { this.sent = "picks" in a ? "many" : a.n; onAnswer(a, said); };
+  }
 
   /** Draw these choices (or keep what's drawn, with what you typed, if it's the same question and nothing changed). */
   draw(choices: Choice[], o: { multi: boolean; amend?: boolean; busy: boolean; going?: string | null }): HTMLElement {
@@ -45,6 +51,7 @@ export class Pad {
       if (own && !/^type something/i.test(own.label)) this.words = own.label;
     }
     this.sig = sig; this.busy = o.busy;
+    if (!o.busy) this.sent = null;
     // keep the line's focus and caret through the redraw (the caller puts this.el back after this returns)
     const had = this.input && document.activeElement === this.input ? [this.input.selectionStart, this.input.selectionEnd] : null;
     this.rows = []; this.submit = null; this.input = null;
@@ -59,7 +66,8 @@ export class Pad {
     const parts: HTMLElement[] = [list];
     if (o.multi) {
       const foot = el("div", "ap-foot");
-      const sub = (this.submit = el("button", "ap-send", "Submit"));
+      const sending = this.busy && this.sent === "many";
+      const sub = (this.submit = el("button", "ap-send" + (sending ? " sending" : ""), sending ? "Sending…" : "Submit"));
       sub.type = "button";
       sub.onclick = () => this.sendMany(choices);
       foot.append(sub, el("span", "ap-count"));
@@ -75,7 +83,8 @@ export class Pad {
   }
 
   private row(c: Choice, o: { multi: boolean; going?: string | null }, amend = false): HTMLElement {
-    const b = el("button", `${this.cls} ap-row` + (c.typed ? " typed" : "") + (o.going === c.label ? " going" : ""));
+    const going = o.going === c.label || (this.busy && this.sent === c.n && !o.multi);
+    const b = el("button", `${this.cls} ap-row` + (c.typed ? " typed" : "") + (going ? " going" : ""));
     b.type = "button";
     b.dataset.n = String(c.n);
     if (amend) b.dataset.amend = "1";
@@ -121,8 +130,10 @@ export class Pad {
       if (e.key === "Escape") { e.preventDefault(); if (!multi) { this.open = null; this.again(); } else inp.blur(); }
     };
     f.append(inp);
-    const send = el("button", "ap-send", "Send");
+    const sending = this.busy && this.sent === c.n;
+    const send = el("button", "ap-send" + (sending ? " sending" : ""), sending ? "Sending…" : "Send");
     send.type = "button";
+    if (sending) { inp.readOnly = true; inp.disabled = false; inp.classList.add("sent"); }
     send.onclick = () => {
       const t = this.words.trim();
       if (!t || this.busy) return;

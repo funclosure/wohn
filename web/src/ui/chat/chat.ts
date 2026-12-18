@@ -499,8 +499,11 @@ export class Chat {
     if (typeable && this.dialog === undefined) this.readScreen();
     const p = this.pending, d = this.dialog;
     const head = el("div", "cw-head");
+    // (where it's seen at once, the card's top: sending, then answered or not, FUN-271)
+    const state = this.answering ? el("span", "cw-state going", "Sending your answer…") : this.answered ? el("span", "cw-state", `✓ ${this.answered}`)
+      : this.failed ? el("span", "cw-state cw-failed", "Not answered") : null;
     head.append(el("span", "cw-dot"), el("b", "", p?.questions ? "It asks you" : p ? "It asks to go ahead" : "Waiting for you"),
-      el("span", "cw-why", p?.questions ? "" : this.waitingFor ?? ""));
+      el("span", "cw-why", p?.questions ? "" : this.waitingFor ?? ""), ...(state ? [state] : []));
     const body = el("div", "cw-body");
     // the choices: from its screen; until that's read, a single question's own options (numbered as its screen numbers
     // them; a multi-select's are ticked, and sent once its screen is read). Words and several picks: here too (FUN-190)
