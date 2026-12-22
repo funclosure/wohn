@@ -6,6 +6,7 @@ import { el } from "../common.ts";
 import { ICON } from "./icons.ts";
 import { TextMentions } from "../mention.ts";
 import { toast } from "../common.ts";
+import { SAY_MAX, tooLong } from "../../say.ts";
 import { VIDEO_TYPES, MAX_VIDEO, MAX_VIDEO_WORDS, uploadVideo, videoLine, videoThumb, type Vid } from "./videos.ts";
 
 export interface Pic { type: string; url: string; data: string }   // url: a data URL to show; data: its base64
@@ -173,6 +174,8 @@ export class Composer {
     const text = [this.input.value.replace(/\s+$/, ""), ...ready.map(videoLine)].filter(Boolean).join("\n");
     if (!text.trim() && !this.pics.length) return;
     if (this.asking && !skip) { this.askEl.hidden = false; return; }
+    // (too long: not sent, and still in the box, FUN-278)
+    if (text.length > SAY_MAX) { toast(tooLong(text.length)); return; }
     const pics = this.pics;
     this.pics = []; this.vids = []; this.input.value = ""; this.saveDraft(); this.renderPics();
     this.onSend(text.replace(/\s+$/, ""), pics, this.asking && skip);

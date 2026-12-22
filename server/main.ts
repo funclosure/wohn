@@ -1128,7 +1128,8 @@ const server = Bun.serve<WsData>({
       const said = from && from.key !== s.key ? `[From ${nameOf(from)}] ${words}` : words;
       const text = t ? `[Topic: ${t.title} (${t.id})${t.project ? `, ${t.project}` : ""}]\n${said}` : said;
       let r;
-      try { r = await sayOrHold(s, text, b.pictures); } catch (e) { return bad(String(e), 502); }
+      try { r = await sayOrHold(s, text, b.pictures); }
+      catch (e) { const m = (e as Error)?.message ?? String(e); return bad(m, /^Too long/.test(m) ? 413 : /asking you something/.test(m) ? 409 : 502); }
       if (t) {
         const who = getWorld().me?.name || "You", words = b.text.replace(/\s+/g, " ").trim();
         await topicChange(t.id, { op: "log", text: `${who} to ${nameOf(s)}: "${words.length > 200 ? words.slice(0, 199) + "…" : words}"` });
