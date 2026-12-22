@@ -26,7 +26,7 @@ switch (cmd) {
     // (its status line, as the person's statusLine command prints it, without the colours; ! amber, !! red: FUN-219)
     const sl = (s: any) => s.statusline ? `  [${s.statusline.segs.map((x: any) => x.t).join("")}${s.statusline.level === "red" ? " !!" : s.statusline.level === "amber" ? " !" : ""}]` : "";
     // (its project, FUN-225: the shelf's, or {Name ·} for one not on it)
-    const pj = (s: any) => s.project ? `  {${s.project.name}${s.project.shelf ? "" : " · not on the shelf"}}` : "";
+    const pj = (s: any) => s.project ? `  {${s.project.name}${s.project.from === "work" ? " · from its work" : s.project.from === "you" ? " · set by you" : ""}${s.project.shelf ? "" : " · not on the shelf"}}` : "";
     const r = await api("/room");
     for (const s of r.sessions) {
       const where = s.place ? `desk ${s.place.x.toFixed(2)} ${s.place.z.toFixed(2)}` : "tray";

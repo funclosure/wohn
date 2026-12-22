@@ -16,7 +16,7 @@ import { miniBlock, drawMini } from "./miniblock.ts";
 import { statusLineEl } from "./statusline.ts";
 import { modelInHead } from "./model.ts";
 import { usable, siteLink } from "./sites.ts";
-import { projChip, projSig } from "./project.ts";
+import { projChip, projSig, projectMenu } from "./project.ts";
 import { toggleLookCard, refreshLookCard, closeLookCard } from "./lookcard.ts";
 import { api, paneName, typedIn, messaged } from "../api.ts";
 import { flyToTray, stayOnDesk } from "../scene/blocks.ts";
@@ -224,9 +224,18 @@ export function refreshWindow() {
     trayB.innerHTML = (s.place ? ICON.tray : ICON.desk) + `<span class="ib-lbl">${s.place ? "Back to the tray" : "To the desk"}</span>`;
     trayB.title = s.place ? "Back to the tray" : "To the desk";
   }
-  if (projSig(s?.project) !== projShown) {
-    projShown = projSig(s?.project);
-    const n = s?.project ? projChip(s.project) : el("span");
+  // (its project; a tap sets or corrects it, FUN-274: the room's guess from its work shows as such; none: "+ Project")
+  const pjSig = `${s?.key}|${projSig(s?.project)}|${s?.project?.from ?? ""}|${s?.projectNone ? 1 : 0}|${s?.main ? 1 : 0}`;
+  if (pjSig !== projShown) {
+    projShown = pjSig;
+    const tap = (c: HTMLElement) => { const now = current ? sessionOf(current) : null; if (now) projectMenu(now, c); };
+    let n: HTMLElement = el("span");
+    if (s?.project) n = s.main ? projChip(s.project) : projChip(s.project, tap);
+    else if (s && !s.main) {
+      n = el("span", "pj-chip pj-set", "+ Project"); n.setAttribute("role", "button"); n.title = "Its project: set it";
+      n.addEventListener("mousedown", (e) => e.preventDefault());
+      n.addEventListener("click", (e) => { e.stopPropagation(); tap(n); });
+    }
     projEl.replaceWith(n); projEl = n;
   }
   const par = s?.parent;
@@ -246,7 +255,10 @@ export function refreshWindow() {
   if (s) {
     // (left out when the branch says it, or its project is that folder: FUN-225)
     const projDir = s.project?.folder.replace(/^\/Users\/[^/]+/, "~");
-    if (!s.statusline?.branch?.endsWith(last) && projDir !== home) bits.push(last);
+    // (working elsewhere than where it started, its project from its work or set: its project's folder, FUN-274)
+    const elsewhere = !!s.project?.from && !!projDir && home !== projDir && !home.startsWith(projDir + "/");
+    if (elsewhere) bits.push(projDir!.split("/").pop()!);
+    else if (!s.statusline?.branch?.endsWith(last) && projDir !== home) bits.push(last);
     // (another agent than Claude Code says which: "Codex", or "Codex · in a terminal" where Wohn only reads it)
     const other = s.agent !== "claude" ? s.agentName : null;
     bits.push(s.main ? (other ? `the room's agent · ${other}` : "the room's agent") : typedIn(s) ? other ?? "background" : other ? `${other} · in ${paneName(s)}` : `in ${paneName(s)}`);
@@ -262,7 +274,8 @@ export function refreshWindow() {
   // (what it hosts, a tap away, in a new tab, before what may be cut off at the end: FUN-222)
   for (const u of usable(s?.sites)) subEl.append(siteLink(u), " · ");
   subEl.append(bits.join(" · "));
-  subEl.title = home;
+  const pd = s?.project?.folder.replace(/^\/Users\/[^/]+/, "~");
+  subEl.title = s?.project?.from && pd && home !== pd && !home.startsWith(pd + "/") ? `started in ${home}, working in ${s.project.name} (${pd})` : home;
   if (note && note.until > Date.now()) subEl.append(el("span", "w-name-note", " · " + note.t));
   win.classList.toggle("waiting", !!s && needsYou(s));
   topicStrip(s, strip);

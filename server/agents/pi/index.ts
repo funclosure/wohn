@@ -6,6 +6,7 @@
 //
 // Wohn never carries on a session that's open in a terminal (by its process: Pi takes no lock), and every Pi it starts
 // runs with PI_SKIP_VERSION_CHECK=1 and PI_TELEMETRY=0 (the relay sets them).
+import { toolPaths } from "../../workproject.ts";
 import { lineWriter, lineReader } from "./lines.ts";
 const toRelay = lineWriter();             // (whole lines, however long: a prompt with pictures)
 import { withWohn } from "../path.ts";
@@ -279,10 +280,24 @@ async function piSetModel(s: Session, id: string, effort?: string): Promise<{ ok
   } catch (e) { return { ok: false, out: (e as Error).message }; }
 }
 
+/** the folders and files it worked in, oldest first (FUN-274): its folder, and the paths its tools named */
+async function piWorkPaths(s: Session): Promise<string[]> {
+  const file = fileOf(s);
+  if (!file) return [];
+  let r: ReturnType<typeof readFile>; try { r = readFile(file); } catch { return []; }
+  const cwd = String(r.header?.cwd ?? s.cwd), out: string[] = [cwd];
+  for (const { e } of r.entries.slice(-2000)) {
+    const blocks: any[] = Array.isArray(e.message?.content) ? e.message.content : [];
+    for (const b of blocks) if (b?.type === "toolCall") { out.push(cwd, ...toolPaths(b.arguments, cwd)); }
+  }
+  return out;
+}
+
 export const pi: AgentAdapter = {
   id: "pi",
   name: "Pi",
   worktree: /$^/,                                  // (Pi has no worktrees of its own)
+  workPaths: piWorkPaths,                          // (FUN-274)
   models: { now: piModelNow, can: (s) => s.kind === "protocol" && !!relayOf(idOf(s)), list: piModels, set: piSetModel },   // (FUN-265)
   can(s: Session): Can {
     const live = s.kind === "protocol";

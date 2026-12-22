@@ -1,7 +1,8 @@
 // Talking to Wohn's local server (server/main.ts).
 export type Status = "busy" | "waiting" | "idle" | "asleep";
 /** a session's project (FUN-225): the shelf's (shelf: its id), or its git repository's, not on the shelf */
-export interface Project { name: string; folder: string; shelf?: string; icon?: boolean }
+// from: where the room took it from, when not its folder: its work (FUN-274), or the person's own choice
+export interface Project { name: string; folder: string; shelf?: string; icon?: boolean; from?: "work" | "you" }
 /** What Wohn can do with a session (server/agents/types.ts Can, docs/48 §4): the page shows only what's here. */
 export interface Can {
   read: boolean;
@@ -26,7 +27,9 @@ export interface Session {
   /** its status line (FUN-219): the person's statusLine command run on it, its colours as data */
   statusline?: StatusLine;
   sites?: string[];
-  project?: Project;                                    // (what it hosts, the tailnet's first: FUN-222)
+  project?: Project;
+  projectNone?: true;                    // its project set to none by the person (FUN-274)
+  projectsSeen?: Project[];              // the projects its work went into, most first (FUN-274)                                    // (what it hosts, the tailnet's first: FUN-222)
   ask?: Ask;                     // what it waits on, while it waits (server/sessions.ts askOf)
   posed?: Posed[];               // what it asks with `wohn ask`, and carries on meanwhile (ui/asks.ts)
   doing?: Doing;                 // its own line of what it's doing (FUN-181, `wohn doing`)
@@ -138,6 +141,7 @@ export const api = {
   tryIt: (id: string, dir?: string) => call<{ ok: boolean; path?: string; kind?: string; name?: string | null; trust?: string; missing?: { what: string; how?: string }[] }>("/playground/try", { id, ...(dir ? { dir } : {}) }),
   models: (key: string) => call<{ now: SessionModel | null; can: boolean; models: ModelChoice[] }>(`/models?key=${encodeURIComponent(key)}`),
   setModel: (key: string, id: string, effort?: string) => call<{ ok: boolean; out: string; next?: boolean; restart?: boolean }>("/model", { key, id, ...(effort ? { effort } : {}) }),
+  setProject: (key: string, folder: string | null) => call<{ ok: boolean; project: Project | null }>("/project", { key, folder }),
   start: (name: string, cwd: string) => call<{ ok: boolean; trust?: string; out?: string }>("/new", { name, cwd }),
   dress: (b: Record<string, string>) => call<{ design: Design; bad: string[] }>("/dress", b),
   startMain: () => call<{ ok: boolean; note?: string }>("/main/start", {}),

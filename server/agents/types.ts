@@ -122,6 +122,8 @@ export interface AgentAdapter {
      *  rename, so its block stays; set() isn't used */
     byRestart?: boolean;
   };
+  /** the folders and files its session worked in, oldest first: its project when it started in none (FUN-274) */
+  workPaths?(s: Session): Promise<string[]>;
   /** a line under each session, as the person's own status line has it (Claude Code's statusLine: FUN-219) */
   statusLines?: {
     step(list: Session[], onChange: () => void): Promise<void>;

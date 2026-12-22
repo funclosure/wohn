@@ -41,3 +41,38 @@ The person, of a project off the shelf: it does have an icon.
     candidate.
   - Another: `public/icon-512.png`, not the build's copy in `dist-own/`.
   - The six on the shelf are unchanged.
+
+## From its work, when its folder is in none (FUN-274, 2026-12-22)
+
+A session started in the home folder and working in a project showed no project: its window said only "~ · in a
+Rex pane", and the person couldn't tell which project it was about. The room takes the project from its folder, and
+the home folder is in none.
+
+- **The guess (`server/workproject.ts`):** each agent's adapter gives the folders and files its session worked in,
+  oldest first (`workPaths`):
+  - Claude Code: each step's `cwd` in its transcript's last 1.5 MB, the files its tools read and wrote, and the
+    folder a Bash command `cd`s into (`server/agents/claude/work.ts`).
+  - Codex: each command's folder and where it went; each file it changed.
+  - Pi: its folder for each tool call, and the paths the call names.
+
+  Each path is taken to its project, if it's in one. The paths in no project (the home folder's 272 entries, say)
+  don't count either way. Of the last 400 paths, the most recent count three times the oldest.
+- **When a project wins:** at least five hits and 60% of the weight. With no clear winner, none.
+- **Steady:** the one shown stays while it keeps 30% of the weight, so one look into another repository doesn't change
+  it; another takes over only with the clear lead.
+- **When it runs:** worked out in the room's loop every 20 s, only for sessions whose folder is in no project; the
+  transcript is read again only when it has grown.
+- **Showing it:** the session's `project` carries `from: "work"`, and shows wherever a project does: the window's head,
+  the block's tag, the sessions list, the hover card, ⌘K, `wohn ls` ("· from its work"). In the head its name is
+  underlined, dotted, as a guess. The status line names the project's folder instead of the start folder, and its
+  hover says "started in ~, working in <project> (<folder>)".
+- **The person's word wins:** a tap on the head's chip opens a menu:
+  - the projects its work went into, most first, then the others the room knows;
+  - None;
+  - "As the room finds it", which takes their choice back;
+  - the project's card.
+
+  A session with no project shows "+ Project" there instead. The choice is kept per session line in `state.json`
+  (`projectFor`: a folder or "none"), set with `POST /api/project {key, folder}` (null takes it back), and it wins
+  over the guess.
+- **Not in the room's agent's window:** its project is the room's own.

@@ -54,7 +54,8 @@ import { loadInk, inkRoute, inkAll, onInkChange } from "./ink.ts";
 import { mkdirSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { buildNow, newsSince } from "./build.ts";
 import { stepSites, sitesFor } from "./sites.ts";
-import { projectOf } from "./projects.ts";
+import { projectOf, niceName, type Project } from "./projects.ts";
+import { guessFrom, seenIn } from "./workproject.ts";
 import { playOpen, playMessage, playClose, type PlayWs } from "./play.ts";
 import { withPictures, pictureAt } from "./inline.ts";
 import { playgroundNow, refreshPlayground, cloneDir, cloneUrl, gameDir, freePort, PLAYGROUND_DEFAULT } from "./playground.ts";
@@ -70,7 +71,7 @@ const dist = process.env.WOHN_DIST ?? `${import.meta.dir}/../web/dist`;   // (WO
 await loadWorld();
 // the room's folder kept in git (FUN-208): made a repository the first time, then each change to the room a commit
 await ensureHome();
-knownProjects(() => [...sessions, ...asleep].map((s) => projectOf(s.cwd)?.name ?? "").filter(Boolean));   // (topics name them so: FUN-228)
+knownProjects(() => [...sessions, ...asleep].map((s) => projectFor(s)?.name ?? "").filter(Boolean));   // (topics name them so: FUN-228)
 if (keepShelf()) await commit("Shelf: as it was", ["shelf.json"]);
 onRoomChange((m) => commit(m, ["room.json"], { fold: 10_000, describe: (a, b) => whatChanged(JSON.parse(a), JSON.parse(b)) }));   // (the same part picked again within 10 s: one change)
 watchHome(async () => { const m = await reloadRoom(); if (m) { await commit(m, ["room.json"]); publish(true); } });   // (room.json edited by hand: FUN-211)
@@ -142,7 +143,10 @@ function room() {
       ...(asks.has(s.key) ? { ask: asks.get(s.key) } : {}),
       ...(statusLineOf(s.key) ? { statusline: statusLineOf(s.key) } : {}),
       ...(sitesFor(s.cwd).length ? { sites: sitesFor(s.cwd) } : {}),    // (what it hosts: FUN-222)
-      ...(s !== main && projectOf(s.cwd) ? { project: projectOf(s.cwd) } : {}),   // (its project, but the room's agent's: FUN-225)
+      ...(s !== main && projectFor(s) ? { project: projectFor(s)! } : {}),
+      ...(s !== main && getWorld().projectFor?.[lineOf(s)] === "none" ? { projectNone: true } : {}),   // (set to none by the person: FUN-274)
+      // (the projects its work went into, for the person to pick from when setting it: FUN-274)
+      ...(s !== main && workGuess.get(s.key)?.seen.length ? { projectsSeen: workGuess.get(s.key)!.seen.map((f) => projectOf(f)).filter((x): x is Project => !!x) } : {}),   // (its project, but the room's agent's: FUN-225; from its work, FUN-274)
       ...(w.doing?.[s.key] ? { doing: w.doing[s.key] } : {}),
       ...(posedOf(s.key).length ? { posed: posedOf(s.key).map(({ key: _k, ...q }) => q) } : {}),   // (what it asks with `wohn ask`)
       ...(lookOf(s, s === main ? w.main.name : renames.get(s.key) ?? s.name) ? { look: lookOf(s, s === main ? w.main.name : renames.get(s.key) ?? s.name) } : {}),
@@ -223,6 +227,7 @@ async function poll() {
     publish();
     // (each one's status line, the person's own command run on it, when its transcript changed: FUN-219)
     void stepStatusLines([...sessions, ...asleep], () => publish());
+    void stepWorkProjects();
     void stepSites(() => publish());                     // (the sites they host, once a minute: FUN-222)
   } catch (e) { console.error("wohn: listing sessions failed:", e); return; }
   // remember the main session's conversation, so starting it again carries on from there
@@ -723,6 +728,40 @@ async function startTheMain() {
 
 // A session by its key, id or name, or by the start of one (what `wohn ls` shows: 8 characters, a name cut short with
 // "…"), as long as only one session starts that way
+// ---------- a session's project from its work (FUN-274): when its folder is in none, from where it works ----------
+// (server/workproject.ts; each agent's adapter gives its paths). The person's own choice, from the window's head, wins.
+const workGuess = new Map<string, { folder: string | null; at: number; seen: string[] }>();
+let workStepping = false;
+async function stepWorkProjects() {
+  if (workStepping) return;
+  workStepping = true;
+  try {
+    let changed = false;
+    for (const s of [...sessions, ...asleep]) {
+      if (inMain(s) || projectOf(s.cwd)) continue;
+      const was = workGuess.get(s.key);
+      if (was && Date.now() - was.at < 20_000) continue;
+      const paths = await agentOf(s).workPaths?.(s).catch(() => [] as string[]) ?? [];
+      const of = (p: string) => projectOf(p)?.folder ?? null;
+      const folder = guessFrom(paths, of, was?.folder ?? null), seen = seenIn(paths, of);
+      workGuess.set(s.key, { folder, at: Date.now(), seen });
+      if (folder !== (was?.folder ?? null) || seen.join() !== (was?.seen ?? []).join()) changed = true;
+    }
+    for (const k of workGuess.keys()) if (![...sessions, ...asleep].some((s) => s.key === k)) workGuess.delete(k);
+    if (changed) publish();
+  } finally { workStepping = false; }
+}
+/** a session's project: the person's choice; else its folder's; else its work's (marked so) */
+function projectFor(s: Session): (Project & { from?: "work" | "you" }) | null {
+  const o = getWorld().projectFor?.[lineOf(s)];
+  if (o === "none") return null;
+  if (o) return { ...(projectOf(o) ?? { name: niceName(o), folder: o }), from: "you" };
+  const p = projectOf(s.cwd);
+  if (p) return p;
+  const g = workGuess.get(s.key)?.folder, q = g ? projectOf(g) : null;
+  return q ? { ...q, from: "work" } : null;
+}
+
 /** what a # or @ can name (FUN-251): every topic, open or closed, and every session, awake or asleep, with a line
  *  for each that says enough to act on */
 function referables(): Referable[] {
@@ -1320,6 +1359,21 @@ const server = Bun.serve<WsData>({
       const r = await m.set(s, b.id, typeof b.effort === "string" && b.effort ? b.effort : undefined);
       if (r.ok) setTimeout(() => publish(true), 300);
       return Response.json(r, { status: r.ok ? 200 : 409 });
+    }
+    // ---------- a session's project, set by the person (FUN-274): a folder, "none", or null for the room's own ----------
+    if (p === "/api/project" && req.method === "POST") {
+      const b = await json(req), s = find(b.key);
+      if (!s) return bad("no such session", 404);
+      const w = getWorld(), line = lineOf(s);
+      if (b.folder === null || b.folder === undefined || b.folder === "") { if (w.projectFor) delete w.projectFor[line]; }
+      else if (b.folder === "none") w.projectFor = { ...(w.projectFor ?? {}), [line]: "none" };
+      else {
+        const f = typeof b.folder === "string" ? resolvePath(b.folder.replace(/^~(?=\/|$)/, process.env.HOME ?? "~")) : "";
+        if (!f || !existsSync(f)) return bad("no such folder");
+        w.projectFor = { ...(w.projectFor ?? {}), [line]: projectOf(f)?.folder ?? f };
+      }
+      await saveWorld(); publish(true);
+      return Response.json({ ok: true, project: projectFor(s) });
     }
     // ---------- the Playground (FUN-262): things to try, from their own repo (server/playground.ts) ----------
     if (p === "/api/playground" && req.method !== "POST") {

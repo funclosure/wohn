@@ -4,6 +4,7 @@
 // anyone to change their Codex settings. Without a daemon, a session started from the room runs on an app-server of
 // Wohn's own (started then, not before). What a thread asks (approve a command, a file change; a question) comes to
 // Wohn as a request and is answered by replying to it: nothing is read off a screen.
+import { toolPaths } from "../../workproject.ts";
 import { withWohn } from "../path.ts";
 import { existsSync, readFileSync } from "node:fs";
 import { homedir } from "node:os";
@@ -213,7 +214,20 @@ async function codexSetModel(s: Session, id: string, effort?: string): Promise<{
   return { ok: true, out: `${nameOfModel(id)} from its next turn`, next: true };
 }
 
+/** the folders and files it worked in, oldest first (FUN-274): each command's folder and where it went, each file it changed */
+async function codexWorkPaths(s: Session): Promise<string[]> {
+  const list = await itemsOf(idOf(s)).catch(() => [] as Entry[]);
+  const out: string[] = [];
+  for (const { item: it } of list.slice(-2000)) {
+    const cwd = typeof it?.cwd === "string" ? it.cwd : s.cwd;
+    if (it?.type === "commandExecution") out.push(cwd, ...toolPaths({ command: it.command }, cwd));
+    else if (it?.type === "fileChange") for (const c of it.changes ?? []) { if (typeof c?.path === "string") out.push(...toolPaths({ path: c.path }, cwd)); }
+  }
+  return out;
+}
+
 export const codex: AgentAdapter = {
+  workPaths: codexWorkPaths,                       // (FUN-274)
   models: { now: codexModelNow, can: (s) => threads.has(idOf(s)), list: () => codexModels(), set: codexSetModel },   // (FUN-265)
   id: "codex",
   name: "Codex",

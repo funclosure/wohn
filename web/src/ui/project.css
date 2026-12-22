@@ -24,3 +24,19 @@
 .pj-offer.with-topics .pj-add { justify-self: start; margin-top: 4px; }
 .pj-offer.with-topics { grid-template-columns: minmax(0, 1fr); }
 .pj-offer .shelf-row { min-width: 0; }
+
+/* a session's project from its work (FUN-274): its chip underlined, dotted, as a guess; "+ Project" when it has none */
+.pj-chip.pj-work .pj-name { text-decoration: underline dotted color-mix(in srgb, currentColor 50%, transparent); text-underline-offset: 3px; }
+.pj-chip.pj-set { color: var(--w-quiet); font-size: 12.5px; cursor: pointer; }
+.pj-chip.pj-set:hover { color: var(--w-ink); }
+.pj-menu { position: fixed; z-index: 40; min-width: 220px; max-width: 320px; max-height: min(420px, 70vh); overflow-y: auto; padding: 6px; border-radius: 12px;
+  background: var(--w-card); box-shadow: var(--w-shadow); font: 13px/1.35 var(--w-ui); color: var(--w-ink); }
+.pj-menu[hidden] { display: none; }
+.pj-mhead { padding: 4px 8px 6px; font-size: 11.5px; font-weight: 600; color: var(--w-quiet); }
+.pj-mrow { display: flex; align-items: center; gap: 6px; width: 100%; padding: 5px 8px; border: 0; border-radius: 8px; background: none; color: inherit;
+  font: inherit; text-align: left; cursor: pointer; }
+.pj-mrow:hover { background: var(--w-lamp-soft); }
+.pj-mrow.on { font-weight: 650; }
+.pj-mtick { width: 14px; flex: none; color: var(--w-lamp-ink); font-weight: 700; }
+.pj-mlab { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.pj-mauto, .pj-mcard { color: var(--w-quiet); border-top: 1px solid var(--w-line); border-radius: 0 0 8px 8px; margin-top: 2px; }
