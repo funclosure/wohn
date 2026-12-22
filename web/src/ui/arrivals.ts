@@ -51,7 +51,6 @@ export function renderArrivals(sessions: Session[]) {
     if (!node) { node = make(s); slips.set(s.key, node); }
     node.style.order = String(-150 + i);                  // (over the links, under a new version's slip; oldest first)
     node.querySelector(".arr-name")!.textContent = s.name;
-    node.querySelector<HTMLElement>(".arr-by")!.hidden = s.arriving!.by !== "agent";
   });
   for (const s of now) known.add(s.key);
   firstSeen = false;
@@ -62,11 +61,9 @@ function make(s: Session): HTMLElement {
   node.setAttribute("role", "listitem");
   node.dataset.key = s.key;
   const row = el("div", "ask-row shown-row");
-  const title = el("span", "shown-title");
-  title.append(el("b", "arr-name", s.name), document.createTextNode(" is new"));
-  const what = el("span", "ask-what arr-what", "put it on your desk");
-  const by = el("span", "arr-by", " · a spot's suggested");
-  what.append(by);
+  // (one line: its name, "is new"; the buttons say the rest)
+  const title = el("span", "shown-title arr-title");
+  title.append(el("b", "arr-name", s.name), el("span", "arr-is", " is new"));
   const go = el("button", "go", "Put it there"), leave = el("button", "arr-leave", "Leave it in the tray");
   go.type = leave.type = "button";
   go.title = "On the desk, at the outline it shows (or drag the block anywhere)";
@@ -74,7 +71,7 @@ function make(s: Session): HTMLElement {
   leave.setAttribute("aria-label", `Leave ${s.name} in the tray`);
   go.onclick = () => void putItThere(s.key);
   leave.onclick = () => void leaveIt(s.key);
-  row.append(el("span", "shown-src s-new", "New"), title, what, leave, go);
+  row.append(el("span", "shown-src s-new", "New"), title, leave, go);
   node.append(row);
   host.append(node);
   host.hidden = false;

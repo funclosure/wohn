@@ -188,7 +188,9 @@ function hitAt(x: number, y: number) {
   ray.setFromCamera(ndc, camera);
   // (a part dressed away, as a clock taken down, is hidden, not gone; a door faded to a ghost, between the camera and
   // you, is looked past)
-  return ray.intersectObjects(pickables, false).find((h) => h.object.visible && !h.object.parent?.userData.faded) ?? null;
+  const hits = ray.intersectObjects(pickables, false).filter((h) => h.object.visible && !h.object.parent?.userData.faded);
+  // (a new block waiting at the tray's edge is small and sits behind the big ones' reach: under the pointer, it wins)
+  return hits.find((h) => { const b = h.object.userData.block as Block | undefined; return !!b && isArriving(b); }) ?? hits[0] ?? null;
 }
 function onDesk(x: number, y: number) {
   ndc.set((x / innerWidth) * 2 - 1, -(y / innerHeight) * 2 + 1);

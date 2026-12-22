@@ -23,7 +23,7 @@ import { messaged, type Session, type Status } from "../api.ts";
 import { colorOf } from "./look.ts";
 import { projIcon, saysProject, projSig } from "../ui/projicon.ts";
 import { settle, blockR, type Disc } from "../desk.ts";
-import { behindMe } from "./me.ts";
+import { behindMe, behindMyHead } from "./me.ts";
 
 export const BW = 0.13, BH = 0.1, BD = 0.11;
 const SW = 0.088, SH = 0.06, BR = 0.02;
@@ -216,7 +216,7 @@ export interface Block {
   leaving?: { k: number; from: THREE.Vector3; done: () => void; fs?: number };
   /** new, at the tray's edge (FUN-279): its slot there; when it came in (this page's clock) and whether it hops in;
    *  the soft glow under it; the outline of the spot suggested for it on the desk */
-  arr?: { slot: THREE.Vector3; t0: number; hop: boolean; fade: boolean; old: boolean; halo: THREE.Mesh; mark: THREE.Mesh; suggest: THREE.Vector3 };
+  arr?: { slot: THREE.Vector3; t0: number; hop: boolean; fade: boolean; old: boolean; halo: THREE.Mesh; mark: THREE.Mesh; aura: THREE.Sprite; suggest: THREE.Vector3; light?: number; said?: string; room?: THREE.Vector3; agent?: boolean; checks?: number };
   /** put on the desk from there: its flight (0 to 1) and setting down, then "<name> is here" for a moment */
   landing?: { k: number; from: THREE.Vector3; fromScale: number; to: THREE.Vector3; down: number };
   hereUntil?: number; here?: HTMLDivElement;
@@ -431,6 +431,7 @@ export function stepBlocks(dt: number) {
     bm.emissive.copy(b.hue); bm.emissiveIntensity = b.level * 2.1;
     bm.color.lerpColors(BTN_OFF, BTN_LIT, Math.min(1, b.level * 2.5));
     b.glow.color.copy(b.hue); b.glow.intensity = b.level * 0.1;
+    if (b.arr?.light && !b.dragging) { b.glow.color.lerp(ARRIVE_C, 0.8); b.glow.distance = 0.5; b.glow.intensity = Math.max(b.glow.intensity, b.arr.light); }
     b.press = Math.max(0, b.press - dt * 5);
     b.btn.position.y = BH + 0.004 - 0.003 * Math.sin(Math.min(1, b.press) * Math.PI);
     b.tag.classList.toggle("dim", st === "idle" || st === "asleep");
@@ -628,10 +629,21 @@ export function placeTags() {
 // outline on the desk, in its colour. Tapped (or Put it there), it flies there in an arc and sets down with weight: a
 // squash, a rebound, a ring of dust, and "<name> is here" over it for a few seconds. One that came while no page was
 // open is just there, glowing more quietly, as one that has waited half a minute does. Reduced motion: no hop, a fade.
-const ARR = { s: 0.62, max: 6, hopS: 0.95, quietS: 30 };
-const slotOf = (i: number) => new THREE.Vector3(TRAY.x + ((i % 3) - 1) * 0.105, TRAY_TOP, TRAY.z + TRAY.d / 2 - 0.05 - Math.floor(i / 3) * 0.095);
-const haloGeo = new THREE.PlaneGeometry(0.21, 0.21).rotateX(-Math.PI / 2);
-const ARRIVE_C = new THREE.Color(0xffc067), MARK_LIGHT = new THREE.Color(0xfff6e6);
+const ARR = { s: 0.72, max: 6, hopS: 0.95, quietS: 30, lift: 0.03 };
+const slotOf = (i: number) => new THREE.Vector3(TRAY.x + ((i % 3) - 1) * 0.108, TRAY_TOP, TRAY.z + TRAY.d / 2 - 0.05 - Math.floor(i / 3) * 0.095);
+const haloGeo = new THREE.PlaneGeometry(0.26, 0.26).rotateX(-Math.PI / 2);
+const ARRIVE_C = new THREE.Color(0xffb04a), MARK_LIGHT = new THREE.Color(0xfff2dc);
+/** the spot suggested on the desk: a soft warm patch, its edge a clear rounded line, a little larger than the block */
+const suggestTex = canvasTex(160, 160, (g, w, h) => {
+  const ix = w * (1 - BW / FOOT.w) / 2, iz = h * (1 - BD / FOOT.d) / 2, x = ix - 8, y = iz - 8, rw = w - 2 * x, rh = h - 2 * y;
+  const f = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w * 0.55);
+  f.addColorStop(0, "rgba(255,255,255,0.5)"); f.addColorStop(1, "rgba(255,255,255,0.12)");
+  g.fillStyle = f; g.beginPath(); g.roundRect(x, y, rw, rh, 20); g.fill();
+  g.shadowColor = "rgba(255,255,255,0.9)"; g.shadowBlur = 10;
+  g.strokeStyle = "rgba(255,255,255,1)"; g.lineWidth = 8; g.beginPath(); g.roundRect(x, y, rw, rh, 20); g.stroke();
+});
+const suggestGeo = new THREE.PlaneGeometry(FOOT.w * 1.35, FOOT.d * 1.35).rotateX(-Math.PI / 2);
+const spotGlowGeo = new THREE.PlaneGeometry(0.3, 0.3).rotateX(-Math.PI / 2);
 /** what the page does when one comes in (a chime, a word for a screen reader) and when it's set down */
 export const arrivalHooks: { came: (s: Session) => void; landed: (s: Session) => void } = { came: () => {}, landed: () => {} };
 /** the keys being put on the desk (or left in the tray) by this page: not drawn as arriving again meanwhile */
@@ -646,21 +658,68 @@ function arrivalOf(b: Block, s: Session, i: number, fresh: boolean) {
     const recent = Date.now() - s.arriving!.at < 20_000;
     const halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ map: glowTex, color: ARRIVE_C, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     halo.renderOrder = 1; scene.add(halo);
-    const mark = new THREE.Mesh(footGeo, new THREE.MeshBasicMaterial({ map: landTex, color: new THREE.Color(colorOf(s)).lerp(MARK_LIGHT, 0.45), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    const mark = new THREE.Mesh(suggestGeo, new THREE.MeshBasicMaterial({ map: suggestTex, color: new THREE.Color(colorOf(s)).lerp(MARK_LIGHT, 0.35), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }));
     mark.renderOrder = 1; scene.add(mark);
-    b.arr = { slot: slot.clone(), t0: performance.now(), hop: fresh && recent && !still.matches, fade: fresh && recent && still.matches, old: !recent || !fresh, halo, mark, suggest: sg.clone() };
+    // (a soft light on the desk round the spot, so it's found at a glance from the chair)
+    const spot = new THREE.Mesh(spotGlowGeo, new THREE.MeshBasicMaterial({ map: glowTex, color: ARRIVE_C, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 }));
+    mark.add(spot); spot.position.y = -0.0002;
+    // (a warm glow round the block itself, as if it brought its own light)
+    const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: ARRIVE_C, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    aura.scale.setScalar(0.24); aura.renderOrder = 2; scene.add(aura);
+    b.arr = { slot: slot.clone(), t0: performance.now(), hop: fresh && recent && !still.matches, fade: fresh && recent && still.matches, old: !recent || !fresh, halo, mark, aura, suggest: sg.clone() };
     b.group.scale.setScalar(ARR.s);
     b.at.copy(slot); b.want.copy(slot);
     if (b.arr.fade) fadeTo(b, 0);
     if (fresh && recent) arrivalHooks.came(s);
   }
-  b.arr.slot.copy(slot); b.arr.suggest.copy(sg);
-  b.arr.mark.position.set(sg.x, TOP + 0.0007, sg.z); b.arr.mark.rotation.set(0, yawTo(sg.x, sg.z), 0);
+  b.arr.slot.copy(slot);
+  // (the room's spot, unless the person can't see it from where they sit, behind their own head: then the nearest free
+  // one they can. Worked out again only when the room's changes, so it doesn't wander as the view turns)
+  const said = `${sg.x},${sg.z}`;
+  if (b.arr.said !== said) { b.arr.said = said; b.arr.room = sg.clone(); b.arr.agent = s.arriving!.by === "agent"; b.arr.suggest.copy(b.arr.agent ? sg : seenSpot(b, sg)); }
+  const at = b.arr.suggest;
+  b.arr.mark.position.set(at.x, TOP + 0.0007, at.z); b.arr.mark.rotation.set(0, yawTo(at.x, at.z), 0);
   if (!b.dragging) b.want.copy(slot);
+}
+const seenV = new THREE.Vector3(), camV = new THREE.Vector3(), seenRay = new THREE.Raycaster();
+/** whether a spot on the desk is out of sight from where the person looks: behind their own head, or behind a block */
+function outOfSight(x: number, z: number): boolean {
+  camera.getWorldPosition(camV);
+  const bodies = [...blocks.values()].filter((o) => !o.arr && !o.landing).map((o) => o.body);
+  const covered = (px: number, pz: number, h: number) => {
+    seenV.set(px, TOP + h, pz);
+    if (behindMe(seenV) || behindMyHead(seenV, 1.1)) return true;
+    seenRay.set(camV, seenV.clone().sub(camV).normalize()); seenRay.far = seenV.distanceTo(camV) - 0.01;
+    return seenRay.intersectObjects(bodies, true).length > 0;
+  };
+  // (its middle, and the outline's four corners: hidden if the middle is, or two corners)
+  if (covered(x, z, 0.004) || covered(x, z, 0.03)) return true;
+  const hx = FOOT.w * 0.6, hz = FOOT.d * 0.6;
+  let n = 0;
+  for (const [dx, dz] of [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]]) if (covered(x + dx, z + dz, 0.004) && ++n >= 2) return true;
+  return false;
+}
+function seenSpot(b: Block, sg: THREE.Vector3): THREE.Vector3 {
+  const hidden = outOfSight;
+  if (!hidden(sg.x, sg.z)) return sg.clone();
+  // (the other new ones' spots kept clear by their whole outline, a little larger than a block)
+  const taken = [...others(b), ...[...blocks.values()].filter((o) => o !== b && o.arr?.said).map((o) => ({ x: o.arr!.suggest.x, z: o.arr!.suggest.z, r: blockR(false) * 1.5 }))];
+  let best: THREE.Vector3 | null = null, bestD = Infinity;
+  for (const z of [-0.84, -0.68, -0.5, -0.36]) for (const x of [-0.72, -0.6, -0.45, -0.25, -0.05, 0.15, 0.35, 0.55, 0.7]) {
+    if (x > 0.3 && z > -0.42) continue;                      // (the room's agent's corner, by your right hand: as the room's own)
+    const p = settle({ x, z }, blockR(false), taken, lampKind);
+    if ((p.x > 0.3 && p.z > -0.42) || hidden(p.x, p.z)) continue;
+    // (near the room's spot, in the middle rows, big enough to see; one the desk had to push far is less good)
+    const d = Math.hypot(p.x - sg.x, p.z - sg.z) + 0.6 * Math.abs(p.z + 0.55) + 2 * Math.hypot(p.x - x, p.z - z);
+    if (d < bestD) { bestD = d; best = new THREE.Vector3(p.x, TOP, p.z); }
+  }
+  return best ?? sg.clone();
 }
 function dropArr(b: Block) {
   if (!b.arr) return;
-  for (const m of [b.arr.halo, b.arr.mark]) { scene.remove(m); (m.material as THREE.Material).dispose(); }
+  for (const m of [b.arr.halo, b.arr.mark, b.arr.aura]) { scene.remove(m); (m.material as THREE.Material).dispose(); }
+  ((b.arr.mark.children[0] as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose();
+  b.foot.position.y = 0.0006; b.glow.distance = 0.35;
   if (b.arr.fade) fadeTo(b, 1);
   b.arr = undefined;
   b.tag.classList.remove("arriving");
@@ -678,7 +737,13 @@ function fadeTo(b: Block, k: number) {
 }
 function stepArrival(b: Block, t: number) {
   const A = b.arr!, age = (performance.now() - A.t0) / 1000;
-  b.at.lerp(A.slot, 0.12);                                // (sliding along when one before it is placed)
+  b.at.lerp(A.slot, 0.12);
+  // (its spot looked at again now and then: one that's come to be hidden, behind you as you're drawn or the view turns,
+  // goes to the nearest one in sight; one in sight stays put)
+  if (!A.agent && A.room && (A.checks = (A.checks ?? 0) + 1) % 30 === 0 && outOfSight(A.suggest.x, A.suggest.z)) {
+    A.suggest.copy(seenSpot(b, A.room));
+    A.mark.position.set(A.suggest.x, TOP + 0.0007, A.suggest.z); A.mark.rotation.set(0, yawTo(A.suggest.x, A.suggest.z), 0);
+  }                                // (sliding along when one before it is placed)
   // the hop: down from above the tray's back, a small bounce, a squash where it touches
   let y = 0, z = 0, sq = 0;
   if (A.hop && age < ARR.hopS) {
@@ -689,22 +754,29 @@ function stepArrival(b: Block, t: number) {
   // then it lifts a little, and breathes there; quieter once it has waited a while
   const quiet = A.old || age > ARR.quietS, on = A.hop ? Math.min(1, Math.max(0, (age - 0.6) / 0.7)) : A.fade ? Math.min(1, age / 0.6) : 1;
   const ease = on * on * (3 - 2 * on), breath = still.matches ? 0.5 : 0.5 - 0.5 * Math.cos((t * 2 * Math.PI) / 2.8);
-  const lift = ease * ((quiet ? 0.005 : 0.011) + (still.matches ? 0 : (quiet ? 0.001 : 0.0022) * (breath * 2 - 1)));
+  const lift = ease * ((quiet ? 0.6 : 1) * ARR.lift + (still.matches ? 0 : (quiet ? 0.0015 : 0.004) * (breath * 2 - 1)));
   b.group.position.set(b.at.x, b.at.y + y + lift, b.at.z + z);
+  b.foot.position.y = 0.0006 - (y + lift) / ARR.s;                 // (its shadow stays on the tray, under it)
   b.group.scale.set(ARR.s * (1 + 0.09 * sq), ARR.s * (1 - 0.16 * sq), ARR.s * (1 + 0.09 * sq));
   faceChair(b);
-  b.foot.visible = y < 0.012;
+  b.foot.visible = true;
   if (A.fade) { const k = Math.min(1, age / 0.6); fadeTo(b, k); if (k >= 1) A.fade = false; }
   const hm = A.halo.material as THREE.MeshBasicMaterial;
   hm.opacity = (A.hop ? Math.min(1, age / 0.5) : on) * (quiet ? 0.2 + 0.06 * breath : 0.42 + 0.24 * breath);
   A.halo.visible = true; A.halo.position.set(b.at.x, TRAY_TOP + 0.0009, b.at.z); A.halo.scale.setScalar(0.94 + 0.1 * breath);
+  const am = A.aura.material as THREE.SpriteMaterial, glowIn = A.hop ? Math.min(1, age / 0.5) : on;
+  am.opacity = glowIn * (quiet ? 0.22 + 0.06 * breath : 0.4 + 0.2 * breath);
+  A.aura.position.set(b.group.position.x, b.group.position.y + BH * ARR.s * 0.5, b.group.position.z); A.aura.visible = true;
+  A.aura.scale.setScalar(0.22 + 0.03 * breath);
+  A.light = glowIn * (quiet ? 0.08 : 0.16 + 0.06 * breath);      // (its own light, warm: set after its state's, in stepBlocks)
   const mm = A.mark.material as THREE.MeshBasicMaterial;
-  mm.opacity = on * (quiet ? 0.3 : 0.42 + 0.2 * breath); A.mark.visible = true;
+  mm.opacity = on * (quiet ? 0.65 : 0.8 + 0.18 * breath); A.mark.visible = true;
+  ((A.mark.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = on * (quiet ? 0.22 : 0.3 + 0.18 * breath);
 }
 /** held, from the tray's edge: full size over the desk, small again over the tray */
 function stepCarried(b: Block, dt: number) {
   const want = overTray ? ARR.s : 1, sc = b.group.scale.x + (want - b.group.scale.x) * Math.min(1, dt * 10);
-  b.group.scale.setScalar(sc); b.arr!.halo.visible = false;
+  b.group.scale.setScalar(sc); b.arr!.halo.visible = false; b.arr!.aura.visible = false;
 }
 /** off the tray's edge to `to`, in an arc, growing to its size; then set down with weight */
 function landOn(b: Block, to: THREE.Vector3) {

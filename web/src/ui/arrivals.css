@@ -1,13 +1,12 @@
 /* A new session's slip (FUN-279): as a link's, with a warm "New" chip, Put it there, and a quieter Leave it in the tray. */
 .shown-src.s-new { background: #fbe9c8; color: #9a5a08; }
-.ask.arrival .arr-what { flex: 0 1 auto; }
-.ask.arrival .arr-by { color: color-mix(in srgb, var(--ink-c) 55%, transparent); }
+.ask.arrival .arr-title { white-space: nowrap; max-width: 260px; }
 .ask.arrival .arr-leave { flex: none; margin-left: 6px; padding: 3px 8px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 12px;
   color: color-mix(in srgb, var(--ink-c) 62%, transparent); cursor: pointer; }
 .ask.arrival .arr-leave:hover, .ask.arrival .arr-leave:focus-visible { background: color-mix(in srgb, var(--ink-c) 8%, transparent); color: var(--ink-c); }
 .ask.arrival .go:focus-visible { outline: 2px solid #c2850f; outline-offset: 2px; }
 /* full screen: one line, the name and Put it there */
-body:has(#win.w.open.full) .ask.arrival .arr-what, body:has(#win.w.open.full) .ask.arrival .arr-leave { display: none; }
+body:has(#win.w.open.full) .ask.arrival .arr-leave, body:has(#win.w.open.full) .ask.arrival .arr-is { display: none; }
 /* over the block: "<name> is here", for a few seconds once it's set down */
 .tag .here-line { display: none; }
 .tag.is-here .here-line { display: block; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content;

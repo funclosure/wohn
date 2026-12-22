@@ -452,6 +452,19 @@ export function behindMe(p: THREE.Vector3): boolean {
   return ray.intersectObjects([fig.head, fig.body], true).length > 0;
 }
 
+const headBox = new THREE.Box3(), headBall = new THREE.Sphere(), toHead = new THREE.Vector3(), toSpot = new THREE.Vector3();
+/** whether your head (hair and all, with room to spare: grow) hides p from the camera (FUN-279: a spot suggested for a
+ *  new block must be seen) */
+export function behindMyHead(p: THREE.Vector3, grow = 1.25): boolean {
+  if (!fig || !all || !fig.head.visible) return false;
+  camera.getWorldPosition(camAt);
+  headBox.setFromObject(fig.head).getBoundingSphere(headBall);
+  const d = toHead.subVectors(headBall.center, camAt).length();
+  if (d > p.distanceTo(camAt)) return false;
+  toHead.normalize(); toSpot.subVectors(p, camAt).normalize();
+  return Math.acos(Math.min(1, toHead.dot(toSpot))) < Math.asin(Math.min(1, headBall.radius * grow / d));
+}
+
 // ---------- your head: where your line shows over you, and the still of you in your menu ----------
 /** where the top of your head is, in the room */
 export function headTop(v: THREE.Vector3) {
