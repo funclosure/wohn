@@ -55,6 +55,7 @@ import { mkdirSync, existsSync, writeFileSync, readdirSync } from "node:fs";
 import { buildNow, newsSince } from "./build.ts";
 import { stepSites, sitesFor } from "./sites.ts";
 import { projectOf, niceName, type Project } from "./projects.ts";
+import { makeGuard } from "./guard.ts";
 import { guessFrom, seenIn } from "./workproject.ts";
 import { playOpen, playMessage, playClose, type PlayWs } from "./play.ts";
 import { withPictures, pictureAt } from "./inline.ts";
@@ -66,6 +67,9 @@ import { booksNow, bookAdd, bookRemove, byIsbn, coverByTitle, coverFile } from "
 
 const port = Number(process.env.WOHN_PORT ?? 5180);
 const dev = process.argv.includes("--dev");
+// (who may talk to it, FUN-277: one check ahead of every route and upgrade, server/guard.ts)
+const guard = makeGuard({ port, ...(dev ? { vitePort: Number(process.env.WOHN_VITE_PORT ?? 5173) } : {}),
+  extra: (process.env.WOHN_HOSTS ?? "").split(",").filter(Boolean) });
 const dist = process.env.WOHN_DIST ?? `${import.meta.dir}/../web/dist`;   // (WOHN_DIST: another build, for a test room)
 
 await loadWorld();
@@ -854,6 +858,8 @@ const server = Bun.serve<WsData>({
   hostname: "127.0.0.1",
   async fetch(req, server) {
     const url = new URL(req.url);
+    const refused = await guard(req, url);
+    if (refused) return refused;
     const p = url.pathname;
     if (p === "/api/events") return server.upgrade(req, { data: { kind: "events" } }) ? undefined : bad("upgrade failed");
     // the room as the person has it, for the page to build (FUN-211): a script it reads before the room is built
@@ -1388,7 +1394,7 @@ const server = Bun.serve<WsData>({
       // 1. what it needs, first: Wohn installs nothing, it says what's missing (and clones nothing for it)
       const known = playgroundNow().entries.find((x) => x.id === b.id);
       if (!known) return bad("there's no such thing in the Playground", 404);
-      const lacking = known.needs.filter((n) => !n.ok && !n.optional);
+      const lacking = known.needs.filter((n) => n.ok === false && !n.optional);   // (one not checked doesn't hold it back)
       if (lacking.length) return Response.json({ ok: false, missing: lacking.map((n) => ({ what: n.what, ...(n.how ? { how: n.how } : {}) })) }, { status: 409 });
       // 2. where things tried go: asked the first time (~/Wohn/playground ready), each in a folder of its own there
       let base = w.playground?.dir ?? null;

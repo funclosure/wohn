@@ -49,6 +49,9 @@
 .pg-need.ok .pg-mark { color: #4f7a3e; }
 .pg-need.no .pg-mark { color: #b4472f; }
 .pg-need.opt .pg-mark, .pg-need.opt .pg-what { color: var(--w-quiet); }
+.pg-need.unk .pg-mark { color: #a07a2c; }
+.pg-runs { margin: 2px 0 8px; font-size: 12px; color: var(--w-quiet); overflow-wrap: anywhere; }
+.pg-runs code { font: 11.5px var(--w-mono, ui-monospace, monospace); color: var(--w-ink); background: var(--w-wash); padding: 1px 5px; border-radius: 5px; }
 .pg-how { grid-column: 2; font-size: 11.5px; color: var(--w-quiet); overflow-wrap: anywhere; }
 .pg-dir-row { margin: 0 0 8px; }
 .pg-dir { width: 100%; box-sizing: border-box; padding: 6px 9px; border: 1px solid var(--w-line); border-radius: 8px; background: var(--paper-c);

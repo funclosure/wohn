@@ -96,7 +96,10 @@ export async function inkRoute(req: Request, url: URL, who: (session: unknown) =
   if (p === "/api/ink" && req.method === "GET") return Response.json(inkAll());
   if (p === "/api/ink/text") return Response.json({ text: describe() });
   if (p === "/api/ink/picture") {
-    const r = await picture(url.searchParams.get("out"));
+    // (where to write it, `out`: only in a POST's body, FUN-277; a GET writes it into the room's pictures)
+    if (req.method !== "POST" && url.searchParams.has("out")) return bad("out goes in a POST: {out}", 405);
+    const out = req.method === "POST" ? (await body())?.out : null;
+    const r = await picture(typeof out === "string" ? out : null);
     return Response.json(r, { status: "error" in r ? 500 : 200 });
   }
   if (req.method !== "POST") return p.startsWith("/api/ink/") || p === "/api/ink" ? bad("not found", 404) : null;

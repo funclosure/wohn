@@ -168,12 +168,19 @@ function drawPlay(it: ShelfItem, e: PlayEntry) {
   parts.push(el("div", "shelf-sub", e.kind === "web" ? "It needs · it runs as a page" : "It needs · it runs in a terminal"));
   const needs = el("ul", "pg-needs");
   for (const n of e.needs) {
-    const li = el("li", "pg-need " + (n.ok ? "ok" : n.optional ? "opt" : "no"));
-    li.append(el("span", "pg-mark", n.ok ? "✓" : n.optional ? "·" : "✗"), el("span", "pg-what", n.what + (n.ok && n.found ? ` (${n.found})` : "")));
+    // (✓ found; ✗ missing; ? not checked: a tool Wohn doesn't know how to check, FUN-277; · optional and missing)
+    const li = el("li", "pg-need " + (n.ok ? "ok" : n.ok === null ? "unk" : n.optional ? "opt" : "no"));
+    li.append(el("span", "pg-mark", n.ok ? "✓" : n.ok === null ? "?" : n.optional ? "·" : "✗"),
+      el("span", "pg-what", n.what + (n.ok && n.found ? ` (${n.found})` : n.ok === null ? " (not checked)" : "")));
     if (!n.ok && n.how) li.append(el("span", "pg-how", n.how));
     needs.append(li);
   }
   if (e.needs.length) parts.push(needs);
+  // (what Try will run, in its own folder, shown before it's pressed: FUN-277)
+  if (!e.path || !(state.room?.sessions ?? []).some((q) => q.cwd === e.path)) {
+    const runs = el("div", "pg-runs"); runs.append(el("span", "", "Try copies it and runs "), el("code", "", e.run));
+    parts.push(runs);
+  }
   const s = e.path ? (state.room?.sessions ?? []).find((q) => q.cwd === e.path) : null;
   const acts = el("div", "shelf-acts");
   if (s) {
@@ -184,7 +191,7 @@ function drawPlay(it: ShelfItem, e: PlayEntry) {
     const pg = state.room?.playground;
     const tryB = el("button", "shelf-btn shelf-new pg-try", "Try"); tryB.type = "button";
     tryB.disabled = !e.ready;
-    if (!e.ready) tryB.title = "It needs what's marked ✗ first";
+    tryB.title = e.ready ? `Copies ${e.repo} and runs: ${e.run}` : "It needs what's marked ✗ first";
     const dirIn = el("input", "pg-dir"); dirIn.value = "~/Wohn/playground"; dirIn.spellcheck = false;
     if (!pg?.dir && asking === e.id) {
       parts.push(el("div", "shelf-sub", "What you try is copied to this Mac, each in a folder of its own, under:"));

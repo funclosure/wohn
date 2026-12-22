@@ -99,3 +99,12 @@ If you track work in an issue tracker, the board on the wall can show it (`wohn 
   at.
 - `bun run typecheck` and `bun test` check the code after a change.
 - Run a second Wohn for testing on another port and room: `WOHN_PORT=5190 WOHN_HOME=/tmp/test-room bun run start`.
+- **"Wohn doesn't answer for the host …"**: the server answers only its own page. It accepts these addresses:
+  - `localhost`, `127.0.0.1` or `[::1]` on its port;
+  - this Mac's Tailscale serve name, on a serve port that leads to Wohn's port. It reads them from
+    `tailscale serve status --json` and again every minute, so `tailscale serve --bg --https=8444 5180` works without
+    a restart.
+  - In dev mode (`bun run server -- --dev`), Vite's port too.
+
+  To open it at another address (a name on your network, say), allow it: `WOHN_HOSTS=wohn.lan:8080` (a comma-separated
+  list) where the server starts. The server's log names each host it refused. More in `docs/51-what-the-server-accepts.md`.

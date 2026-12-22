@@ -16,17 +16,23 @@ folder is read straight from disk, which is how it's tested before anything is o
 ```json
 { "entries": [ { "id": "…", "name": "…", "about": "one line", "repo": "owner/name", "folder": "",
   "kind": "terminal", "run": "bin/…", "url": "http://localhost:…",
-  "needs": [ { "what": "…", "check": ["tool", "--version"], "min": "1.2", "os": "darwin", "how": "brew install …", "optional": true } ] } ] }
+  "needs": [ { "what": "…", "tool": "nvim", "min": "1.2", "os": "darwin", "how": "brew install …", "optional": true } ] } ] }
 ```
 
 - `repo`: where it's cloned from: owner/name on GitHub, a git address, or a folder. `folder`: where in it it runs
   ("" or left out: its top).
 - `kind`: `terminal` plays in its session's Play tab (FUN-241); `web` runs a server there, and its page is opened from a
   slip.
-- `needs`: each is checked on this Mac, never installed. `check` runs directly, not through a shell. A need is met when
-  that command exits 0 and, with `min`, when the first x.y[.z] in its output is at least that (a bare "22" works too).
-  `os` is compared with the platform, and `how` is shown when a need is missing. A missing `optional` one doesn't stop
-  Try.
+- `needs`: each is checked on this Mac, never installed.
+  - `tool` names a tool Wohn knows how to check: its own list (`TOOLS` in `server/playground.ts`: nvim, node, swiftc,
+    swiftlint, claude, git, go and others), each with the command Wohn runs to read its version. The index never
+    supplies a command (FUN-277). An older index's `check` is read for its first word only, as the tool's name.
+  - A tool Wohn doesn't know shows as "not checked" (?), and doesn't stop Try.
+  - A need is met when the tool answers and, with `min`, when the first x.y[.z] it prints is at least that (a bare "22"
+    works too).
+  - `os` is compared with the platform, and `how` is shown when a need is missing. A missing `optional` one doesn't
+    stop Try.
+- **Try shows what it runs first:** the card says "Try copies it and runs `<run>`", and so does `wohn playground`.
 
 ## In the room
 

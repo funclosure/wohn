@@ -99,7 +99,7 @@ export interface Room {
 export interface ShelfItem { id: string; name: string; folder: string; about: string; icon: boolean; sites?: string[] }
 /** the room's Playground (FUN-262): things to try, from their own repo; what each needs, checked on this Mac */
 export interface PlayNeed { what: string; ok: boolean | null; found?: string; how?: string; optional?: boolean }
-export interface PlayEntry { id: string; name: string; about: string; folder: string; kind: "terminal" | "web"; run: string; url?: string;
+export interface PlayEntry { id: string; name: string; about: string; repo: string; folder: string; kind: "terminal" | "web"; run: string; url?: string;
   needs: PlayNeed[]; ready: boolean; path: string | null; tried: boolean }
 export interface Playground { source: string | null; dir: string | null; error?: string; entries: PlayEntry[] }
 /** a book on the shelf (FUN-192; server/books.ts): its cover at /api/cover/<cover> when it has one */

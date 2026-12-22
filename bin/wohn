@@ -401,7 +401,7 @@ switch (cmd) {
     if (args[0] === "--json") { console.log(JSON.stringify(await api("/ink"), null, 2)); break; }
     if (args[0] === "--png") {
       const out = args[1] ? (await import("node:path")).resolve(args[1].replace(/^~(?=\/)/, process.env.HOME ?? "~")) : "";
-      const r = await api(`/ink/picture${out ? `?out=${encodeURIComponent(out)}` : ""}`);
+      const r = await api("/ink/picture", out ? { out } : undefined);
       if (r.note) console.error("wohn:", r.note);
       console.log(r.path);
       break;
@@ -595,7 +595,8 @@ switch (cmd) {
     if (r.error) console.log(`  ${r.error}`);
     for (const e of r.entries) {
       console.log(`\n  ${e.id}  ${e.name}${e.tried ? "  (tried)" : ""}  · ${e.kind === "web" ? "a page" : "in a terminal"}\n    ${e.about}`);
-      for (const n of e.needs) console.log(`    ${n.ok ? "✓" : n.optional ? "·" : "✗"} ${n.what}${n.found ? ` (${n.found})` : ""}${!n.ok && n.how ? `: ${n.how}` : ""}${n.optional && !/optional/i.test(n.what) ? " (optional)" : ""}`);
+      console.log(`    runs: ${e.run}`);
+      for (const n of e.needs) console.log(`    ${n.ok ? "✓" : n.ok === null ? "?" : n.optional ? "·" : "✗"} ${n.what}${n.found ? ` (${n.found})` : n.ok === null ? " (not checked)" : ""}${!n.ok && n.how ? `: ${n.how}` : ""}${n.optional && !/optional/i.test(n.what) ? " (optional)" : ""}`);
     }
     if (r.entries.length) console.log(`\nwohn try <id> [--dir <folder>] to try one (in the room: the shelf's Playground row)`);
     break;

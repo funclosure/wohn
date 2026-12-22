@@ -12,7 +12,8 @@ import { homedir } from "node:os";
 import { isAbsolute, join, resolve } from "node:path";
 
 export const PLAYGROUND_DEFAULT = "funclosure/wohn-playground";
-export interface PlayNeed { what: string; check?: string[]; min?: string; os?: string; how?: string; optional?: boolean }
+// tool: a tool Wohn knows how to check (TOOLS); the index names it, never a command (FUN-277)
+export interface PlayNeed { what: string; tool?: string; min?: string; os?: string; how?: string; optional?: boolean }
 // repo: where it's cloned from (owner/name on GitHub, a git address, or a folder); folder: where in it it runs ("" its top)
 export interface PlayEntry { id: string; name: string; about: string; repo: string; folder: string; kind: "terminal" | "web"; run: string; url?: string; needs: PlayNeed[] }
 export interface PlayNeedNow extends PlayNeed { ok: boolean | null; found?: string }   // (null: not checked yet)
@@ -49,8 +50,9 @@ function cleanEntries(raw: any): PlayEntry[] {
     const needs: PlayNeed[] = (Array.isArray(e?.needs) ? e.needs : []).slice(0, 8).flatMap((n: any) => {
       const what = str(n?.what, 120);
       if (!what) return [];
-      const check = Array.isArray(n?.check) && n.check.length && n.check.every((a: unknown) => typeof a === "string") ? n.check.slice(0, 6) : undefined;
-      return [{ what, ...(check ? { check } : {}), ...(str(n?.min, 20) ? { min: str(n.min, 20) } : {}), ...(str(n?.os, 20) ? { os: str(n.os, 20) } : {}),
+      // (the tool it names: `tool`, or the first word of an older index's `check`; nothing of it is run but Wohn's own check)
+      const tool = str(n?.tool, 40) || (Array.isArray(n?.check) && typeof n.check[0] === "string" ? str(n.check[0], 40) : "");
+      return [{ what, ...(tool ? { tool } : {}), ...(str(n?.min, 20) ? { min: str(n.min, 20) } : {}), ...(str(n?.os, 20) ? { os: str(n.os, 20) } : {}),
         ...(str(n?.how, 200) ? { how: str(n.how, 200) } : {}), ...(n?.optional ? { optional: true } : {}) }];
     });
     if (!out.some((x) => x.id === id)) out.push({ id, name: str(e?.name, 60) || id, about: str(e?.about, 300), repo, folder, kind, run, ...(kind === "web" && /^https?:\/\//.test(url) ? { url } : {}), needs });
@@ -82,14 +84,26 @@ const versionOf = (s: string) => /(\d+)\.(\d+)(?:\.(\d+))?/.exec(s)?.slice(1).ma
 /** a `min` as written: "0.12", "22.0", or a bare "22" */
 const minOf = (s: string) => versionOf(s) ?? (/^\d+$/.test(s.trim()) ? [Number(s), 0, 0] : null);
 const atLeast = (have: number[], want: number[]) => { for (let i = 0; i < 3; i++) { const a = have[i] ?? 0, b = want[i] ?? 0; if (a !== b) return a > b; } return true; };
-async function checkNeed(n: PlayNeed): Promise<{ ok: boolean; found?: string }> {
+// The tools Wohn knows how to check, and how (FUN-277): the index only names one. Any other: "not checked" (ok null).
+export const TOOLS: Record<string, string[]> = {
+  nvim: ["nvim", "--version"], vim: ["vim", "--version"], node: ["node", "--version"], npm: ["npm", "--version"],
+  pnpm: ["pnpm", "--version"], bun: ["bun", "--version"], deno: ["deno", "--version"], python3: ["python3", "--version"],
+  uv: ["uv", "--version"], swift: ["swift", "--version"], swiftc: ["swiftc", "--version"], swiftlint: ["swiftlint", "version"],
+  xcodebuild: ["xcodebuild", "-version"], git: ["git", "--version"], gh: ["gh", "--version"], go: ["go", "version"],
+  ruby: ["ruby", "--version"], rustc: ["rustc", "--version"], cargo: ["cargo", "--version"], java: ["java", "-version"],
+  ffmpeg: ["ffmpeg", "-version"], brew: ["brew", "--version"], tmux: ["tmux", "-V"], lua: ["lua", "-v"],
+  claude: ["claude", "--version"], codex: ["codex", "--version"], pi: ["pi", "--version"],
+};
+async function checkNeed(n: PlayNeed): Promise<{ ok: boolean | null; found?: string }> {
   if (n.os && n.os !== process.platform) return { ok: false };
-  if (!n.check) return { ok: true };
-  const key = JSON.stringify([n.check, n.min ?? ""]), c = checked.get(key);
+  if (!n.tool) return n.os ? { ok: true } : { ok: null };
+  const argv = TOOLS[n.tool];
+  if (!argv) return { ok: null };                        // (a tool Wohn doesn't know: not checked)
+  const key = JSON.stringify([argv, n.min ?? ""]), c = checked.get(key);
   if (c && Date.now() - c.at < 600_000) return c;
   let r: { ok: boolean; found?: string };
   try {
-    const p = Bun.spawn(n.check, { stdout: "pipe", stderr: "pipe", stdin: "ignore" });
+    const p = Bun.spawn(argv, { stdout: "pipe", stderr: "pipe", stdin: "ignore", env: process.env });   // (the PATH as it is now)
     const t = setTimeout(() => p.kill(), 5000);
     const [out, err] = await Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text()]);
     const code = await p.exited; clearTimeout(t);
@@ -131,7 +145,8 @@ export async function refreshPlayground(source: string | undefined, dir: string 
       entries: await Promise.all(entries.map(async (e) => {
         const needs: PlayNeedNow[] = await Promise.all(e.needs.map(async (n) => ({ ...n, ...(await checkNeed(n)) })));
         const path = d ? join(d, e.id, e.folder) : null;
-        return { ...e, needs, ready: needs.every((n) => n.ok || n.optional), path, tried: false };   // (tried: the room knows, by its runs)
+        // (ready: nothing it needs is missing; a need not checked doesn't hold it back, it shows as not checked)
+        return { ...e, needs, ready: needs.every((n) => n.ok !== false || n.optional), path, tried: false };   // (tried: the room knows, by its runs)
       })),
     };
   }
