@@ -13,7 +13,7 @@ import { applySky, setDoor, setMotto, stepDoor, TOP, DZ, CZ, doorParts, lightDoo
 import { horizonAt, skyLight, DAY, EVENING } from "./scene/sun.ts";
 import { LISTED, cityById, cityForZone, fold, loadWorld, type City } from "./sky/cities.ts";
 import type { SkyMode, SkyPlace } from "./api.ts";
-import { pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, isArriving, type Block } from "./scene/blocks.ts";
+import { pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, isArriving, arrFocus, type Block } from "./scene/blocks.ts";
 import { putItThere, leaveIt, renderArrivals } from "./ui/arrivals.ts";
 import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
 import { stepMe, setLook, headTop, setSeat, seat, onSeat, setReading, reading, bookHooks } from "./scene/me.ts";
@@ -235,6 +235,7 @@ cv.addEventListener("pointermove", (e) => {
     lightDoor(!!h?.object.userData.door);
     // a block you point at says what it's doing (FUN-184), with a mouse only (a tap opens it)
     pointAt(e.pointerType === "mouse" ? (h?.object.userData.block as Block | undefined) ?? null : null, e.clientX, e.clientY);
+    { const hb = h?.object.userData.block as Block | undefined; arrFocus.block = hb && isArriving(hb) ? hb.s.key : null; }   // (its outline and name: FUN-279)
     // an app or project on the shelf says its name (FUN-189)
     const pl = e.pointerType === "mouse" ? (h?.object.userData.shelf as string | undefined) ?? null : null;
     pointAtShelf(pl, e.clientX, e.clientY); pointAtPlate(pl);                 // (and it turns to show its face: FUN-205)

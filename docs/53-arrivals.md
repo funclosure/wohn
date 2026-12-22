@@ -9,10 +9,17 @@ put on the desk by the room, wherever it found room. Now it comes to the tray's 
   round it and under it, a slight lift that breathes, and one quiet chime if the bell is on. Several line up, three to
   a row. With no page open, or once it's been waiting a while (30 s), it stays and glows more quietly. Arriving never
   holds a session up: it runs as it would anywhere.
-- **Its spot.** A soft, clear outline on the desk shows where the room suggests it goes: a warm patch with a rounded
-  line, in the block's own colour.
+- **Its spot.** Where the room suggests it goes, the block's own ghost stands, faint (15 to 20%), at its true size and
+  turned as it will land, in its colour, with its soft contact shadow under it; round its exact footprint, a line of
+  small warm stitches, like the seams on the figure's jacket, sewn into the wood. It breathes very slowly. When the
+  block comes it settles into its ghost, and the stitches fade. The same stitches mark where a block lifted and carried
+  will land. (The first try, a pale frame larger than the block with a flat fill, read as a sheet of glass or a UI box
+  on the desk: the person said it looked a bit weird.)
+- **One at a time.** Only one spot shows: the first in line's, or that of the one whose block or slip is pointed at,
+  focused or held. Of the blocks waiting, the first in line says its name, or the one pointed at; the tray's own tag
+  stands aside while anything waits at its edge.
 - **The person places it.** A tap on the block or its tag, Put it there on its slip, or Enter on that button sends it
-  to its outline. It can also be dragged anywhere, or dropped back on the tray. It flies over in an arc, grows to full
+  to its spot. It can also be dragged anywhere, or dropped back on the tray. It flies over in an arc, grows to full
   size, sets down with a small squash and a puff of dust, and "<name> is here" shows over it for a few seconds.
 - **The slip.** "New · <name> is new", with Leave it in the tray and Put it there. In full screen it's one line:
   New, the name, Put it there.
@@ -24,11 +31,12 @@ put on the desk by the room, wherever it found room. Now it comes to the tray's 
 
 - The server suggests one (`arrivalsNow` in `server/main.ts`): an agent's, given with `wohn place` on a session not
   yet placed, or else a free spot as the room has always found them, each arrival's apart from the others'.
-- The page keeps the room's spot if the person can see it from where they sit. One that's hidden behind their own
-  head (hair and all) or behind a block goes to the nearest free spot in sight, in the middle rows, out of the room's
-  agent's corner. It's looked at again twice a second and moves only if it has come to be hidden, so it never
+- The page keeps the room's spot if the person can see it from where they sit. One that's hidden, even at one corner,
+  behind their own head (hair and all) or behind a block (the room's agent's big one in front of the tray) goes to the
+  nearest free spot in sight, in the middle rows, out of the room's agent's corner. It's looked at again twice a second and moves only if it has come to be hidden, so it never
   wanders. An agent's spot is kept as given.
 - `wohn place <name> x z` on one already placed works as before.
+- Any block set down beside another keeps a finger's width (2.2 cm) from it.
 
 ## What the room keeps
 

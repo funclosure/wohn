@@ -9,7 +9,7 @@ import { api, type Session } from "../api.ts";
 import { el, toast } from "./common.ts";
 import { host } from "./asks.ts";
 import { arriveBell } from "../sound/bell.ts";
-import { arrivalHooks, putArrival, flyToTray, notPlaced } from "../scene/blocks.ts";
+import { arrFocus, arrivalHooks, putArrival, flyToTray, notPlaced } from "../scene/blocks.ts";
 import "./arrivals.css";
 
 const slips = new Map<string, HTMLElement>();
@@ -45,7 +45,7 @@ export async function leaveIt(key: string) {
 export function renderArrivals(sessions: Session[]) {
   const now = sessions.filter((s) => s.arriving && !s.place).sort((a, b) => a.arriving!.at - b.arriving!.at);
   const keys = new Set(now.map((s) => s.key));
-  for (const [k, node] of slips) if (!keys.has(k)) { node.classList.remove("in"); slips.delete(k); setTimeout(() => node.remove(), 260); }
+  for (const [k, node] of slips) if (!keys.has(k)) { node.classList.remove("in"); slips.delete(k); if (arrFocus.slip === k) arrFocus.slip = null; setTimeout(() => node.remove(), 260); }
   now.forEach((s, i) => {
     let node = slips.get(s.key);
     if (!node) { node = make(s); slips.set(s.key, node); }
@@ -72,6 +72,10 @@ function make(s: Session): HTMLElement {
   go.onclick = () => void putItThere(s.key);
   leave.onclick = () => void leaveIt(s.key);
   row.append(el("span", "shown-src s-new", "New"), title, leave, go);
+  // (pointed at or chosen, its slip shows that block's outline on the desk, and its name)
+  const mine = () => { arrFocus.slip = s.key; }, notMine = () => { if (arrFocus.slip === s.key) arrFocus.slip = null; };
+  node.addEventListener("pointerenter", mine); node.addEventListener("pointerleave", () => { if (!node.contains(document.activeElement)) notMine(); });
+  node.addEventListener("focusin", mine); node.addEventListener("focusout", (e) => { if (!node.contains(e.relatedTarget as Node | null)) notMine(); });
   node.append(row);
   host.append(node);
   host.hidden = false;

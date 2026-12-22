@@ -216,7 +216,8 @@ export interface Block {
   leaving?: { k: number; from: THREE.Vector3; done: () => void; fs?: number };
   /** new, at the tray's edge (FUN-279): its slot there; when it came in (this page's clock) and whether it hops in;
    *  the soft glow under it; the outline of the spot suggested for it on the desk */
-  arr?: { slot: THREE.Vector3; t0: number; hop: boolean; fade: boolean; old: boolean; halo: THREE.Mesh; mark: THREE.Mesh; aura: THREE.Sprite; suggest: THREE.Vector3; light?: number; said?: string; room?: THREE.Vector3; agent?: boolean; checks?: number };
+  markLeft?: { mark: THREE.Group; t0: number; k: number; ghost: boolean };
+  arr?: { slot: THREE.Vector3; t0: number; hop: boolean; fade: boolean; old: boolean; halo: THREE.Mesh; mark: THREE.Group; aura: THREE.Sprite; suggest: THREE.Vector3; light?: number; said?: string; on?: number; quiet?: boolean; breath?: number; markK?: number; room?: THREE.Vector3; agent?: boolean; checks?: number };
   /** put on the desk from there: its flight (0 to 1) and setting down, then "<name> is here" for a moment */
   landing?: { k: number; from: THREE.Vector3; fromScale: number; to: THREE.Vector3; down: number };
   hereUntil?: number; here?: HTMLDivElement;
@@ -411,7 +412,9 @@ function stepLeave(b: Block, dt: number) {
 }
 export function stepBlocks(dt: number) {
   const t = performance.now() / 1000;
+  shownArr = theArrival();
   for (const b of blocks.values()) {
+    if (b.arr) stepMark(b, dt);
     if (b.leaving) { stepLeave(b, dt); continue; }
     if (b.landing) stepLanding(b, dt);
     else if (b.arr && !b.dragging) stepArrival(b, t);
@@ -466,18 +469,22 @@ export function stepBlocks(dt: number) {
   landMark.visible = !!held && !overTray;
   const tm = trayMat.emissiveIntensity, tw = held && overTray ? 0.35 : 0;
   if (tm !== tw) trayMat.emissiveIntensity = tm + (tw - tm) * Math.min(1, dt * 12);
-  stepPuffs(dt);
+  stepPuffs(dt); stepMarksLeft(dt);
 }
 
 // ---------- picking a block up (FUN-195): a long press lifts it, it follows you, and it lands clear ----------
 const LIFT = 0.05;
-/** where the lifted block will land: its outline, drawn light on the desk, a little larger than it */
-const landTex = canvasTex(128, 128, (g, w, h) => {
-  const ix = w * (1 - BW / FOOT.w) / 2, iz = h * (1 - BD / FOOT.d) / 2, r = 14;
-  g.strokeStyle = "rgba(255,248,232,0.95)"; g.lineWidth = 5; g.setLineDash([12, 8]);
-  g.beginPath(); g.roundRect(ix - 6, iz - 6, w - 2 * ix + 12, h - 2 * iz + 12, r); g.stroke();
+/** where a block goes (one lifted, about to land; one new, its spot: FUN-279): a line of small warm stitches round its
+ *  exact footprint, as the seams on your jacket, sewn into the desk */
+const stitchTex = canvasTex(256, 256, (g, w, h) => {
+  const ix = w * (1 - BW / FOOT.w) / 2, iz = h * (1 - BD / FOOT.d) / 2, r = 0.025 / FOOT.w * w;
+  const seam = () => { g.beginPath(); g.roundRect(ix, iz, w - 2 * ix, h - 2 * iz, r); g.stroke(); };
+  g.lineCap = "round"; g.setLineDash([10, 9]);
+  g.strokeStyle = "rgba(60,30,8,0.5)"; g.lineWidth = 7.5; g.save(); g.translate(1, 2.2); seam(); g.restore();   // (its little shadow)
+  g.strokeStyle = "rgba(255,255,255,1)"; g.lineWidth = 6; seam();
 });
-const landMark = new THREE.Mesh(footGeo, new THREE.MeshBasicMaterial({ map: landTex, transparent: true, opacity: 0.85, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+const STITCH_C = new THREE.Color(0xff9d40);
+const landMark = new THREE.Mesh(footGeo, new THREE.MeshBasicMaterial({ map: stitchTex, color: STITCH_C, transparent: true, opacity: 0.95, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }));
 landMark.renderOrder = 1; landMark.visible = false; scene.add(landMark);
 let held: Block | null = null, overTray = false;
 const land = new THREE.Vector3();
@@ -487,8 +494,10 @@ export function deskLampIs(kind: string) { lampKind = kind; }
 export const lampNow = () => lampKind;
 /** what else a block keeps clear of on the desk: the spike of notes (scene/spike.ts, FUN-228) */
 export const keepClear: Disc[] = [];
+/** a finger's width kept between blocks set down side by side (FUN-279: one dropped beside another stood touching it) */
+const GAP = 0.022;
 function others(b: Block | null): Disc[] {
-  return [...[...blocks.values()].filter((o) => o !== b && !o.arr).map((o) => ({ x: o.want.x, z: o.want.z, r: blockR(!!o.s.main) })), ...keepClear];
+  return [...[...blocks.values()].filter((o) => o !== b && !o.arr).map((o) => ({ x: o.want.x, z: o.want.z, r: blockR(!!o.s.main) + GAP })), ...keepClear];
 }
 /** pick it up: off the desk, following you from now on */
 export function liftBlock(b: Block) {
@@ -582,7 +591,10 @@ export function placeTags() {
   const look = performance.now() - behindAt > 250;
   if (look) behindAt = performance.now();
   const rich = document.body.classList.contains("rich");
+  const pointed = focusedArr(), first = pointed ?? firstInLine(), arriving = !!firstInLine();   // (pointed at: its name, in the first's place)
   for (const b of blocks.values()) {
+    // (of the new ones at the tray's edge, only the first in line, or the one pointed at, says its name: FUN-279)
+    if (b.arr && !b.dragging && b !== first) { b.tag.style.display = "none"; continue; }
     mid.set(0, BH * 0.55, 0); b.group.localToWorld(mid);
     if (look) behindNow.set(b.tag, behindMe(mid));
     const box = behindNow.get(b.tag) ? null : bodyBox(b);
@@ -598,7 +610,9 @@ export function placeTags() {
     v3.set(0, BH, 0); b.group.localToWorld(v3); const at = project(v3);
     spots.push({ el: b.tag, x: at.x, y: top - 6, z: at.z, w: 0, h: 0, dx: 0, dy: 0, b });
   }
-  v3.set(TRAY.x, TOP + 0.06, TRAY.z); { const s = spotOf(trayTag, v3); if (s) spots.push(s); }
+  // (the tray's own tag stands aside while something waits at its edge: it would sit on the new one)
+  if (arriving) trayTag.style.display = "none";
+  else { v3.set(TRAY.x, TOP + 0.06, TRAY.z); const s = spotOf(trayTag, v3); if (s) spots.push(s); }
   spots.sort((a, c) => a.z - c.z);                         // (nearest first)
   // your own tag (and what's around it), while you type in it, is there first
   const placed: Spot[] = [];
@@ -608,7 +622,7 @@ export function placeTags() {
     if (m && r && r.width && getComputedStyle(m).display !== "none") placed.push({ el: m, x: r.left + r.width / 2, y: r.bottom, z: -1, w: r.width, h: r.height, dx: 0, dy: 0 });
   }
   spots.forEach((a, i) => {
-    const whole = rich || (!!a.b && tagFocus.block === a.b);
+    const whole = rich || (!!a.b && (tagFocus.block === a.b || !!a.b.arr));
     a.el.classList.remove("chip");
     a.el.style.left = a.x + "px"; a.el.style.top = a.y + "px";
     a.el.style.zIndex = String(whole && a.b && tagFocus.block === a.b ? 999 : 500 - i);
@@ -632,18 +646,7 @@ export function placeTags() {
 const ARR = { s: 0.72, max: 6, hopS: 0.95, quietS: 30, lift: 0.03 };
 const slotOf = (i: number) => new THREE.Vector3(TRAY.x + ((i % 3) - 1) * 0.108, TRAY_TOP, TRAY.z + TRAY.d / 2 - 0.05 - Math.floor(i / 3) * 0.095);
 const haloGeo = new THREE.PlaneGeometry(0.26, 0.26).rotateX(-Math.PI / 2);
-const ARRIVE_C = new THREE.Color(0xffb04a), MARK_LIGHT = new THREE.Color(0xfff2dc);
-/** the spot suggested on the desk: a soft warm patch, its edge a clear rounded line, a little larger than the block */
-const suggestTex = canvasTex(160, 160, (g, w, h) => {
-  const ix = w * (1 - BW / FOOT.w) / 2, iz = h * (1 - BD / FOOT.d) / 2, x = ix - 8, y = iz - 8, rw = w - 2 * x, rh = h - 2 * y;
-  const f = g.createRadialGradient(w / 2, h / 2, 4, w / 2, h / 2, w * 0.55);
-  f.addColorStop(0, "rgba(255,255,255,0.5)"); f.addColorStop(1, "rgba(255,255,255,0.12)");
-  g.fillStyle = f; g.beginPath(); g.roundRect(x, y, rw, rh, 20); g.fill();
-  g.shadowColor = "rgba(255,255,255,0.9)"; g.shadowBlur = 10;
-  g.strokeStyle = "rgba(255,255,255,1)"; g.lineWidth = 8; g.beginPath(); g.roundRect(x, y, rw, rh, 20); g.stroke();
-});
-const suggestGeo = new THREE.PlaneGeometry(FOOT.w * 1.35, FOOT.d * 1.35).rotateX(-Math.PI / 2);
-const spotGlowGeo = new THREE.PlaneGeometry(0.3, 0.3).rotateX(-Math.PI / 2);
+const ARRIVE_C = new THREE.Color(0xffb04a);
 /** what the page does when one comes in (a chime, a word for a screen reader) and when it's set down */
 export const arrivalHooks: { came: (s: Session) => void; landed: (s: Session) => void } = { came: () => {}, landed: () => {} };
 /** the keys being put on the desk (or left in the tray) by this page: not drawn as arriving again meanwhile */
@@ -658,11 +661,14 @@ function arrivalOf(b: Block, s: Session, i: number, fresh: boolean) {
     const recent = Date.now() - s.arriving!.at < 20_000;
     const halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ map: glowTex, color: ARRIVE_C, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     halo.renderOrder = 1; scene.add(halo);
-    const mark = new THREE.Mesh(suggestGeo, new THREE.MeshBasicMaterial({ map: suggestTex, color: new THREE.Color(colorOf(s)).lerp(MARK_LIGHT, 0.35), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2, toneMapped: false }));
-    mark.renderOrder = 1; scene.add(mark);
-    // (a soft light on the desk round the spot, so it's found at a glance from the chair)
-    const spot = new THREE.Mesh(spotGlowGeo, new THREE.MeshBasicMaterial({ map: glowTex, color: ARRIVE_C, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false, polygonOffset: true, polygonOffsetFactor: -1 }));
-    mark.add(spot); spot.position.y = -0.0002;
+    // (its spot: the block's own ghost, standing there at its size and turned as it will land, faint, in its colour,
+    // with its soft shadow under it, and its footprint stitched into the desk)
+    const mark = new THREE.Group(); scene.add(mark);
+    const stitch = new THREE.Mesh(footGeo, new THREE.MeshBasicMaterial({ map: stitchTex, color: STITCH_C, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3, toneMapped: false }));
+    const shade = new THREE.Mesh(footGeo, new THREE.MeshBasicMaterial({ map: footTex, transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    stitch.renderOrder = 2; shade.renderOrder = 1; mark.add(shade, stitch);
+    const ghostMat = new THREE.MeshStandardMaterial({ color: colorOf(s), roughness: 1, transparent: true, opacity: 0, depthWrite: false });
+    for (const m of [b.body, b.btn]) { const gm = new THREE.Mesh(m.geometry, ghostMat); gm.position.copy(m.position); gm.quaternion.copy(m.quaternion); gm.userData.ghost = true; gm.renderOrder = 3; mark.add(gm); }
     // (a warm glow round the block itself, as if it brought its own light)
     const aura = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex, color: ARRIVE_C, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
     aura.scale.setScalar(0.24); aura.renderOrder = 2; scene.add(aura);
@@ -678,7 +684,7 @@ function arrivalOf(b: Block, s: Session, i: number, fresh: boolean) {
   const said = `${sg.x},${sg.z}`;
   if (b.arr.said !== said) { b.arr.said = said; b.arr.room = sg.clone(); b.arr.agent = s.arriving!.by === "agent"; b.arr.suggest.copy(b.arr.agent ? sg : seenSpot(b, sg)); }
   const at = b.arr.suggest;
-  b.arr.mark.position.set(at.x, TOP + 0.0007, at.z); b.arr.mark.rotation.set(0, yawTo(at.x, at.z), 0);
+  b.arr.mark.position.set(at.x, TOP + 0.0004, at.z); b.arr.mark.rotation.set(0, yawTo(at.x, at.z), 0);
   if (!b.dragging) b.want.copy(slot);
 }
 const seenV = new THREE.Vector3(), camV = new THREE.Vector3(), seenRay = new THREE.Raycaster();
@@ -692,11 +698,11 @@ function outOfSight(x: number, z: number): boolean {
     seenRay.set(camV, seenV.clone().sub(camV).normalize()); seenRay.far = seenV.distanceTo(camV) - 0.01;
     return seenRay.intersectObjects(bodies, true).length > 0;
   };
-  // (its middle, and the outline's four corners: hidden if the middle is, or two corners)
+  // (its middle, and the outline's four corners: hidden if any is, as by the room's agent's big block in front of it)
   if (covered(x, z, 0.004) || covered(x, z, 0.03)) return true;
   const hx = FOOT.w * 0.6, hz = FOOT.d * 0.6;
   let n = 0;
-  for (const [dx, dz] of [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]]) if (covered(x + dx, z + dz, 0.004) && ++n >= 2) return true;
+  for (const [dx, dz] of [[-hx, -hz], [hx, -hz], [-hx, hz], [hx, hz]]) if (covered(x + dx, z + dz, 0.004) && ++n >= 1) return true;
   return false;
 }
 function seenSpot(b: Block, sg: THREE.Vector3): THREE.Vector3 {
@@ -717,8 +723,13 @@ function seenSpot(b: Block, sg: THREE.Vector3): THREE.Vector3 {
 }
 function dropArr(b: Block) {
   if (!b.arr) return;
-  for (const m of [b.arr.halo, b.arr.mark, b.arr.aura]) { scene.remove(m); (m.material as THREE.Material).dispose(); }
-  ((b.arr.mark.children[0] as THREE.Mesh | undefined)?.material as THREE.Material | undefined)?.dispose();
+  for (const m of [b.arr.halo, b.arr.aura]) { scene.remove(m); (m.material as THREE.Material).dispose(); }
+  // (its spot stays while it flies there, then fades: from when it sets down, or at once if it went elsewhere)
+  const at = b.arr.suggest, going = b.landing ? b.landing.to : null;
+  const intoIt = !!going && Math.hypot(going.x - at.x, going.z - at.z) < 0.01;
+  const m = { mark: b.arr.mark, t0: intoIt && !still.matches ? Infinity : performance.now(), k: b.arr.mark.visible ? 1 : 0, ghost: !intoIt };
+  if (!b.arr.mark.visible) m.k = 0;
+  marksLeft.push(m); if (intoIt) b.markLeft = m;
   b.foot.position.y = 0.0006; b.glow.distance = 0.35;
   if (b.arr.fade) fadeTo(b, 1);
   b.arr = undefined;
@@ -742,7 +753,7 @@ function stepArrival(b: Block, t: number) {
   // goes to the nearest one in sight; one in sight stays put)
   if (!A.agent && A.room && (A.checks = (A.checks ?? 0) + 1) % 30 === 0 && outOfSight(A.suggest.x, A.suggest.z)) {
     A.suggest.copy(seenSpot(b, A.room));
-    A.mark.position.set(A.suggest.x, TOP + 0.0007, A.suggest.z); A.mark.rotation.set(0, yawTo(A.suggest.x, A.suggest.z), 0);
+    A.mark.position.set(A.suggest.x, TOP + 0.0004, A.suggest.z); A.mark.rotation.set(0, yawTo(A.suggest.x, A.suggest.z), 0);
   }                                // (sliding along when one before it is placed)
   // the hop: down from above the tray's back, a small bounce, a squash where it touches
   let y = 0, z = 0, sq = 0;
@@ -769,9 +780,55 @@ function stepArrival(b: Block, t: number) {
   A.aura.position.set(b.group.position.x, b.group.position.y + BH * ARR.s * 0.5, b.group.position.z); A.aura.visible = true;
   A.aura.scale.setScalar(0.22 + 0.03 * breath);
   A.light = glowIn * (quiet ? 0.08 : 0.16 + 0.06 * breath);      // (its own light, warm: set after its state's, in stepBlocks)
-  const mm = A.mark.material as THREE.MeshBasicMaterial;
-  mm.opacity = on * (quiet ? 0.65 : 0.8 + 0.18 * breath); A.mark.visible = true;
-  ((A.mark.children[0] as THREE.Mesh).material as THREE.MeshBasicMaterial).opacity = on * (quiet ? 0.22 : 0.3 + 0.18 * breath);
+  A.on = on; A.quiet = quiet; A.breath = breath;
+}
+/** its outline on the desk: only the one arrival's at a time (held, pointed at, chosen, or the first in line), so it's
+ *  plain whose it is; it comes and goes softly */
+function stepMark(b: Block, dt: number) {
+  const A = b.arr!, want = b === shownArr ? 1 : 0;
+  A.markK = still.matches ? want : (A.markK ?? 0) + (want - (A.markK ?? 0)) * Math.min(1, dt * 7);
+  const on = b.dragging ? 1 : A.on ?? 0, k = A.markK * on;
+  // (it breathes, very slowly)
+  const slow = still.matches ? 0.5 : 0.5 - 0.5 * Math.cos((performance.now() / 1000) * 2 * Math.PI / 5.5);
+  markLook(A.mark, k, slow, true);
+  A.mark.visible = k > 0.005;
+}
+function markLook(mark: THREE.Group, k: number, slow: number, ghost: boolean) {
+  const [shade, stitch, ...ghosts] = mark.children as THREE.Mesh[];
+  (stitch.material as THREE.MeshBasicMaterial).opacity = k * (0.85 + 0.15 * slow);
+  (shade.material as THREE.MeshBasicMaterial).opacity = k * (0.13 + 0.03 * slow);
+  for (const g of ghosts) { g.visible = ghost; (g.material as THREE.Material).opacity = k * (0.15 + 0.05 * slow); }
+}
+/** spots whose block has come (or gone elsewhere): the ghost goes, the stitches fade, and they're done */
+const marksLeft: { mark: THREE.Group; t0: number; k: number; ghost: boolean }[] = [];
+function stepMarksLeft(dt: number) {
+  for (let i = marksLeft.length - 1; i >= 0; i--) {
+    const m = marksLeft[i], now = performance.now();
+    if (now < m.t0) continue;
+    m.k = still.matches ? 0 : Math.max(0, m.k - dt / 0.7);
+    markLook(m.mark, m.k, 0.5, false);
+    if (m.k > 0) continue;
+    scene.remove(m.mark);
+    const mats = new Set<THREE.Material>(); m.mark.traverse((o) => { const x = o as THREE.Mesh; if (x.isMesh) mats.add(x.material as THREE.Material); });
+    for (const x of mats) x.dispose();
+    marksLeft.splice(i, 1);
+  }
+}
+/** the arrival pointed at: its block (main.ts) or its slip, hovered or focused (ui/arrivals.ts) */
+export const arrFocus: { block: string | null; slip: string | null } = { block: null, slip: null };
+let shownArr: Block | null = null;
+function firstInLine(): Block | null {
+  let first: Block | null = null, firstAt = Infinity;
+  for (const b of blocks.values()) if (b.arr && (b.s.arriving?.at ?? 0) < firstAt) { firstAt = b.s.arriving?.at ?? 0; first = b; }
+  return first;
+}
+const focusedArr = () => {
+  for (const k of [arrFocus.slip, arrFocus.block, tagFocus.block?.s.key]) { const f = k ? blocks.get(k) : undefined; if (f?.arr) return f; }
+  return null;
+};
+function theArrival(): Block | null {
+  for (const b of blocks.values()) if (b.arr && b.dragging) return b;
+  return focusedArr() ?? firstInLine();
 }
 /** held, from the tray's edge: full size over the desk, small again over the tray */
 function stepCarried(b: Block, dt: number) {
@@ -807,6 +864,7 @@ function stepLanding(b: Block, dt: number) {
 /** the moment it touches the desk: a ring of dust, its name, a word for a screen reader */
 function setDownAt(b: Block) {
   const L = b.landing!;
+  if (b.markLeft) { b.markLeft.t0 = performance.now(); b.markLeft = undefined; }   // (in its ghost: the stitches fade)
   b.group.position.copy(L.to); b.foot.visible = true; faceChair(b);
   placing.delete(b.s.key);
   if (!still.matches) puff(L.to);
