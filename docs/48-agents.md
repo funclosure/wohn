@@ -1100,6 +1100,16 @@ its efforts under it where it has them.
   Meanwhile its block shows "switching to <model>…", pulsing as waking does. Tested in a scratch room with a stand-in
   `claude` that acts out stop and resume: `--resume <the old session> --model claude-opus-5-5`, the block in its place
   under its new key, no settings file written. The choices are a short list in `server/agents/claude/models.ts`.
+- **The room's agent (2026-12-22):** the person wanted it on Opus 5.6. Setting Claude Code's default to it wasn't
+  enough: Wohn found that `claude --bg --resume` keeps the resumed conversation's model, even on a fresh daemon with the
+  new default. So the room's agent has a model of its own, `world.main.model` (room.json, with its name), set with
+  `wohn setup model <id>` (or `default`, which stops passing one) or from the picker in its window (the same
+  confirmation). The room's start passes `--model <it>` when it's set (startMain), and a change carries it on on it
+  once it's between turns, as a rename does (`mainModelTo`, renameWhenIdle). Opus 5.6 is in the list now. Since a
+  resumed conversation keeps its model, `default` doesn't take it back to Claude Code's default on its own. Tested
+  in a scratch room with the stand-in `claude`: `setup model claude-opus-5-6` restarted it with `--resume <its
+  conversation> --model claude-opus-5-6`, the picker with `--model claude-opus-5-5`, and a fresh start passes the
+  kept one.
 - **Pi:** its RPC: `get_available_models`, then `set_model {provider, modelId}` and `set_thinking_level` (off,
   minimal, low, medium, high, for a model that reasons). At once; `get_state` then gives the model the room shows.
   Tested on a scratch Pi with two stand-in models.

@@ -5,6 +5,7 @@ import type { Session, ModelNow, ModelChoice } from "../types.ts";
 import { statusLineOf } from "./statusline.ts";
 
 export const CLAUDE_MODELS: ModelChoice[] = [
+  { id: "claude-opus-5-6", name: "Opus 5.6" },
   { id: "claude-opus-5-5", name: "Opus 5.5" },
   { id: "claude-sonnet-5-5", name: "Sonnet 5.5" },
   { id: "claude-haiku-5-5", name: "Haiku 5.5" },

@@ -22,7 +22,7 @@ export interface World {
   version: 1;
   // agent: which tool runs it, the person's choice (FUN-247; Claude Code until set); lastOf: each agent's last
   // conversation in its folder, so going back to one carries it on (last: Claude's, as it was kept before)
-  main: { name: string; cwd: string; autostart: boolean; agent?: string; last?: string; lastOf?: Record<string, string>; was?: string[]; look?: Look };   // look: its block's, the person's (FUN-218)   // last: its last conversation, to resume; was: names it had (FUN-217: they still reach it)
+  main: { name: string; cwd: string; autostart: boolean; agent?: string; last?: string; lastOf?: Record<string, string>; was?: string[]; look?: Look; model?: string };   // model: the one it runs on, the person's (FUN-265; Claude Code's --model, for it alone)   // look: its block's, the person's (FUN-218)   // last: its last conversation, to resume; was: names it had (FUN-217: they still reach it)
   placed: Record<string, Place>;      // by session key; a session not here waits in the tray
   // (both the person's, so in room.json, committed: by name, so they outlast a session's new ids)
   blocks?: Record<string, Look>;      // by session name: its block's own colour and screen mark (FUN-218)
@@ -161,7 +161,7 @@ function blocksFrom(r: any) {
 
 /** what of the room the person made (room.json), and what changes as they work (state.json) */
 function roomPart(w: World) {
-  return { version: w.version, main: { name: w.main.name, cwd: w.main.cwd, autostart: w.main.autostart, ...(w.main.agent && w.main.agent !== "claude" ? { agent: w.main.agent } : {}), ...(w.main.was?.length ? { was: w.main.was } : {}), ...(w.main.look ? { look: w.main.look } : {}) }, room: w.room, me: w.me,
+  return { version: w.version, main: { name: w.main.name, cwd: w.main.cwd, autostart: w.main.autostart, ...(w.main.agent && w.main.agent !== "claude" ? { agent: w.main.agent } : {}), ...(w.main.model ? { model: w.main.model } : {}), ...(w.main.was?.length ? { was: w.main.was } : {}), ...(w.main.look ? { look: w.main.look } : {}) }, room: w.room, me: w.me,
     ...(w.blocks && Object.keys(w.blocks).length ? { blocks: w.blocks } : {}), ...(w.renamed && Object.keys(w.renamed).length ? { renamed: w.renamed } : {}), ...(w.runs && Object.keys(w.runs).length ? { runs: w.runs } : {}), ...(w.dress ? { dress: w.dress } : {}), ...(w.interior ? { interior: w.interior } : {}), ...(w.setup ? { setup: w.setup } : {}) };
 }
 function statePart(w: World) {
@@ -235,6 +235,7 @@ export function whatChanged(a: any, b: any): string {
   if (JSON.stringify(sa.board) !== JSON.stringify(sb.board)) { const x = sb.board as any; out.push(`Board: ${x.source === "none" ? "none" : x.source === "posted" ? "as the main session posts it" : x.source === "file" ? `from ${x.file}` : x.source === "github" ? `from GitHub ${x.repo}` : `from Linear ${x.project}`}`); }
   const keysNow = (s: Setup) => (Object.keys(KEYS_DEFAULT) as KeyAction[]).map((k) => `${k}:${s.keys[k] ?? KEYS_DEFAULT[k]}`).join();
   if ((sa.playground ?? "") !== (sb.playground ?? "")) out.push(`Playground: ${sb.playground ?? "Wohn's own"}`);
+  if ((a.main?.model ?? "") !== (b.main?.model ?? "")) out.push(`The room's agent's model: ${b.main?.model ?? "its default"}`);
   if (keysNow(sa) !== keysNow(sb)) out.push(`Keys: ${(Object.keys(KEYS_DEFAULT) as KeyAction[]).filter((k) => (sa.keys[k] ?? KEYS_DEFAULT[k]) !== (sb.keys[k] ?? KEYS_DEFAULT[k])).map((k) => `${sb.keys[k] ?? KEYS_DEFAULT[k]} for ${k}`).join(", ")}`);
   return out.join("; ") || "The room";
 }

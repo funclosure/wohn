@@ -553,6 +553,10 @@ switch (cmd) {
         if (!handover?.trim()) { console.error("wohn: --handover needs its note (or - to read it from stdin)"); process.exit(1); }
       }
       body = { agent: args[1], confirm: args.includes("--yes"), ...(handover ? { handover } : {}), ...(ME ? { from: ME } : {}) };
+    } else if (args[0] === "model") {                   // (the room's agent's model, for it alone: FUN-265)
+      const v = args[1];
+      if (!v) { console.error("wohn: setup model <id> (as claude-opus-5-6) | default   (the room's agent carries on on it once it's between turns)"); process.exit(1); }
+      body = { model: v };
     } else if (args[0] === "playground") {              // (where its things to try come from: FUN-262)
       const v = args[1];
       if (!v || !(v === "none" || /^[\w.-]+\/[\w.-]+$/.test(v) || /^(https:\/\/|git@)\S+$/.test(v) || /^(~|\/)/.test(v))) { console.error("wohn: setup playground <owner/name> | <git address> | <folder> | none   (Wohn's own: funclosure/wohn-playground)"); process.exit(1); }
@@ -571,6 +575,7 @@ switch (cmd) {
     if (r.note) console.log(r.note);
     const b = r.setup.board;
     console.log(`name: ${r.name}${r.was?.length ? ` (it was ${r.was.join(", ")}: those still reach it)` : ""}`);
+    console.log(`model: ${r.model ?? "its default (Claude Code's settings)"}${body?.model ? "   (it carries on on it once it's between turns)" : ""}`);
     if (r.agent) console.log(`agent: ${r.agent}${r.agents?.length ? `   (wohn setup agent ${r.agents.map((a: any) => a.id).join("|")})` : ""}`);
     if (r.renaming) console.log(`  ${r.renaming}`);
     console.log(`board: ${b.source === "posted" ? "as the main session posts it" : b.source === "none" ? "none (not on the wall)" : b.source === "file" ? `the file ${b.file}, read by Wohn` : b.source === "github" ? `GitHub issues in ${b.repo}` : `the Linear project ${b.project}`}`);
@@ -657,7 +662,7 @@ function usage(code = cmd ? 1 : 0, of?: string): never {
      | topic next <id> <text> | topic log <id> <text> | topic wait <id> you|session|wohn | topic session <id> <s> | topic done <id> | topic open <id>
      | new <name> [folder] [prompt] [--agent codex|pi] | parent <child> <parent|--none> | run <session|project> ["<command>"|--none] | room [city <name>] [door open|closed] [motto <text>]
      | room shape [width W] [height H] [back Z] [windows front,left,right|none] | room anchor board <x> | whiteboard <x> <z> [turn] | shelf <z> | door <x>
-     | playground | try <id> [--dir <folder>] | setup playground <owner/name|folder|none>
+     | playground | try <id> [--dir <folder>] | setup playground <owner/name|folder|none> | setup model <id|default>
      | show <link or file> [title] | unshow [id | --all] | board [--merge] [file.json]  (or the JSON on stdin)
      | dress | dress look <look> | dress <part> <choice> [<part> <choice>…] | dress --json [json]
      | shelf | shelf add <folder> [--name <name>] [--about <text>] | shelf rm <name>   (the apps and projects on the shelf)

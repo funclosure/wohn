@@ -195,7 +195,7 @@ name <name>\`). Don't change anything else yet.`;
 
 /** how startMain says its folder isn't trusted yet (main.ts then asks, in the room) */
 export const UNTRUSTED = "untrusted: ";
-export async function startMain(main: { name: string; cwd: string; last?: string; lastOf?: Record<string, string> }, first = FIRST_WORDS, back?: string): Promise<string | null> {
+export async function startMain(main: { name: string; cwd: string; last?: string; lastOf?: Record<string, string>; model?: string }, first = FIRST_WORDS, back?: string): Promise<string | null> {
   mkdirSync(main.cwd, { recursive: true });
   const a = mainAgent();
   await a.roomAgent!.prepare(main.cwd, WOHN_BIN);
@@ -204,8 +204,10 @@ export async function startMain(main: { name: string; cwd: string; last?: string
   const last = a.roomAgent!.carryOn(main.cwd, main.lastOf?.[a.id] ?? (a.id === "claude" ? main.last : undefined));
   const room = { note: roomNote(), home: WOHN_HOME };
   // (carried on: told it's back only after a switch, `back`; a restart goes on without a word)
-  let r = last ? await startBackground(main.name, main.cwd, back, last, a.id, room) : null;
-  if (!r?.ok) r = await startBackground(main.name, main.cwd, first, undefined, a.id, room);
+  // (on the model the person chose for it, if they did: FUN-265; a carried-on conversation keeps its own model otherwise)
+  const model = a.id === "claude" ? main.model : undefined;
+  let r = last ? await startBackground(main.name, main.cwd, back, last, a.id, room, model) : null;
+  if (!r?.ok) r = await startBackground(main.name, main.cwd, first, undefined, a.id, room, model);
   if (r.ok) return null;
   if (/trust/i.test(r.out)) return `${UNTRUSTED}${main.cwd}`;   // (main.ts asks the person, with a slip: FUN-213)
   return `The main session didn't start: ${r.out.slice(0, 300)}`;

@@ -150,7 +150,7 @@ function room() {
       ...(s !== main && parentOf(s, everyone, main) ? { parent: parentOf(s, everyone, main) } : {}),   // (who started it: FUN-229)
       ...(runOf(s) ? { run: runOf(s) } : {}),                     // (what its project runs: FUN-241)
       // (its model, and whether it can be switched from its window now: FUN-265)
-      ...(() => { const m = agentOf(s).models, now = m?.now(s); return now ? { model: { ...now, can: !!m?.can(s) && !(m?.byRestart && inMain(s)), ...(m?.byRestart ? { restart: true } : {}) } } : {}; })(),
+      ...(() => { const m = agentOf(s).models, now = m?.now(s); return now ? { model: { ...now, can: !!m?.can(s), ...(m?.byRestart ? { restart: true } : {}) } } : {}; })(),
       place: w.placed[s.key] ?? (s === main ? MAIN_SPOT : null),
       ...(!w.placed[s.key] && s !== main ? { active: activeAt(s) ?? undefined } : {}),   // (in the tray: when it last did anything, FUN-229)
       ...(sleep.has(s.key) ? { asleep: sleep.get(s.key) } : inBetween.has(s.key) ? { asleep: { since: inBetween.get(s.key)!.at, why: inBetween.get(s.key)!.why, waking: true, ...(inBetween.get(s.key)!.to ? { to: inBetween.get(s.key)!.to } : {}) } } : {}),
@@ -673,19 +673,33 @@ async function renameSession(s: Session, raw: unknown, record = true): Promise<s
   return null;
 }
 let renaming: Promise<void> | null = null;
+/** the room's agent to be carried on on another model, once it's between turns (FUN-265: set from its window or with
+ *  `wohn setup model`; the room's start passes --model) */
+let mainModelTo: string | null = null;
 function renameWhenIdle() {
   if (renames.size) void renameWorking();
   const m = mainNow();
-  if (renaming || starting || !m || m.name === getWorld().main.name || m.status !== "idle" || !m.id) return;
+  if (renaming || starting || !m || (m.name === getWorld().main.name && !mainModelTo) || m.status !== "idle" || !m.id) return;
   renaming = (async () => {
     try {
       await Bun.sleep(2500);
       const now = mainNow(), name = getWorld().main.name;
-      if (!now?.id || now.name === name || now.status !== "idle") return;
+      if (!now?.id || (now.name === name && !mainModelTo) || now.status !== "idle") return;
+      if (now.name === name && mainModelTo) {             // (another model: stopped and carried on on it, FUN-265)
+        const to = mainModelTo; mainModelTo = null;
+        console.error(`wohn: the room's agent carries on on ${to}`);
+        const r = await stopBackground(now.id);
+        if (!r.ok) { console.error(`wohn: couldn't stop the room's agent to switch its model: ${r.out.slice(0, 200)}`); return; }
+        await Bun.sleep(1000);
+        sessions = await listSessions().catch(() => sessions);
+        await startTheMain();
+        return;
+      }
       // (a tool that renames in place, Codex or Pi: at once, the same session: FUN-247)
       const direct = agentOf(now).rename;
       if (direct) { const r = await direct(now, name); if (!r.ok) console.error(`wohn: couldn't rename the room's agent: ${r.error}`); await poll(); return; }
       console.error(`wohn: the room's agent carries on as ${name} (it ran as ${now.name})`);
+      mainModelTo = null;                                 // (its start passes the model it's to have anyway)
       const r = await stopBackground(now.id);
       if (!r.ok) { console.error(`wohn: couldn't stop ${now.name} to rename it: ${r.out.slice(0, 200)}`); return; }
       await Bun.sleep(1000);
@@ -970,6 +984,16 @@ const server = Bun.serve<WsData>({
         return Response.json({ ...r, setup: setupNow(), how: boardLine(), name: getWorld().main.name, was: getWorld().main.was ?? [], agent: mainAgent().id });
       } else if (body) {
         const b = body, cur = setupNow(), asked: Record<string, string> = b.keys ?? {};
+        // (the room's agent's model, FUN-265: its start passes it; set now, it's carried on on it once it's between turns)
+        if ("model" in b) {
+          const v = typeof b.model === "string" ? b.model.trim() : "";
+          if (mainAgent().id !== "claude") return bad(`the room's agent runs on ${mainAgent().name}: choose its model from its window`);
+          if (v !== "default" && !/^[a-z][a-z0-9.-]{1,60}(\[1m\])?$/i.test(v)) return bad("setup model <id> (as claude-opus-5-6) or default");
+          const w = getWorld();
+          if (v === "default") delete w.main.model; else w.main.model = v;
+          await saveWorld(); publish(true);
+          mainModelTo = w.main.model ?? "its default"; renameWhenIdle();
+        }
         const pg = "playground" in b ? b.playground : cur.playground;   // (FUN-262: where its things to try come from)
         let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg });
         // (a letter another action has: this one keeps the key it had, not Wohn's)
@@ -982,7 +1006,7 @@ const server = Bun.serve<WsData>({
         writeBrief(getWorld().main.cwd).catch(() => {});
       }
       const w = getWorld(), m = mainNow();
-      return Response.json({ setup: setupNow(), how: boardLine(), name: w.main.name, was: w.main.was ?? [],
+      return Response.json({ setup: setupNow(), how: boardLine(), name: w.main.name, was: w.main.was ?? [], model: w.main.model ?? null,
         agent: mainAgent().id, agents: agents.filter((a) => a.roomAgent).map((a) => ({ id: a.id, name: a.name })),
         ...(m && m.name !== w.main.name ? { renaming: `It carries on as ${w.main.name} once its turn is over (the same conversation).` } : {}) });
     }
@@ -1278,11 +1302,17 @@ const server = Bun.serve<WsData>({
       const b = await json(req), s = find(b.key), m = s ? agentOf(s).models : undefined;
       if (!s || !m) return bad("no such session, or its model can't be chosen from here", 404);
       if (typeof b.id !== "string" || !b.id) return bad("which model: {key, id, effort?}");
-      if (!m.can(s) || (m.byRestart && inMain(s))) return bad(inMain(s) ? "the room's agent isn't switched from here yet" : "it can't be switched from here now", 409);
+      if (!m.can(s)) return bad("it can't be switched from here now", 409);
       // (switched by carrying it on, restarted on the model: the room does it, as for a rename, FUN-265)
       if (m.byRestart) {
         const choice = (await m.list(s)).find((x) => x.id === b.id);
         if (!choice) return bad(`not one of its models: ${b.id}`, 409);
+        // (the room's agent: its model is the room's to keep, room.json, and its own start passes it: FUN-265)
+        if (inMain(s)) {
+          getWorld().main.model = choice.id; await saveWorld();
+          mainModelTo = choice.id; renameWhenIdle(); publish(true);
+          return Response.json({ ok: true, out: `restarting on ${choice.name}`, restart: true });
+        }
         switches.set(s.key, { id: choice.id, name: choice.name });
         void renameWorking().then(() => publish(true));
         return Response.json({ ok: true, out: `restarting on ${choice.name}`, restart: true });
