@@ -8,6 +8,22 @@ import { TextMentions } from "../mention.ts";
 import { toast } from "../common.ts";
 import { SAY_MAX, tooLong } from "../../say.ts";
 import { VIDEO_TYPES, MAX_VIDEO, MAX_VIDEO_WORDS, uploadVideo, videoLine, videoThumb, type Vid } from "./videos.ts";
+import { Drafts, type Draft } from "./drafts.ts";
+
+// (what's written and not sent, per session: it follows the session to a new key, and is kept across a reload. FUN-278)
+const drafts = new Drafts<Pic, Vid>();
+const KEPT = "wohn:drafts";
+try { drafts.in(JSON.parse(sessionStorage.getItem(KEPT) ?? "null")); sessionStorage.removeItem(KEPT); } catch {}
+/** whether anything is written and not sent, in any session's box (an automatic reload waits for it) */
+export const anyDraft = () => drafts.any();
+/** keep the drafts for the page that a reload brings: the words, the pictures if they fit, uploaded videos by their
+ *  file (one still going up can't be kept) */
+export function keepDrafts() {
+  const vid = (v: Vid): Vid => ({ name: v.name, size: v.size, seconds: v.seconds, path: v.path, file: v.file, url: `/api/picture?file=${encodeURIComponent(v.file ?? "")}` });
+  const out = (pics: boolean) => drafts.out((d) => ({ text: d.text, pics: pics ? d.pics : [], vids: d.vids.filter((v) => v.path && v.file).map(vid) }));
+  try { sessionStorage.setItem(KEPT, JSON.stringify(out(true))); }
+  catch { try { sessionStorage.setItem(KEPT, JSON.stringify(out(false))); } catch {} }
+}
 
 export interface Pic { type: string; url: string; data: string }   // url: a data URL to show; data: its base64
 export const PIC_TYPES = /^image\/(png|jpeg|gif|webp)$/;
@@ -48,9 +64,11 @@ export class Composer {
   private sendB = el("button", "c-send ib");
   private hintEl = el("div", "c-hint");
   private file = el("input");
-  pics: Pic[] = [];
-  vids: Vid[] = [];
-  private drafts = new Map<string, string>();
+  private d: Draft<Pic, Vid> = { text: "", pics: [], vids: [] };
+  get pics() { return this.d.pics; }
+  set pics(v: Pic[]) { this.d.pics = v; }
+  get vids() { return this.d.vids; }
+  set vids(v: Vid[]) { this.d.vids = v; }
   private key: string | null = null;
   private blocked: string | null = null;
   private placeholder = "";
@@ -107,12 +125,14 @@ export class Composer {
       if (!this.addFiles([...(e.dataTransfer.files ?? [])])) toast("Only pictures (png, jpg, gif, webp) and videos (mp4, mov, webm) go in a message");
     });
   }
-  /** A session's line: its draft back, its own placeholder and note. */
-  use(key: string, placeholder: string, hint: string) {
+  /** A session's line: its draft back (its words, pictures and videos; one its earlier keys left, `was`, if it was
+   *  woken, carried on on another model or renamed), its own placeholder and note. */
+  use(key: string, placeholder: string, hint: string, was?: readonly string[]) {
     if (this.key !== key) {
       this.key = key;
-      this.input.value = this.drafts.get(key) ?? "";
-      this.pics = []; this.vids = []; this.renderPics();
+      this.d = drafts.take(key, was);
+      this.input.value = this.d.text;
+      this.renderPics();
     }
     this.placeholder = placeholder;
     this.input.placeholder = this.blocked ?? (this.asking ? "It's asking you something above: answer it there, or type here" : placeholder);
@@ -148,9 +168,10 @@ export class Composer {
     }
     this.renderPics();
     if (!imgs.length) { this.input.focus(); return true; }
-    Promise.all(imgs.slice(0, MAX_PICS - this.pics.length).map(readPicture)).then((ps) => {
-      for (const p of ps) if (p && this.pics.length < MAX_PICS) this.pics.push(p);
-      this.renderPics(); this.input.focus();
+    const d = this.d;                                    // (read while the window may move on: they go to the draft they were added to)
+    Promise.all(imgs.slice(0, MAX_PICS - d.pics.length).map(readPicture)).then((ps) => {
+      for (const p of ps) if (p && d.pics.length < MAX_PICS) d.pics.push(p);
+      if (d === this.d) { this.renderPics(); this.input.focus(); }
     });
     return true;
   }
@@ -166,7 +187,7 @@ export class Composer {
     this.sendB.disabled = !!this.blocked || going || (!this.input.value.trim() && !this.pics.length && !this.vids.some((v) => v.path));
     this.sendB.title = going ? "The video is still going up" : "Send (Enter)";
   }
-  private saveDraft() { if (this.key) this.drafts.set(this.key, this.input.value); }
+  private saveDraft() { this.d.text = this.input.value; }
   private send(skip = false) {
     if (this.blocked) return;
     if (this.vids.some((v) => !v.path && !v.failed)) return;
@@ -177,7 +198,8 @@ export class Composer {
     // (too long: not sent, and still in the box, FUN-278)
     if (text.length > SAY_MAX) { toast(tooLong(text.length)); return; }
     const pics = this.pics;
-    this.pics = []; this.vids = []; this.input.value = ""; this.saveDraft(); this.renderPics();
+    this.d = this.key ? drafts.clear(this.key) : { text: "", pics: [], vids: [] };
+    this.input.value = ""; this.renderPics();
     this.onSend(text.replace(/\s+$/, ""), pics, this.asking && skip);
   }
 }

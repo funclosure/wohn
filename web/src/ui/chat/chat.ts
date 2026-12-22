@@ -203,7 +203,7 @@ export class Chat {
     this.composer.use(s.key, `Message ${s.name}…`, typedIn(s)
       ? "Enter to send · Shift+Enter for a new line · typed into the session, as you"
       : s.can.say ? `Enter to send · Shift+Enter for a new line · it runs in ${paneName(s)}, so this arrives as a message from Wohn`
-      : `It runs in ${paneName(s)}, where Wohn can only read it`);
+      : `It runs in ${paneName(s)}, where Wohn can only read it`, s.was);
     // (read only: a Codex session in a terminal, with no daemon to reach it through)
     if (!s.can.say !== this.readOnly) { this.readOnly = !s.can.say; this.composer.block(this.readOnly ? `It runs in ${paneName(s)}: talk to it there` : null); }
     this.setStatus(s.status, s.waitingFor ?? null, this.pending);

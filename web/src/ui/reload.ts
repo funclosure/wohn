@@ -10,6 +10,7 @@ import { host } from "./asks.ts";
 import { windowShows } from "./window.ts";
 import { view, viewTurn } from "../scene/views.ts";
 import { versionBell } from "../sound/bell.ts";
+import { anyDraft, keepDrafts } from "./chat/composer.ts";
 
 /** this page's build: its script's name (none when Vite serves the page: no reload slips then) */
 export const pageBuild = () => mine;
@@ -19,7 +20,8 @@ const demo = new URLSearchParams(location.search).get("reload") === "demo";   //
 let slip: HTMLElement | null = null, newsFor = "";
 
 // (a new build out: a page with no one at it (wohn page's, or one in a hidden tab, or idle for three minutes and
-// nothing open over the room) reloads itself, so it isn't left building the room with old code: FUN-210)
+// nothing open over the room) reloads itself, so it isn't left building the room with old code: FUN-210). Not while
+// something is written and not sent in a session's box (FUN-278): the slip waits for the person then)
 const headless = new URLSearchParams(location.search).has("headless");
 let used = Date.now();
 for (const ev of ["pointerdown", "keydown", "wheel"]) addEventListener(ev, () => { used = Date.now(); }, { passive: true, capture: true });
@@ -27,7 +29,7 @@ setInterval(() => {
   const out = state.room?.build;
   if (!out || !mine || out === mine || demo) return;
   const quiet = Date.now() - used > 180_000 && !document.body.classList.contains("talking") && !document.querySelector("#win.open, .t-long-card:not([hidden])");
-  if (headless || document.hidden || quiet) reload();
+  if ((headless || document.hidden || quiet) && !anyDraft()) reload();
 }, 5000);
 
 export function renderReload() {
@@ -73,6 +75,7 @@ async function news() {
 // ---------- reloading, keeping your view ----------
 const KEEP = ["view", "yaw", "pitch", "zoom", "open", "tab", "full", "resumed"];
 export function reload() {
+  keepDrafts();                                        // (what's written and not sent comes back with the page: FUN-278)
   const q = new URLSearchParams(location.search);
   for (const k of KEEP) q.delete(k);
   const t = viewTurn(), w = windowShows();

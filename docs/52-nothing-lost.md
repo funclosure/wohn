@@ -39,3 +39,19 @@ was only partly written yet reported as sent. Now (`server/agents/claude/talk.ts
   If a dialog is on its screen, nothing is typed (it would land as the answer) and the person is told.
 
 Test: `test/long-messages.test.ts`.
+
+## 4. Drafts
+
+Before, a draft was kept per session key, and its pictures and videos not at all: when a session's key changed (woken,
+carried on on another model, renamed), the box came up empty, and an automatic reload for a new build took every draft
+with it. Now (`web/src/ui/chat/drafts.ts`):
+
+- A session's draft is its words, pictures and videos, and it follows the session to its new key (the room lists a
+  session's earlier keys as `was`). Its own draft wins; another session's is never taken.
+- Pictures still being read go to the draft they were added to, even if the window has moved on.
+- An automatic reload (a hidden or idle page, on a new build) waits while anything is written and not sent; the slip
+  stays for the person.
+- Reload keeps the drafts for the page it brings back: the words, the pictures if they fit in the tab's storage, and
+  videos already uploaded (by their file). A video still going up can't be kept.
+
+Test: `test/drafts.test.ts`.
