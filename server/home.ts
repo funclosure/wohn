@@ -14,8 +14,9 @@
 import { existsSync, writeFileSync, watch, mkdirSync, readFileSync, readdirSync } from "node:fs";
 import { WOHN_HOME } from "./world.ts";
 
-export const TRACKED = ["room.json", "rules.md", "brief.md", "books.json", "shelf.json", "board.md", "parts", "topics", ".gitignore"];
-const IGNORE = `# Kept: what you made (room.json, rules.md, books.json, shelf.json, parts/). Not kept: what changes as you work.
+// (memory/: the room's agent's notes, kept as its brief says: FUN-278)
+export const TRACKED = ["room.json", "rules.md", "brief.md", "books.json", "shelf.json", "board.md", "parts", "topics", "memory", ".gitignore"];
+const IGNORE = `# Kept: what you made (room.json, rules.md, books.json, shelf.json, parts/), and the room's agent's memory/. Not kept: what changes as you work.
 state.json
 world.json
 *.tmp
@@ -121,7 +122,7 @@ const keysOf = (m: string) => m.split("; ").map((x) => x.split(":")[0].trim()).s
 let lastOwn = 0;
 
 // ---------- edits made to the files themselves: seen, and committed after a moment's quiet ----------
-const SAY: Record<string, string> = { "rules.md": "Rules", "brief.md": "Rules", "books.json": "Books", "shelf.json": "Shelf", "board.md": "Board", "topics": "Topics", ".gitignore": "What's kept" };
+const SAY: Record<string, string> = { "rules.md": "Rules", "brief.md": "Rules", "books.json": "Books", "shelf.json": "Shelf", "board.md": "Board", "topics": "Topics", "memory": "Memory", ".gitignore": "What's kept" };
 let pending = new Set<string>(), touched = new Set<string>(), timer: Timer | undefined, roomTimer: Timer | undefined;
 export function watchHome(roomEdited?: () => void) {
   if (!ok) return;
@@ -136,9 +137,9 @@ export function watchHome(roomEdited?: () => void) {
     for (const f of edited) if (now.has(f) && known.has(f)) pending.add(`Part: ${f.slice(0, -3)} edited`);
     edited = new Set();
     const what = [...pending], files = [...touched]; pending = new Set(); touched = new Set();
-    // one part saved again and again (as it's worked on): one change while it's within two minutes of the last
-    const one = what.length === 1 && /^Part: ([a-z0-9-]+) (added|edited)$/.exec(what[0]);
-    if (what.length) void commit(what.join(", "), files, one ? { fold: 120_000, key: `part ${one[1]}` } : {});
+    // one part (or memory note) saved again and again, as it's worked on: one change while it's within two minutes of the last
+    const one = what.length === 1 && /^(Part|Memory): (.+) (added|edited)$/.exec(what[0]);
+    if (what.length) void commit(what.join(", "), files, one ? { fold: 120_000, key: `${one[1].toLowerCase()} ${one[2]}` } : {});
   };
   let edited = new Set<string>(), watching = false;
   const seen = (f: string | null) => {
@@ -151,6 +152,11 @@ export function watchHome(roomEdited?: () => void) {
       const leaf = f.split("/").pop() ?? "";
       if (f !== "parts" && !/^[a-z0-9][a-z0-9-]*\.ts$/.test(leaf)) return;   // (an editor's own files as it saves)
       if (f !== "parts") edited.add(leaf);
+    } else if (top === "memory") {
+      if (!watchingMemory) watchMemory();                   // (the folder just made: watch inside it from now)
+      const leaf = f === "memory" ? "" : f.split("/").pop() ?? "";
+      if (leaf && !/^[^.].*\.md$/.test(leaf)) return;       // (a note is a .md file: not an editor's own files)
+      pending.add(leaf ? `Memory: ${leaf.slice(0, -3)} ${existsSync(`${WOHN_HOME}/memory/${leaf}`) ? "edited" : "removed"}` : "Memory edited");
     } else pending.add(`${SAY[top] ?? top} ${existsSync(`${WOHN_HOME}/${top}`) ? "edited" : "removed"}`);
     touched.add(top);
     clearTimeout(timer);
@@ -159,6 +165,9 @@ export function watchHome(roomEdited?: () => void) {
   try { watch(WOHN_HOME, (_e, f) => seen(f ? String(f) : null)); } catch {}
   const watchParts = () => { try { watch(`${WOHN_HOME}/parts`, { recursive: true }, (_e, f) => seen(f ? `parts/${f}` : null)); watching = true; } catch {} };
   if (existsSync(`${WOHN_HOME}/parts`)) watchParts();
+  let watchingMemory = false;
+  const watchMemory = () => { try { watch(`${WOHN_HOME}/memory`, (_e, f) => seen(f ? `memory/${f}` : null)); watchingMemory = true; } catch {} };
+  if (existsSync(`${WOHN_HOME}/memory`)) watchMemory();
 }
 
 // ---------- the room's history, and taking a change back ----------
@@ -178,6 +187,7 @@ export async function undo(): Promise<{ ok: true; undid: string } | { error: str
   for (const l of r.out.split("\n").filter(Boolean)) {
     const [id, ...s] = l.split("\t"), what = s.join("\t");
     if (what.startsWith("Undo: ")) { skip++; continue; }
+    if (/^Memory\b/.test(what)) continue;              // (the room's agent's notes, kept as it writes them: not a change of the person's to take back)
     if (skip) { skip--; continue; }
     target = { id, what }; break;
   }

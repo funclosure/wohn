@@ -65,3 +65,15 @@ started no later than the note was written (`server/agents/pi/index.ts`); any ot
 A note with no start time stops nothing.
 
 Test: `test/pi-leftovers.test.ts` (scratch room, only processes the test starts).
+
+## 6. The room's agent's memory
+
+The brief tells the room's agent its memory (`memory/` in the room's folder) is kept in the room's git, but it wasn't:
+`server/home.ts` didn't list it. Now it's kept like the parts:
+
+- Committed at the start ("Changed while Wohn was off" takes in what's there), and a note written later after a
+  moment's quiet ("Memory: handover edited"); one note saved again and again within two minutes is one change.
+- `wohn undo` passes over these: they're the agent's notes, written while it works, not a change of the person's to
+  take back.
+
+Test: `test/room-memory.test.ts` (a scratch room).
