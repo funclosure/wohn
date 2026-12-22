@@ -37,4 +37,4 @@ test("no personal details in any tracked file", async () => {
     for (const w of own) if (new RegExp(`\\b${w.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(t)) found.push(`${f}: a word of WOHN_PRIVATE_WORDS`);
   }
   expect(found).toEqual([]);
-});
+}, 60_000);                                         // (it reads every tracked file: on a busy Mac that takes more than bun's 5 s)

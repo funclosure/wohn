@@ -77,3 +77,8 @@ The brief tells the room's agent its memory (`memory/` in the room's folder) is 
   take back.
 
 Test: `test/room-memory.test.ts` (a scratch room).
+
+Follow-up: `wohn undo` used to wait for the commits in hand and then make its own outside that line, so a note the
+watcher committed at the same moment could be staged by it and travel inside the Undo. Now undo first commits what
+the watcher has seen and not committed yet, then runs in the same line as every other commit, and its commit holds
+only the files of the change it takes back.

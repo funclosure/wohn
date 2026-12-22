@@ -124,6 +124,9 @@ let lastOwn = 0;
 // ---------- edits made to the files themselves: seen, and committed after a moment's quiet ----------
 const SAY: Record<string, string> = { "rules.md": "Rules", "brief.md": "Rules", "books.json": "Books", "shelf.json": "Shelf", "board.md": "Board", "topics": "Topics", "memory": "Memory", ".gitignore": "What's kept" };
 let pending = new Set<string>(), touched = new Set<string>(), timer: Timer | undefined, roomTimer: Timer | undefined;
+/** commit now what the watcher has seen and not committed yet (undo does, first, so it never travels in another
+ *  commit: FUN-278) */
+let flushNow: () => Promise<void> = async () => {};
 export function watchHome(roomEdited?: () => void) {
   if (!ok) return;
   // the parts known, to say a part was added, edited or removed
@@ -139,8 +142,9 @@ export function watchHome(roomEdited?: () => void) {
     const what = [...pending], files = [...touched]; pending = new Set(); touched = new Set();
     // one part (or memory note) saved again and again, as it's worked on: one change while it's within two minutes of the last
     const one = what.length === 1 && /^(Part|Memory): (.+) (added|edited)$/.exec(what[0]);
-    if (what.length) void commit(what.join(", "), files, one ? { fold: 120_000, key: `${one[1].toLowerCase()} ${one[2]}` } : {});
+    if (what.length) await commit(what.join(", "), files, one ? { fold: 120_000, key: `${one[1].toLowerCase()} ${one[2]}` } : {});
   };
+  flushNow = async () => { if (!timer) return; clearTimeout(timer); timer = undefined; await flush(); };
   let edited = new Set<string>(), watching = false;
   const seen = (f: string | null) => {
     if (!f) return;
@@ -160,7 +164,7 @@ export function watchHome(roomEdited?: () => void) {
     } else pending.add(`${SAY[top] ?? top} ${existsSync(`${WOHN_HOME}/${top}`) ? "edited" : "removed"}`);
     touched.add(top);
     clearTimeout(timer);
-    timer = setTimeout(() => { void flush(); }, 1500);
+    timer = setTimeout(() => { timer = undefined; void flush(); }, 1500);
   };
   try { watch(WOHN_HOME, (_e, f) => seen(f ? String(f) : null)); } catch {}
   const watchParts = () => { try { watch(`${WOHN_HOME}/parts`, { recursive: true }, (_e, f) => seen(f ? `parts/${f}` : null)); watching = true; } catch {} };
@@ -180,7 +184,15 @@ export async function history(n = 20): Promise<Change[]> {
 /** take back the last change not taken back yet (a new commit, "Undo: …"); what it took back, or why not */
 export async function undo(): Promise<{ ok: true; undid: string } | { error: string }> {
   if (!ok) return { error: "the room isn't kept in git here" };
+  // (what the watcher has seen goes in its own commit first; then the undo in the same line as every commit, so none
+  // runs in between and lends it what it staged: FUN-278)
+  await flushNow();
+  let out!: { ok: true; undid: string } | { error: string };
+  chain = chain.then(async () => { out = await undoNow(); }).catch((e) => { out = { error: String(e) }; });
   await chain;
+  return out;
+}
+async function undoNow(): Promise<{ ok: true; undid: string } | { error: string }> {
   const r = await git(["log", "-n200", "--format=%H%x09%s"], true);
   if (r.code) return { error: "no history yet" };
   let skip = 0, target: { id: string; what: string } | null = null;
@@ -194,7 +206,9 @@ export async function undo(): Promise<{ ok: true; undid: string } | { error: str
   if (!target || target.what.startsWith("Moved in")) return { error: "nothing to take back" };
   const rv = await git(["revert", "--no-commit", target.id], true);
   if (rv.code) { await git(["revert", "--abort"], true); return { error: `couldn't take back "${target.what}": it's tangled with what came after` }; }
-  await git([...who, "commit", "-q", "-m", `Undo: ${target.what}`]);
+  // (only what it takes back: its own files)
+  const files = (await git(["diff-tree", "--no-commit-id", "--name-only", "-r", target.id], true)).out.split("\n").filter(Boolean);
+  await git([...who, "commit", "-q", "-m", `Undo: ${target.what}`, "--", ...files]);
   return { ok: true, undid: target.what };
 }
 /** where the room's folder is, and whether it's kept in git */
