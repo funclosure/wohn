@@ -17,6 +17,7 @@
 //   Answer; a tap goes to that thread, with the way back. Each slip knows whose it is (data-owner: a session's key).
 //
 // URL switch for screenshots: ?asks=demo shows three made-up slips (one open), and answers nothing.
+import { slipOnTop } from "./meant.ts";
 import "./asks.css";
 import { api, paneName, type Ask, type Dialog, type Posed, type Session } from "../api.ts";
 import { el, sessionOf, state, toast, typingInField } from "./common.ts";
@@ -313,10 +314,12 @@ host.addEventListener("click", (e) => {
   goToThread(s);
 }, true);
 
-// with a slip open: its numbers pick, Esc closes it (before anything else Esc would close)
+// with a slip open: its numbers pick, Esc closes it (before anything else Esc would close); only while it's seen and
+// nothing is over it (FUN-278: a digit meant for the whiteboard, snap or zen never answers a question)
 addEventListener("keydown", (e) => {
   const sl = [...slips.values()].find((x) => x.open);
   if (!sl || typingInField() || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (!slipOnTop(sl.panel)) return;
   if (e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); setOpen(sl, false); return; }
   const m = /^Digit([1-9])$/.exec(e.code);
   if (!m) return;
