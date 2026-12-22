@@ -55,3 +55,13 @@ with it. Now (`web/src/ui/chat/drafts.ts`):
   videos already uploaded (by their file). A video still going up can't be kept.
 
 Test: `test/drafts.test.ts`.
+
+## 5. Leftover Pi relays
+
+At start, Wohn looks at the notes its Pi relays leave (`run/pi/<id>.json` in the room's folder) and stops a relay left
+without its Pi, or a Pi left without its relay. Before, a pid in a note counted if any process had that number, so after
+a restart a process that happened to get the same number could be stopped. Now a pid counts only if that process
+started no later than the note was written (`server/agents/pi/index.ts`); any other is left alone and the note cleared.
+A note with no start time stops nothing.
+
+Test: `test/pi-leftovers.test.ts` (scratch room, only processes the test starts).

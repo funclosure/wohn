@@ -173,7 +173,9 @@ async function stepRelays() {
     if (relays.has(id)) continue;
     let meta: any;
     try { meta = JSON.parse(readFileSync(`${dir}/${n}`, "utf8")); } catch { continue; }
-    const ra = alive(meta.relay), pa = alive(meta.pi);
+    // (each pid only if it's still the process the note names: one started after the note was written is another
+    // process that got the same number, after a restart, and is never stopped: FUN-278)
+    const ra = sameProcess(meta.relay, meta.started), pa = sameProcess(meta.pi, meta.started);
     if (ra && pa) {
       const r: Relay = { id, relay: meta.relay, pi: meta.pi, cwd: meta.cwd, started: meta.started, conn: null, ok: true, session: null, busy: false, dialogs: [], waiting: new Map(), n: 0 };
       relays.set(id, r);
@@ -205,6 +207,13 @@ async function stepRelays() {
   for (const r of relays.values()) if (!kept[r.pi]) { const at = startOf(r.pi); if (at) kept[r.pi] = { at, cwd: r.cwd }; }
   for (const pid of Object.keys(kept)) if (!startOf(Number(pid))) delete kept[pid];
   saveStarted(kept);
+}
+/** whether `pid` can be the process a note written at `at` (ms) names: running, and started no later than that (ps
+ *  gives the start to the second) */
+function sameProcess(pid: unknown, at: unknown): boolean {
+  if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1 || typeof at !== "number" || !alive(pid)) return false;
+  const t = new Date(startOf(pid)).getTime();
+  return Number.isFinite(t) && t <= at + 2000;
 }
 /** a process's start, as ps says it ("" when it isn't running) */
 const startOf = (pid: number) => Bun.spawnSync(["ps", "-o", "lstart=", "-p", String(pid)]).stdout.toString().trim();
