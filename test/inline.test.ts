@@ -1,21 +1,31 @@
 // Pictures inline in the chat (FUN-256): which tool steps carry a picture, which paths a reply names, and that
 // /api/picture?path= can only give the pictures a conversation showed.
 import { describe, expect, test, beforeAll } from "bun:test";
-import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs";
+import { mkdtempSync, mkdirSync, writeFileSync, symlinkSync, unlinkSync, existsSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { imageOf, showsIn, type Said } from "../server/agents/claude/transcript.ts";
-import { namedIn, withPictures, pictureAt, fullPath, cardsOf } from "../server/inline.ts";
+import { namedIn, withPictures, pictureAt, fullPath, cardsOf, keptOf } from "../server/inline.ts";
 import { getWorld, shownById } from "../server/world.ts";
 
 const PNG = Buffer.from("89504e470d0a1a0a0000000d49484452000000010000000108060000001f15c4890000000d4944415478da63f8cfc0f01f0005000201a0e2b0c40000000049454e44ae426082", "hex");
-let dir = "", outside = "";
+let dir = "", outside = "", agentTmp = "";
 beforeAll(() => {
-  dir = mkdtempSync(join(tmpdir(), "wohn-inline-"));
+  // (the agent's temp folder, FUN-275, is this test's own: TMPDIR for the test; kept copies in a scratch folder, never
+  // in a real room)
+  const base = mkdtempSync(join(tmpdir(), "wohn-inline-base-"));
+  outside = mkdtempSync(join(tmpdir(), "wohn-outside-"));
+  agentTmp = join(base, "agent-tmp"); mkdirSync(agentTmp);
+  process.env.WOHN_KEPT = join(base, "kept");
+  process.env.TMPDIR = agentTmp;
+  dir = mkdtempSync(join(base, "wohn-inline-"));
   mkdirSync(join(dir, "shots"));
   for (const f of ["shots/a.png", "b.jpg", "shots/notes.txt"]) writeFileSync(join(dir, f), f.endsWith(".txt") ? "text" : PNG);
-  outside = mkdtempSync(join(tmpdir(), "wohn-outside-"));
   writeFileSync(join(outside, "secret.png"), PNG);
+  writeFileSync(join(outside, "drawn.png"), PNG);
+  symlinkSync(join(outside, "secret.png"), join(dir, "shots/link.png"));
+  mkdirSync(join(agentTmp, "scratchpad"));
+  for (const f of ["one.png", "two.png", "three.png"]) writeFileSync(join(agentTmp, "scratchpad", f), PNG);
 });
 
 describe("a tool step's picture", () => {
@@ -68,6 +78,27 @@ describe("withPictures and the guarded route", () => {
     const r = read([{ who: "agent", text: `Done:\n\nshots/a.png\n\nand \`${join(outside, "secret.png")}\`` }]);
     expect(r.items[0].pics).toEqual([`/api/picture?key=claude%3Atest&path=${encodeURIComponent(join(dir, "shots/a.png"))}`]);
     expect(pictureAt(join(outside, "secret.png"))).toBeNull();
+  });
+  test("FUN-275: the agent's temp folder, in the reply's order; a symlink out of the session's folder, no", () => {
+    const sp = (f: string) => join(agentTmp, "scratchpad", f);
+    const r = read([{ who: "agent", text: `Shots:\n- \`${sp("two.png")}\`\n- \`${sp("one.png")}\`\n- \`${sp("three.png")}\`\n\nshots/link.png` }]);
+    expect(r.items[0].pics).toEqual(["two.png", "one.png", "three.png"].map((f) => `/api/picture?key=claude%3Atest&path=${encodeURIComponent(sp(f))}`));
+    expect(pictureAt(join(dir, "shots/link.png"))).toBeNull();
+  });
+  test("FUN-275: a picture a tool step of the conversation wrote, anywhere", () => {
+    const p = join(outside, "drawn.png");
+    expect(read([{ who: "agent", text: `\`${p}\`` }]).items[0].pics).toBeUndefined();
+    const r = read([{ who: "tool", text: "Write", file: p }, { who: "agent", text: `Here: \`${p}\`` }]);
+    expect(r.items[1].pics).toEqual([`/api/picture?key=claude%3Atest&path=${encodeURIComponent(p)}`]);
+  });
+  test("FUN-275: kept, it still shows once its temp folder is cleaned; one never shown says it's gone", () => {
+    const p = join(agentTmp, "scratchpad", "one.png");
+    expect(existsSync(keptOf(p))).toBe(true);
+    unlinkSync(p);
+    expect(pictureAt(p)).not.toBeNull();                    // (served from its copy)
+    const r = read([{ who: "agent", text: `\`${p}\` and \`${join(agentTmp, "never.png")}\`` }]);
+    expect(r.items[0].pics).toEqual([`/api/picture?key=claude%3Atest&path=${encodeURIComponent(p)}`]);
+    expect(r.items[0].gone).toEqual([join(agentTmp, "never.png")]);
   });
   test("any other path, a folder, or a text file can't be fetched", () => {
     expect(pictureAt(null)).toBeNull();

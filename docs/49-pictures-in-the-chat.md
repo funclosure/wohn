@@ -49,3 +49,29 @@ didn't take, such as a video, fell through to the browser, which opened it and l
 - **The talk bar:** pictures only, as before. A video dropped on the room with no window open gets a toast saying
   it goes in a session's window. The talk bar sends pictures with the message, so a video there would need its own
   upload step first.
+
+## From the agents' temp folders, kept, side by side (FUN-275, 2026-12-22)
+
+A reply listed three screenshots in backticks, under Claude Code's `/private/tmp/claude-<uid>/…/scratchpad/`, and the
+chat showed only the paths. A reply's picture showed only from the session's folder or the room's pictures, and
+agents save screenshots in their temp folder.
+
+- **More places a reply's picture may come from (`server/inline.ts`):** checked by where the file really is, symlinks
+  resolved first (a link in the session's folder to a file elsewhere doesn't count). Still images only, as before.
+  - **Agents' temp folders:**
+    - `$TMPDIR` (Codex and Pi save there);
+    - the folders of Claude Code, Codex and Pi of their own in `/tmp` (`claude-<uid>/…`, `codex…`, `pi…`);
+    - a background job's `~/.claude/jobs/<id>/tmp`.
+
+    There only the person's own files: `/tmp` is shared with every user of the Mac.
+  - **Tool steps:** any picture a tool step of the same conversation read or wrote, wherever it is.
+- **Kept:** a picture from outside the session's folder and the room is copied when it's first shown, to
+  `pictures/kept/<hash of its path>`. It still shows once its temp folder is cleaned, and is copied again when the file
+  changes. The copies take 400 MB at most; the oldest go first. A test keeps them in `WOHN_KEPT`, never in a real
+  room.
+- **Gone:** a picture a reply names that's no longer there, and was never kept, says so quietly under the reply
+  ("earlier.png: no longer there").
+- **Side by side:**
+  - Several pictures in one reply sit as thumbnails, in the reply's order, each with its file's name under it.
+  - One alone keeps its own size, with its name.
+  - A tap opens it large: ‹ › (or ← →) go to the reply's others, its name and "2 / 3" under it.

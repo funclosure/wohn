@@ -14,6 +14,7 @@ export interface Said {
   at?: string;                  // when (ISO), from the record
   from?: string;                // a peer message: the other session's name
   pics?: string[];              // pictures, as URLs the page can load
+  gone?: string[];              // pictures a reply named that are no longer there, as it named them (FUN-275)
   tid?: string;                 // a tool call's id (its result can come in a later read)
   error?: boolean;              // a tool call whose result was an error
   cut?: boolean;                // the text was cut at TEXT_MAX

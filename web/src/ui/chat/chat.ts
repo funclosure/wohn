@@ -52,16 +52,23 @@ export function withCopy(host: HTMLElement) {
   }
   return host;
 }
-export function pictures(urls: string[], cls = "c-pics") {
-  const box = el("div", cls);
+export function pictures(urls: string[], cls = "c-pics", named = false) {
+  const box = el("div", cls + (named && urls.length > 1 ? " many" : ""));
   urls.forEach((u, i) => {
     const b = el("button", "c-pic"), im = el("img");
-    im.src = u; im.alt = "Picture"; im.loading = "lazy"; im.decoding = "async";
+    im.src = u; im.alt = pictureName(u) || "Picture"; im.loading = "lazy"; im.decoding = "async";
     im.onerror = () => { b.classList.add("gone"); b.textContent = "Picture not found"; };
     b.onclick = (e) => { e.stopPropagation(); openViewer(urls, i); };
-    b.append(im); box.append(b);
+    b.append(im);
+    // (a reply's pictures, FUN-275: side by side, in its order, each with its file's name under it)
+    if (named) { const f = el("figure", "c-fig"), n = pictureName(u); f.append(b, el("figcaption", "c-pic-name", n)); f.title = n; box.append(f); }
+    else box.append(b);
   });
   return box;
+}
+/** a picture's file name, from its URL (a path met in a conversation), or "" */
+export function pictureName(u: string): string {
+  try { return (new URL(u, location.href).searchParams.get("path") ?? "").split("/").pop() ?? ""; } catch { return ""; }
 }
 function linkify(text: string) {
   const f = document.createDocumentFragment();
@@ -331,7 +338,9 @@ export class Chat {
         m.innerHTML = markdown(it.text);
         withCopy(m);
         if (it.cut) m.append(el("div", "c-cut", "Cut here: the rest is in the transcript."));
-        if (it.pics?.length) m.append(pictures(it.pics, "c-pics c-said-pics"));   // (pictures the reply named: FUN-256)
+        if (it.pics?.length) m.append(pictures(it.pics, "c-pics c-said-pics", true));   // (pictures the reply named: FUN-256)
+        // (one it named that's no longer there, quietly: FUN-275)
+        for (const g of it.gone ?? []) m.append(el("div", "c-pic-gone", `${g.split("/").pop()}: no longer there`));
         into.append(m);
       } else if (it.who === "you") {
         const m = el("div", "c-m you");

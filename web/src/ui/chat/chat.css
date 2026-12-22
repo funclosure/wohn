@@ -178,6 +178,15 @@ html.night {
 .c-pics .c-pic:only-child { width: auto; height: auto; max-width: min(320px, 100%); }
 .c-pics .c-pic:only-child img { width: auto; height: auto; max-width: 100%; max-height: 260px; min-width: 80px; min-height: 60px; }
 .c-pic.gone { display: grid; place-items: center; cursor: default; font-size: 12px; color: var(--w-faint); }
+/* a reply's pictures (FUN-275): each with its file's name under it; several side by side as thumbnails, in its order */
+.c-fig { margin: 0; display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.c-pic-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11.5px/1.3 var(--w-ui); color: var(--w-quiet); }
+.c-said-pics:not(.many) .c-fig { max-width: min(320px, 100%); }
+.c-said-pics.many { gap: 10px 8px; }
+.c-said-pics.many .c-fig { width: 148px; }
+.c-said-pics.many .c-pic { width: 148px; height: 104px; max-width: none; }
+.c-said-pics.many .c-pic img { width: 100%; height: 100%; max-width: none; max-height: none; min-width: 0; min-height: 0; object-fit: cover; }
+.c-pic-gone { margin: 2px 0 4px; font: 11.5px/1.35 var(--w-ui); color: var(--w-faint); }
 
 .c-who { display: flex; align-items: center; gap: 6px; margin: 18px 0 4px; font-size: 12px; color: var(--w-quiet); }
 .c-who b { color: var(--w-ink); font-weight: 650; }
@@ -304,6 +313,11 @@ html.night {
 .pv img { max-width: 92vw; max-height: 88vh; border-radius: 6px; box-shadow: 0 10px 60px rgba(0, 0, 0, 0.5); }
 .pv-x { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
   background: color-mix(in srgb, var(--paper-c) 12%, transparent); color: #fff; cursor: pointer; }
+.pv-go { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 64px; padding: 0; border: 0; border-radius: 12px; cursor: pointer;
+  background: rgba(255, 255, 255, 0.1); color: rgba(255, 255, 255, 0.85); font: 34px/1 var(--w-ui); }
+.pv-go:hover { background: rgba(255, 255, 255, 0.2); }
+.pv-go[hidden] { display: none; }
+.pv-prev { left: 16px; } .pv-next { right: 16px; }
 .pv-n { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, 0.7); font: 12px var(--w-ui); }
 
 /* ---------- `/`: you talk in your own name tag, as in Wayside (its .tag.typing, .long-open, .pic-open, .long-card) ---------- */
