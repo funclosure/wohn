@@ -4,6 +4,7 @@
 import type { Loop } from "./loop.ts";
 import { homedir } from "node:os";
 import { mkdirSync, readFileSync, existsSync } from "node:fs";
+import { readJson, writeSafeAsync } from "./store.ts";
 import type { Fig } from "../web/src/figure/protocol.ts";
 import { cleanDesign, SLOTS, SLOT_NAMES, choiceName, LOOK_IDS, LOOK_NAMES, isLook, type Design } from "../web/src/design.ts";
 import { settle, clear, blockR, type Disc } from "../web/src/desk.ts";
@@ -118,18 +119,17 @@ let world: World = structuredClone(DEFAULT);
 
 export async function loadWorld(): Promise<World> {
   mkdirSync(WOHN_HOME, { recursive: true });
-  const room = Bun.file(ROOM), state = Bun.file(STATE), old = Bun.file(FILE);
+  // (each read on its own, FUN-278: one that can't be read is moved aside and told, store.ts; the other is still used)
+  const room = readJson(ROOM), state = readJson(STATE);
   let w: any = null, from = "";
-  try {
-    if ((await room.exists()) || (await state.exists())) {
-      from = ROOM;
-      const r = (await room.exists()) ? await room.json() : {}, st = (await state.exists()) ? await state.json() : {};
-      w = { ...r, ...st, main: { ...r.main, ...(st.mainLast ? { last: st.mainLast } : {}), ...(st.mainLastOf ? { lastOf: st.mainLastOf } : {}) } };
-      delete w.mainLast; delete w.mainLastOf;
-    } else if (await old.exists()) { from = FILE; w = await old.json(); }
-  } catch (e) {
-    console.error(`wohn: ${from} could not be read (${e}); starting from the default and keeping the file as it is`);
-    return world;
+  if (!room.missing || !state.missing) {
+    from = ROOM;
+    const r = room.ok ? room.value : {}, st = state.ok ? state.value : {};
+    w = { ...r, ...st, main: { ...r.main, ...(st.mainLast ? { last: st.mainLast } : {}), ...(st.mainLastOf ? { lastOf: st.mainLastOf } : {}) } };
+    delete w.mainLast; delete w.mainLastOf;
+  } else {
+    const old = readJson(FILE);
+    if (old.ok) { from = FILE; w = old.value; }
   }
   if (w) {
     world = { ...structuredClone(DEFAULT), ...w, main: { ...DEFAULT.main, ...w.main }, room: { ...DEFAULT.room, ...w.room }, me: { ...DEFAULT.me, ...w.me }, placed: w.placed ?? {} };
@@ -147,7 +147,8 @@ export async function loadWorld(): Promise<World> {
     if (Object.keys(parents).length) world.parents = parents; else delete world.parents;
     blocksFrom(w);
   }
-  roomSaid = from === ROOM ? JSON.stringify(roomPart(world), null, 2) + "\n" : "";
+  // (as read: saved again only when it changes; one that couldn't be read is written anew from what the room has)
+  roomSaid = from === ROOM && room.ok ? JSON.stringify(roomPart(world), null, 2) + "\n" : "";
   if (from !== ROOM) await saveWorld();                  // (the first time: the two files made; world.json left be)
   return world;
 }
@@ -175,11 +176,7 @@ let onRoom: (message: string) => Promise<void> | void = () => {};
 export function onRoomChange(f: (message: string) => Promise<void> | void) { onRoom = f; }
 
 let saving = Promise.resolve();
-async function put(path: string, text: string) {
-  await Bun.write(path + ".tmp", text);
-  const { rename } = await import("node:fs/promises");
-  await rename(path + ".tmp", path);
-}
+const put = writeSafeAsync;
 export function saveWorld(): Promise<void> {
   saving = saving.then(async () => {
     const r = JSON.stringify(roomPart(world), null, 2) + "\n", st = JSON.stringify(statePart(world), null, 2) + "\n";
@@ -273,8 +270,13 @@ export async function reloadRoom(): Promise<string | null> {
   let text = "";
   try { text = await Bun.file(ROOM).text(); } catch { return null; }
   if (!text.trim() || text === roomSaid) return null;
-  let r: any;
-  try { r = JSON.parse(text); } catch (e) { console.error(`wohn: room.json doesn't read as JSON now (${e}); the room stays as it was`); return null; }
+  // (one that doesn't read now: moved aside and told, FUN-278, and the room's own written back, so a change can't lose it)
+  const read = readJson(ROOM);
+  if (!read.ok) {
+    if (!read.missing) { roomSaid = JSON.stringify(roomPart(world), null, 2) + "\n"; await put(ROOM, roomSaid); }
+    return null;
+  }
+  const r: any = read.value;
   const before = roomSaid ? JSON.parse(roomSaid) : null;
   if (r.room) world.room = { ...world.room, ...r.room };
   if (r.me) world.me = { ...world.me, ...r.me };

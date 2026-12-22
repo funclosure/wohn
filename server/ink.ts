@@ -16,6 +16,7 @@
 import { mkdirSync } from "node:fs";
 import { rename, unlink } from "node:fs/promises";
 import { WOHN_HOME, getWorld } from "./world.ts";
+import { readJson, writeSafeAsync } from "./store.ts";
 import { makeShape, notesOf, type Shape } from "./draw.ts";
 import {
   INK_W, INK_H, INK_MARKS, INK_POINTS, INK_UNDO_MS, INK_COLOURS, INK_NAMES, INK_ERASER, MARKER_ALPHA, MARKER_EDGE,
@@ -33,11 +34,12 @@ let send: (m: object) => void = () => {};
 export function onInkChange(f: (m: object) => void) { send = f; }
 
 export async function loadInk() {
-  try {
-    const j = await Bun.file(FILE).json();
-    marks = (Array.isArray(j?.marks) ? j.marks : []).map(keep).filter((m: Mark | null): m is Mark => !!m);
-    at = Number(j?.at) || 0;
-  } catch { /* nothing yet */ }
+  // (one that can't be read is moved aside and told before anything is drawn over it: FUN-278, store.ts)
+  const r = readJson(FILE);
+  if (!r.ok) return;
+  const j = r.value;
+  marks = (Array.isArray(j?.marks) ? j.marks : []).map(keep).filter((m: Mark | null): m is Mark => !!m);
+  at = Number(j?.at) || 0;
 }
 /** a mark as kept: checked, without what a page works out from it */
 function keep(raw: unknown): Mark | null {
@@ -55,9 +57,7 @@ function changed(m: object) {
   clearTimeout(saveTimer);
   saveTimer = setTimeout(() => {
     saving = saving.then(async () => {
-      mkdirSync(WOHN_HOME, { recursive: true });
-      await Bun.write(FILE + ".tmp", JSON.stringify({ version: 1, at, marks }) + "\n");
-      await rename(FILE + ".tmp", FILE);
+      await writeSafeAsync(FILE, JSON.stringify({ version: 1, at, marks }) + "\n");
     }).catch((e) => console.error("wohn: couldn't save the whiteboard:", e));
   }, 300);
 }

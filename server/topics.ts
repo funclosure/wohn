@@ -21,6 +21,7 @@
 //   - 2026-12-15 12:05 · three drafts in docs/social.md
 import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { WOHN_HOME } from "./world.ts";
+import { readWith, writeSafe } from "./store.ts";
 import { commit } from "./home.ts";
 import { shelfNow } from "./shelf.ts";
 
@@ -64,12 +65,13 @@ function render(t: Topic, body: string) {
 }
 function read(id: string): { t: Topic; body: string } | null {
   if (!validId(id) || !existsSync(fileOf(id))) return null;
-  try { return parse(id, readFileSync(fileOf(id), "utf8")); } catch { return null; }
+  // (one that can't be read is moved aside and told, FUN-278, store.ts: its id is free again, its words kept beside it)
+  const r = readWith(fileOf(id), (text) => parse(id, text));
+  return r.ok ? r.value : null;
 }
 /** write it, and keep it in the room's git: a commit of its own before the next change, so each keeps its own words */
 async function write(t: Topic, body: string, what: string) {
-  mkdirSync(dir(), { recursive: true });
-  writeFileSync(fileOf(t.id), render(t, body));
+  writeSafe(fileOf(t.id), render(t, body));
   // (a plain message, as the room's other changes have: "Topic: Docs Site · Social post opened")
   await commit(`Topic: ${t.project ? `${t.project} · ` : ""}${t.title} ${what}`, [`${TOPICS_DIR}/${t.id}.md`]);
 }

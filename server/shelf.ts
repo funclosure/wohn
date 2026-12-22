@@ -11,6 +11,7 @@ import { existsSync, readFileSync, writeFileSync, readdirSync, statSync, mkdirSy
 import { homedir } from "node:os";
 import { basename, join, resolve } from "node:path";
 import { WOHN_HOME } from "./world.ts";
+import { readJson, writeSafe } from "./store.ts";
 
 const FILE = `${WOHN_HOME}/shelf.json`;
 // where to look for projects to put up: the folders beside this copy of Wohn (here, ~/Workspace/Projects)
@@ -36,9 +37,12 @@ const idOf = (name: string) => name.toLowerCase().replace(/[^a-z0-9]+/g, "-").re
 const expand = (f: string) => f.replace(/^~(?=\/|$)/, homedir());
 
 function read(): ShelfEntry[] {
-  if (!existsSync(FILE)) return FIRST.map((x) => ({ id: idOf(x.name), ...x }));
+  // (one that can't be read is moved aside and told, FUN-278: the shelf is empty until it's put back or added to)
+  const r = readJson(FILE);
+  if (r.missing) return badShelf ? [] : FIRST.map((x) => ({ id: idOf(x.name), ...x }));
+  if (!r.ok) { badShelf = true; return []; }
   try {
-    const j = JSON.parse(readFileSync(FILE, "utf8"));
+    const j = r.value;
     const list: ShelfEntry[] = [];
     for (const x of Array.isArray(j.items) ? j.items : []) {
       if (typeof x?.name !== "string" || typeof x?.folder !== "string" || !x.name.trim()) continue;
@@ -49,9 +53,9 @@ function read(): ShelfEntry[] {
     return list.slice(0, SHELF_MAX);
   } catch { return []; }
 }
+let badShelf = false;
 function write(list: ShelfEntry[]) {
-  mkdirSync(WOHN_HOME, { recursive: true });
-  writeFileSync(FILE, JSON.stringify({ items: list.map(({ id: _i, ...x }) => x) }, null, 2) + "\n");
+  writeSafe(FILE, JSON.stringify({ items: list.map(({ id: _i, ...x }) => x) }, null, 2) + "\n");
   cache.clear();
 }
 

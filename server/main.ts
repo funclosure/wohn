@@ -56,6 +56,7 @@ import { buildNow, newsSince } from "./build.ts";
 import { stepSites, sitesFor } from "./sites.ts";
 import { projectOf, niceName, type Project } from "./projects.ts";
 import { makeGuard } from "./guard.ts";
+import { onBadFile } from "./store.ts";
 import { guessFrom, seenIn } from "./workproject.ts";
 import { playOpen, playMessage, playClose, type PlayWs } from "./play.ts";
 import { withPictures, pictureAt } from "./inline.ts";
@@ -67,12 +68,22 @@ import { booksNow, bookAdd, bookRemove, byIsbn, coverByTitle, coverFile } from "
 
 const port = Number(process.env.WOHN_PORT ?? 5180);
 const dev = process.argv.includes("--dev");
+let serverUp = false;                              // (set once it serves: what's told before goes out with the first room)
 // (who may talk to it, FUN-277: one check ahead of every route and upgrade, server/guard.ts)
 const guard = makeGuard({ port, ...(dev ? { vitePort: Number(process.env.WOHN_VITE_PORT ?? 5173) } : {}),
   extra: (process.env.WOHN_HOSTS ?? "").split(",").filter(Boolean) });
 const dist = process.env.WOHN_DIST ?? `${import.meta.dir}/../web/dist`;   // (WOHN_DIST: another build, for a test room)
 
 await loadWorld();
+// (a file of the room that couldn't be read, FUN-278: moved aside by store.ts; the person told with a slip, the file on it.
+// Set after the room is loaded: the ones found while loading wait for it. publish, once the server is up)
+onBadFile((b) => {
+  const w = getWorld(), id = crypto.randomUUID().slice(0, 8), name = b.movedTo.split("/").pop() || "file";
+  const x: Shown = { id, url: `/api/shown/file/${id}/${encodeURIComponent(name)}`, file: b.movedTo, from: "Wohn", at: b.at,
+    title: `${b.file.split("/").pop()} couldn't be read, so the room went on without it. It's kept as ${name}` };
+  w.shown = [...(w.shown ?? []), x].slice(-12); w.shownLog = [...(w.shownLog ?? []), x].slice(-300);
+  void saveWorld(); if (serverUp) publish(true);
+});
 // the room's folder kept in git (FUN-208): made a repository the first time, then each change to the room a commit
 await ensureHome();
 knownProjects(() => [...sessions, ...asleep].map((s) => projectFor(s)?.name ?? "").filter(Boolean));   // (topics name them so: FUN-228)
@@ -1667,4 +1678,5 @@ void playgroundAgain(); setInterval(playgroundAgain, 600_000);
   mainNote = await mainTrusted(await ensureMain(sessions, m));
   if (!mainNote && !mainAsk) await settleStart(lineOf(m), t0, m.name, m.cwd);
 }
+serverUp = true;
 console.log(`Wohn: http://localhost:${port}${dev ? " (API only; the page: bun run web)" : ""}`);

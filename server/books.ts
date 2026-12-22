@@ -13,6 +13,7 @@
 //   POST /api/books {add: {isbn?, title, author?, line?, link?, cover?}} | {remove: id or title}
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { WOHN_HOME } from "./world.ts";
+import { readJson, writeSafe } from "./store.ts";
 import { isbnOf, cleanLine, cleanLink, BOOK_TITLE, BOOK_AUTHOR, BOOK_LINE } from "../web/src/isbn.ts";
 
 const FILE = `${WOHN_HOME}/books.json`;
@@ -24,9 +25,11 @@ export interface Book { id: string; title: string; author: string; line?: string
 const cleanCover = (n: unknown): number | null => (typeof n === "number" && Number.isSafeInteger(n) && n > 0 && n < 1e10 ? n : null);
 
 export function booksNow(): Book[] {
-  if (!existsSync(FILE)) return [];
+  // (one that can't be read is moved aside and told: FUN-278, store.ts)
+  const r = readJson(FILE);
+  if (!r.ok) return [];
   try {
-    const j = JSON.parse(readFileSync(FILE, "utf8"));
+    const j = r.value;
     const out: Book[] = [];
     for (const b of Array.isArray(j.books) ? j.books : []) {
       const title = cleanLine(b?.title, BOOK_TITLE);
@@ -39,8 +42,7 @@ export function booksNow(): Book[] {
   } catch { return []; }
 }
 function write(list: Book[]) {
-  mkdirSync(WOHN_HOME, { recursive: true });
-  writeFileSync(FILE, JSON.stringify({ books: list }, null, 2) + "\n");
+  writeSafe(FILE, JSON.stringify({ books: list }, null, 2) + "\n");
 }
 
 /** put one up: an ISBN Open Library knows fills what isn't given; a book without a cover gets one found by its title */
