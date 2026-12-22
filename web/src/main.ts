@@ -13,7 +13,8 @@ import { applySky, setDoor, setMotto, stepDoor, TOP, DZ, CZ, doorParts, lightDoo
 import { horizonAt, skyLight, DAY, EVENING } from "./scene/sun.ts";
 import { LISTED, cityById, cityForZone, fold, loadWorld, type City } from "./sky/cities.ts";
 import type { SkyMode, SkyPlace } from "./api.ts";
-import { pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, type Block } from "./scene/blocks.ts";
+import { pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, isArriving, type Block } from "./scene/blocks.ts";
+import { putItThere, leaveIt, renderArrivals } from "./ui/arrivals.ts";
 import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
 import { stepMe, setLook, headTop, setSeat, seat, onSeat, setReading, reading, bookHooks } from "./scene/me.ts";
 import { onRead, toggleReadPick, readPickOpen } from "./ui/read.ts";
@@ -129,7 +130,7 @@ onRoom((r: Room) => {
   if (!lookPending()) { setLook(r.me?.look ?? {}); if (looksOpen()) renderLooks(); }
   renderMenu();
   renderDoor(); refreshWindow(); syncParts(r.parts); shapeChanged(r.interior);
-  refreshTalk(); renderAsks(); renderShown(); renderTrusts(); renderDress(); renderZen();
+  refreshTalk(); renderAsks(); renderShown(); renderArrivals(r.sessions); renderTrusts(); renderDress(); renderZen();
   setBoard(state.room?.board?.cards ?? null); renderBoard(); showBoard((state.room?.setup as Setup | undefined)?.board?.source !== "none");
   // (the Playground's things to try, a row of their own: FUN-262)
   setShelf(r.shelf, r.books, (r.playground?.entries ?? []).map((e) => ({ id: "play:" + e.id, name: e.name, folder: e.path ?? e.id, about: e.about, icon: false, tried: e.tried })));
@@ -253,6 +254,8 @@ cv.addEventListener("pointermove", (e) => {
     if (p) dragTo(down.block, clampDesk(p.sub(down.grab ?? new THREE.Vector3())));
     return;
   }
+  // (a new one at the tray's edge is there to be placed: a press that moves picks it up at once, FUN-279)
+  if (!down.moved && Math.hypot(dx, dy) > STILL && down.block && isArriving(down.block)) { clearTimeout(holdTimer); pickUp(lastPt); return; }
   if (!down.moved && Math.hypot(dx, dy) > STILL) { down.moved = true; clearTimeout(holdTimer); cv.classList.add("dragging"); }
   if (!down.moved) return;
   turnBy(dx, dy);
@@ -271,7 +274,8 @@ async function letGo() {
   if (d.lifted && d.block) {
     const b = d.block;
     if (holding() !== b) return;                     // (put back with Esc meanwhile)
-    const at = setDown(b);
+    const fresh = isArriving(b), at = setDown(b);
+    if (fresh && at === "tray") { void leaveIt(b.s.key); return; }   // (a new one, dropped on the tray: left there)
     try { await api.place(b.s.key, at === "tray" ? "tray" : { x: at.x, z: at.z }); } catch (err) { toast(String(err)); }
     return;
   }
@@ -279,6 +283,8 @@ async function letGo() {
   if (d.moved) return;
   // a tap
   // (a block: your tag turned to it, ready to type, in every state; its window only by Tab or ⌘K, FUN-221)
+  // (a new one at the tray's edge: to the spot suggested for it, FUN-279)
+  if (d.block && isArriving(d.block)) { void putItThere(d.block.s.key); return; }
   if (d.block) { aimAt(d.block.s.key); return; }
   if (d.spike) { openSpikeCard(d.x, d.y); return; }       // (what waits on you, a card by it: FUN-228)
   if (talking) { endSay(true); return; }
@@ -308,7 +314,7 @@ cv.addEventListener("pointercancel", letGo);
 cv.addEventListener("wheel", (e) => { e.preventDefault(); wheel(e); }, { passive: false });
 trayTag.onclick = () => openTray();
 // a block's tag does what its block does: a tap aims your talk at it, a pointer over it shows its card
-tagHooks.tap = (b) => { if (!holding()) aimAt(b.s.key); };
+tagHooks.tap = (b) => { if (holding()) return; if (isArriving(b)) void putItThere(b.s.key); else aimAt(b.s.key); };
 tagHooks.point = (b, x, y) => pointAt(b, x, y);
 
 // dropping: a session dragged from ⌘K's tray onto the desk, or pictures for the talk bar

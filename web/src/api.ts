@@ -22,6 +22,9 @@ export interface Session {
   can: Can; status: Status; waitingFor?: string;
   host?: string;              // the terminal app an interactive one runs in: Rex, Herdr, Ghostty… (FUN-242)
   main: boolean; place: { x: number; z: number } | null;
+  /** new, waiting at the tray's edge for the person to place it (FUN-279): since when, and the spot the room suggests
+   *  (an agent's, by `wohn place`, or a free one) */
+  arriving?: { at: number; suggest: { x: number; z: number }; by?: "agent" };
   /** its block's own colour and screen mark, the person's (FUN-218) */
   look?: { color?: string; mark?: string };
   /** its status line (FUN-219): the person's statusLine command run on it, its colours as data */

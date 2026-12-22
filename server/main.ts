@@ -38,7 +38,7 @@ import { running, newLoop, loopText, handoverText, type Loop, type Leg } from ".
 import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, lastCwd, carriedFrom, readPage, readTail, NoTranscript, activeAt, pending, picture, saveVideo, say, startBackground, stopBackground, askOf, dialog, dismiss, answer, answerTyped, answerMany, type Session, type Ended, type Ask, paneOfSession, askTrust, answerTrust, trustState, trustsNow, untrusted, watched, stepStatusLines, statusLineOf, defaultAgent, agentFor, agentOf, reachFor, agents, agentProblems } from "./sessions.ts";
 import { mdPage } from "./mdpage.ts";
 import { resolve as resolvePath, join as joinPath } from "node:path";
-import { loadWorld, getWorld, place, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown } from "./world.ts";
+import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown } from "./world.ts";
 import { homedir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
 import { cleanSetup, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
@@ -145,11 +145,26 @@ const runOf = (s: { cwd: string }) => { const r = getWorld().runs, f = projectOf
 const typedOnScreen = (s: Session) => { const c = agentFor(s).can; return c.say === "typed" && c.answer === "screen"; };
 /** a session as the page gets it: without kind, which is the agent's own (the page reads can) */
 const noKind = <T extends { kind?: unknown }>({ kind: _k, ...rest }: T) => rest;
+/** the sessions waiting at the tray's edge (FUN-279), oldest first, each with the spot the room suggests for it: an
+ *  agent's (`wohn place`), else a free one clear of the blocks and of the spots suggested for the ones before it */
+function arrivalsNow(list: Session[], main: Session | null): Map<string, { at: number; suggest: Place; by?: "agent" }> {
+  const w = getWorld(), out = new Map<string, { at: number; suggest: Place; by?: "agent" }>();
+  if (!w.arrivals) return out;
+  const taken = list.filter((s) => w.placed[s.key] || s === main).map((s) => ({ ...(w.placed[s.key] ?? MAIN_SPOT), r: blockR(s === main) }));
+  for (const [k, a] of Object.entries(w.arrivals).sort((x, y) => x[1].at - y[1].at)) {
+    if (!list.some((s) => s.key === k)) continue;
+    const suggest = a.suggest ?? freeSpot(taken, designOf(w.dress).lamp, blockR(false));
+    taken.push({ ...suggest, r: blockR(false) });
+    out.set(k, { at: a.at, suggest, ...(a.suggest ? { by: "agent" as const } : {}) });
+  }
+  return out;
+}
 function room() {
   const w = getWorld();
   const main = mainNow() ?? asleep.find(inMain) ?? null;
   adoptChildren();
   const everyone = [...sessions, ...asleep];
+  const arriving = arrivalsNow(everyone, main);
   return {
     sessions: [...sessions, ...asleep, ...between()].filter((s) => s === main || !inMainFolder(s)).map((s) => noKind({
       ...s,
@@ -171,6 +186,7 @@ function room() {
       // (its model, and whether it can be switched from its window now: FUN-265)
       ...(() => { const m = agentOf(s).models, now = m?.now(s); return now ? { model: { ...now, can: !!m?.can(s), ...(m?.byRestart ? { restart: true } : {}) } } : {}; })(),
       place: w.placed[s.key] ?? (s === main ? MAIN_SPOT : null),
+      ...(arriving.has(s.key) ? { arriving: arriving.get(s.key) } : {}),   // (new, at the tray's edge for the person to place: FUN-279)
       ...(!w.placed[s.key] && s !== main ? { active: activeAt(s) ?? undefined } : {}),   // (in the tray: when it last did anything, FUN-229)
       ...(sleep.has(s.key) ? { asleep: sleep.get(s.key) } : inBetween.has(s.key) ? { asleep: { since: inBetween.get(s.key)!.at, why: inBetween.get(s.key)!.why, waking: true, ...(inBetween.get(s.key)!.to ? { to: inBetween.get(s.key)!.to } : {}) } } : {}),
       ...(wasOf(s, s === main) ? { was: wasOf(s, s === main) } : {}),
@@ -329,11 +345,13 @@ async function carryOn() {
   // a session woken (by Wohn, or by hand): its block, place and doing line move to its new key
   for (const s of live) {
     const from = renamedFrom.get(lineOf(s));            // (renamed, FUN-218: the session it was, on another line)
-    const olds = ended.filter((e) => (lineOf(e) === lineOf(s) || e.key === from) && e.key !== s.key && (w.placed[e.key] || w.doing?.[e.key]))
+    const olds = ended.filter((e) => (lineOf(e) === lineOf(s) || e.key === from) && e.key !== s.key && (w.placed[e.key] || w.doing?.[e.key] || w.arrivals?.[e.key]))
       .sort((a, b) => b.startedAt - a.startedAt);
     for (const e of olds) {
       if (w.placed[e.key]) { if (!w.placed[s.key]) w.placed[s.key] = w.placed[e.key]; delete w.placed[e.key]; changed = true; }
       if (w.doing?.[e.key]) { if (!w.doing[s.key]) w.doing[s.key] = w.doing[e.key]; delete w.doing[e.key]; changed = true; }
+      // (still waiting to be placed: it waits on under its new key, and never arrives again: FUN-279)
+      if (w.arrivals?.[e.key]) { if (!w.arrivals[s.key] && !w.placed[s.key]) w.arrivals[s.key] = w.arrivals[e.key]; delete w.arrivals[e.key]; changed = true; }
       movedTo.set(e.key, s.key);
       was.set(s.key, [...new Set([...(was.get(s.key) ?? []), e.key])]);
     }
@@ -354,6 +372,13 @@ async function carryOn() {
   }
   for (const k of [...sleep.keys()]) if (!next.some((s) => s.key === k)) sleep.delete(k);
   asleep = next;
+  // (one that waited at the tray and has ended: gone from the tray, so no longer waiting. A minute's grace for one
+  // just started and not listed yet: FUN-279)
+  for (const [k, a] of Object.entries(w.arrivals ?? {})) {
+    if (Date.now() - a.at < 60_000 || sessions.some((s) => s.key === k) || asleep.some((s) => s.key === k)) continue;
+    delete w.arrivals![k]; changed = true;
+  }
+  if (w.arrivals && !Object.keys(w.arrivals).length) delete w.arrivals;
   if (changed) { await saveWorld(); publish(); }
   // what was said while it slept: typed in once it's up and ready (or after 20 s, ready or not)
   for (const s of live) {
@@ -437,10 +462,12 @@ function wakeMain() {
   if (!mainNow() && w.main.autostart && !starting) void startTheMain().then(() => publish(true));
 }
 
-// a new background session goes straight onto the desk, at a free spot (FUN-180)
+// a new background session comes to the tray's edge, for the person to put on the desk themselves (FUN-279: so they
+// know there's a new one, and where it is); with `wohn setup arrivals auto`, straight onto the desk at a free spot (FUN-180)
 async function onDesk(name: string) {
   const s = sessions.find((x) => x.name === name && x.kind !== "interactive");   // (a background Claude Code session, or Codex on its app-server)
-  if (!s || getWorld().placed[s.key]) return;
+  if (!s || getWorld().placed[s.key] || inMain(s)) return;
+  if (setupNow().arrivals !== "auto") { await arrive(s.key); publish(); return; }
   const r = room();
   await place(s.key, freeSpot(r.sessions.filter((x) => x.place && x.key !== s.key).map((x) => ({ ...x.place!, r: blockR(!!x.main) })), designOf(getWorld().dress).lamp, blockR(!!r.sessions.find((x) => x.key === s.key)?.main)));
   publish();
@@ -960,8 +987,17 @@ const server = Bun.serve<WsData>({
     if (p === "/api/place" && req.method === "POST") {
       const b = await json(req), s = find(b.key);
       if (!s) return bad("no such session", 404);
+      const arriving = !!getWorld().arrivals?.[s.key];
+      // (`wohn place` on a new session waiting at the tray: the spot it suggests, its outline on the desk; the person
+      // puts it there, or anywhere: FUN-279)
+      if (b.suggest && arriving && !b.tray) {
+        await arrive(s.key, Number.isFinite(b.x) && Number.isFinite(b.z) ? { x: b.x, z: b.z } : undefined);
+        publish();
+        return Response.json({ ok: true, place: null, suggested: arrivalsNow([...sessions, ...asleep], mainNow() ?? null).get(s.key)?.suggest ?? null });
+      }
       if (b.tray) await place(s.key, null);
       else if (Number.isFinite(b.x) && Number.isFinite(b.z)) await place(s.key, { x: b.x, z: b.z });
+      else if (arriving) await place(s.key, arrivalsNow([...sessions, ...asleep], mainNow() ?? null).get(s.key)?.suggest ?? null);   // (its outline)
       else {                                             // anywhere free
         const r = room();
         await place(s.key, freeSpot(r.sessions.filter((x) => x.place && x.key !== s.key).map((x) => ({ ...x.place!, r: blockR(!!x.main) })), designOf(getWorld().dress).lamp, blockR(!!r.sessions.find((x) => x.key === s.key)?.main)));
@@ -1051,10 +1087,11 @@ const server = Bun.serve<WsData>({
           mainModelTo = w.main.model ?? "its default"; renameWhenIdle();
         }
         const pg = "playground" in b ? b.playground : cur.playground;   // (FUN-262: where its things to try come from)
-        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg });
+        const arrivals = "arrivals" in b ? b.arrivals : cur.arrivals;   // (FUN-279: ask, or auto)
+        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg, arrivals });
         // (a letter another action has: this one keeps the key it had, not Wohn's)
         const clash = Object.keys(asked).filter((a) => a in KEYS_DEFAULT && asked[a] !== KEYS_DEFAULT[a as KeyAction] && next.keys[a as KeyAction] !== asked[a]);
-        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg }); }
+        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg, arrivals }); }
         getWorld().setup = next;
         await saveWorld(); publish(true);
         if ("playground" in b) void refreshPlayground(next.playground, getWorld().playground?.dir ?? null, () => publish(true));

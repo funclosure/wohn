@@ -213,7 +213,13 @@ export interface Block {
   /** picked up (FUN-195): lifted, how far up it is (0 to 1), its footprint on the desk, where it was before */
   lifted: boolean; lift: number; foot: THREE.Mesh; from: THREE.Vector3;
   /** going to the tray from a window's button (FUN-229): how far along (0 to 1), from where, and what to call once there */
-  leaving?: { k: number; from: THREE.Vector3; done: () => void };
+  leaving?: { k: number; from: THREE.Vector3; done: () => void; fs?: number };
+  /** new, at the tray's edge (FUN-279): its slot there; when it came in (this page's clock) and whether it hops in;
+   *  the soft glow under it; the outline of the spot suggested for it on the desk */
+  arr?: { slot: THREE.Vector3; t0: number; hop: boolean; fade: boolean; old: boolean; halo: THREE.Mesh; mark: THREE.Mesh; suggest: THREE.Vector3 };
+  /** put on the desk from there: its flight (0 to 1) and setting down, then "<name> is here" for a moment */
+  landing?: { k: number; from: THREE.Vector3; fromScale: number; to: THREE.Vector3; down: number };
+  hereUntil?: number; here?: HTMLDivElement;
 }
 export const blocks = new Map<string, Block>();
 /** what a tap on a block's tag, and a pointer over it, do: set by main.ts, as for the block itself */
@@ -323,13 +329,17 @@ export function inTray(p: THREE.Vector3) { return Math.abs(p.x - TRAY.x) < TRAY.
 
 // ---------- keeping the blocks in step with the room ----------
 export function sync(sessions: Session[]) {
-  const onDesk = sessions.filter((s) => s.place);
+  // (new ones at the tray's edge, oldest first, up to six: blocks of their own, small, for the person to place: FUN-279)
+  const arriving = sessions.filter((s) => s.arriving && !s.place).sort((a, b) => a.arriving!.at - b.arriving!.at).slice(0, ARR.max);
+  const onDesk = sessions.filter((s) => s.place || arriving.includes(s));
   const keep = new Set(onDesk.map((s) => s.key));
-  for (const [k, b] of blocks) if (!keep.has(k)) { drop(b); blocks.delete(k); }
+  for (const [k, b] of blocks) if (!keep.has(k)) { dropArr(b); drop(b); blocks.delete(k); }
   for (const s of onDesk) {
     let b = blocks.get(s.key);
     const fresh = !b;
     if (!b) { b = build(s); blocks.set(s.key, b); }
+    if (!s.place) arrivalOf(b, s, arriving.indexOf(s), fresh);
+    else if (b.arr) { const to = new THREE.Vector3(s.place.x, TOP, s.place.z); if (!b.landing && !b.dragging) landOn(b, to); dropArr(b); }
     const was = b.stShown, now = stateOf(s);
     // (just finished: busy, now idle; its dot pops up once, FUN-227)
     if (!fresh && was === "busy" && now === "idle") b.doneAt = performance.now();
@@ -337,8 +347,10 @@ export function sync(sessions: Session[]) {
     b.stShown = now;
     b.s = s;
     paintScreen(b);
-    if (!b.leaving) b.want.set(s.place!.x, TOP, s.place!.z);   // (on its way to the tray: not called back mid-flight)
-    if (fresh) { b.at.copy(b.want); b.group.position.copy(b.at); faceChair(b); b.level = WANT[stateOf(s)][0]; b.hue.copy(WANT[stateOf(s)][1]); }
+    if (s.place && !b.leaving && !b.landing) b.want.set(s.place.x, TOP, s.place.z);   // (on its way to the tray: not called back mid-flight)
+    if (s.place && b.landing) b.landing.to.set(s.place.x, TOP, s.place.z);              // (landing: where the room says, if another window moved it)
+    if (fresh && !s.place) { faceChair(b); b.level = WANT[stateOf(s)][0]; b.hue.copy(WANT[stateOf(s)][1]); }
+    else if (fresh) { b.at.copy(b.want); b.group.position.copy(b.at); faceChair(b); b.level = WANT[stateOf(s)][0]; b.hue.copy(WANT[stateOf(s)][1]); }
     b.nm.textContent = s.name;
     const ps = projSig(s.project) + "|" + s.name + "|" + (s.parent?.name ?? "");
     if (b.projShown !== ps) {
@@ -351,6 +363,7 @@ export function sync(sessions: Session[]) {
       b.proj.textContent = [s.project && !saysProject(s.name, s.project) ? s.project.name : "", s.parent ? `from ${s.parent.name}` : ""].filter(Boolean).join(" · ");
     }
     b.tag.classList.toggle("waiting", stateOf(s) === "waiting" || !!s.posed?.length);
+    b.tag.classList.toggle("arriving", !s.place);
     b.tag.classList.toggle("asleep", s.status === "asleep");
     b.doing.textContent = s.doing?.text ?? "";
     b.tag.classList.toggle("has-doing", !!s.doing);
@@ -368,7 +381,7 @@ export function sync(sessions: Session[]) {
   // the tray: a few small felt blocks for what waits in it, and a tag with how many
   const tray = sessions.filter((s) => !s.place);
   const waiting = tray.filter((s) => s.status === "waiting" || !!s.posed?.length).length;
-  tray.slice(0, trayMinis.length).forEach((s, i) => {
+  tray.filter((s) => !arriving.includes(s)).slice(0, trayMinis.length).forEach((s, i) => {
     const m = trayMinis[i]; m.visible = true;
     (m.material as THREE.MeshStandardMaterial).color.set(colorOf(s));
     if (messaged(s)) (m.material as THREE.MeshStandardMaterial).color.lerp(new THREE.Color(0xf1ebe2), 0.5);
@@ -376,7 +389,7 @@ export function sync(sessions: Session[]) {
     (m.material as THREE.MeshStandardMaterial).emissive.set(needs ? 0xff8a1a : 0x000000);
     (m.material as THREE.MeshStandardMaterial).emissiveIntensity = needs ? 0.5 : 0;
   });
-  for (let i = tray.length; i < trayMinis.length; i++) trayMinis[i].visible = false;
+  for (let i = tray.length - arriving.length; i < trayMinis.length; i++) if (i >= 0) trayMinis[i].visible = false;
   // ("Tray", a dot when something in it waits on you; how many, with ⌥: FUN-229)
   trayTag.innerHTML = `<span class="nm">Tray</span>${tray.length ? `<span class="more"> · ${tray.length}${waiting ? ` · ${waiting} waiting` : ""}</span>` : ""}`;
   trayTag.classList.toggle("waiting", waiting > 0);
@@ -391,7 +404,8 @@ function stepLeave(b: Block, dt: number) {
   L.k = still.matches ? 1 : Math.min(1, L.k + Math.min(dt, 1 / 30) / LEAVE_S);
   const e = L.k < 0.5 ? 2 * L.k * L.k : 1 - (-2 * L.k + 2) ** 2 / 2;       // (ease in and out)
   b.group.position.set(L.from.x + (TRAY.x - L.from.x) * e, L.from.y + (TRAY_TOP - L.from.y) * e + 0.07 * Math.sin(Math.PI * e), L.from.z + (TRAY.z - L.from.z) * e);
-  b.group.scale.setScalar(1 + (MINI - 1) * e);
+  const fs = L.fs ?? 1;
+  b.group.scale.setScalar(fs + (MINI - fs) * e);
   b.foot.visible = e < 0.15;
   if (L.k >= 1 && L.done) { const d = L.done; L.done = () => {}; d(); }
 }
@@ -399,6 +413,10 @@ export function stepBlocks(dt: number) {
   const t = performance.now() / 1000;
   for (const b of blocks.values()) {
     if (b.leaving) { stepLeave(b, dt); continue; }
+    if (b.landing) stepLanding(b, dt);
+    else if (b.arr && !b.dragging) stepArrival(b, t);
+    else if (b.arr && b.dragging) stepCarried(b, dt);
+    if (b.hereUntil && performance.now() > b.hereUntil) { b.hereUntil = 0; b.tag.classList.remove("is-here"); }
     const st = stateOf(b.s);
     let [lv, col] = WANT[st];
     // busy breathes (in and out over 3 s); waiting blinks (on, then nearly off, every 1.2 s)
@@ -431,13 +449,13 @@ export function stepBlocks(dt: number) {
     if (Math.abs(lift - b.lift) > 1e-4 || (lift > 0 && lift < 1e-3)) {
       b.lift = lift < 1e-3 ? 0 : lift;
       const sc = b.s.main ? 1.6 : 1;
-      b.group.position.y = b.at.y + LIFT * b.lift;
+      if (!b.landing && !b.arr) b.group.position.y = b.at.y + LIFT * b.lift;   // (landing, or at the tray's edge: they move it themselves)
       b.foot.position.y = 0.0006 - (LIFT * b.lift) / sc;
       b.foot.scale.setScalar(1 + 0.45 * b.lift);
       (b.foot.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - 0.35 * b.lift);
     }
     // moving to where it belongs (set by you, by Claude, or by another window)
-    if (!b.dragging && b.at.distanceToSquared(b.want) > 1e-8) {
+    if (!b.dragging && !b.arr && !b.landing && b.at.distanceToSquared(b.want) > 1e-8) {
       b.at.lerp(b.want, Math.min(1, dt * 6));
       if (b.at.distanceToSquared(b.want) < 1e-6) { b.at.copy(b.want); if (b.cord) setCord(b, true); }
       else if (b.cord) b.cord.visible = false;
@@ -447,6 +465,7 @@ export function stepBlocks(dt: number) {
   landMark.visible = !!held && !overTray;
   const tm = trayMat.emissiveIntensity, tw = held && overTray ? 0.35 : 0;
   if (tm !== tw) trayMat.emissiveIntensity = tm + (tw - tm) * Math.min(1, dt * 12);
+  stepPuffs(dt);
 }
 
 // ---------- picking a block up (FUN-195): a long press lifts it, it follows you, and it lands clear ----------
@@ -468,7 +487,7 @@ export const lampNow = () => lampKind;
 /** what else a block keeps clear of on the desk: the spike of notes (scene/spike.ts, FUN-228) */
 export const keepClear: Disc[] = [];
 function others(b: Block | null): Disc[] {
-  return [...[...blocks.values()].filter((o) => o !== b).map((o) => ({ x: o.want.x, z: o.want.z, r: blockR(!!o.s.main) })), ...keepClear];
+  return [...[...blocks.values()].filter((o) => o !== b && !o.arr).map((o) => ({ x: o.want.x, z: o.want.z, r: blockR(!!o.s.main) })), ...keepClear];
 }
 /** pick it up: off the desk, following you from now on */
 export function liftBlock(b: Block) {
@@ -492,6 +511,8 @@ export function setDown(b: Block): "tray" | THREE.Vector3 {
   held = null; overTray = false; b.lifted = false; b.dragging = false;
   if (tray) return "tray";
   b.want.copy(land);
+  // (one new from the tray's edge: it flies the last bit and sets down with weight, FUN-279)
+  if (b.arr) { placing.add(b.s.key); landOn(b, land); dropArr(b); }
   return land.clone();
 }
 /** off to the tray, from a window's button (FUN-229): up off the desk, gliding to the tray, as one carried there;
@@ -500,7 +521,9 @@ export function flyToTray(key: string): Promise<void> {
   const b = blocks.get(key);
   if (!b || b.leaving) return Promise.resolve();
   if (b.cord) b.cord.visible = false;
-  return new Promise((done) => { b.leaving = { k: 0, from: b.group.position.clone(), done }; });
+  const fs = b.group.scale.x;
+  if (b.arr) { placing.add(key); dropArr(b); }             // (one new, left in the tray: FUN-279)
+  return new Promise((done) => { b.leaving = { k: 0, from: b.group.position.clone(), done, fs }; });
 }
 /** it didn't go (the room said no): back where it was */
 export function stayOnDesk(key: string) {
@@ -597,3 +620,164 @@ export function placeTags() {
     a.el.style.display = "none";
   });
 }
+
+// ---------- arriving (FUN-279): a new session hops onto the tray's edge, glowing softly, for you to put on the desk ----------
+// The person (12-18): "when we adding new session on the table, how to always ask user to put it, so that they have the
+// connection of there is a new session and where is it". It comes down onto the tray's front edge with a small hop and a
+// bounce, a soft warm glow under it, and stays a little lifted, breathing; the spot the room suggests shows as a faint
+// outline on the desk, in its colour. Tapped (or Put it there), it flies there in an arc and sets down with weight: a
+// squash, a rebound, a ring of dust, and "<name> is here" over it for a few seconds. One that came while no page was
+// open is just there, glowing more quietly, as one that has waited half a minute does. Reduced motion: no hop, a fade.
+const ARR = { s: 0.62, max: 6, hopS: 0.95, quietS: 30 };
+const slotOf = (i: number) => new THREE.Vector3(TRAY.x + ((i % 3) - 1) * 0.105, TRAY_TOP, TRAY.z + TRAY.d / 2 - 0.05 - Math.floor(i / 3) * 0.095);
+const haloGeo = new THREE.PlaneGeometry(0.21, 0.21).rotateX(-Math.PI / 2);
+const ARRIVE_C = new THREE.Color(0xffc067), MARK_LIGHT = new THREE.Color(0xfff6e6);
+/** what the page does when one comes in (a chime, a word for a screen reader) and when it's set down */
+export const arrivalHooks: { came: (s: Session) => void; landed: (s: Session) => void } = { came: () => {}, landed: () => {} };
+/** the keys being put on the desk (or left in the tray) by this page: not drawn as arriving again meanwhile */
+const placing = new Set<string>();
+const yawTo = (x: number, z: number) => Math.atan2(-x, CZ - z);
+
+function arrivalOf(b: Block, s: Session, i: number, fresh: boolean) {
+  if (placing.has(s.key)) return;
+  const slot = slotOf(i), sg = new THREE.Vector3(s.arriving!.suggest.x, TOP, s.arriving!.suggest.z);
+  if (!b.arr) {
+    // (one that came while the page was closed is there already, quietly; a recent one hops in)
+    const recent = Date.now() - s.arriving!.at < 20_000;
+    const halo = new THREE.Mesh(haloGeo, new THREE.MeshBasicMaterial({ map: glowTex, color: ARRIVE_C, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, toneMapped: false }));
+    halo.renderOrder = 1; scene.add(halo);
+    const mark = new THREE.Mesh(footGeo, new THREE.MeshBasicMaterial({ map: landTex, color: new THREE.Color(colorOf(s)).lerp(MARK_LIGHT, 0.45), transparent: true, opacity: 0, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -2 }));
+    mark.renderOrder = 1; scene.add(mark);
+    b.arr = { slot: slot.clone(), t0: performance.now(), hop: fresh && recent && !still.matches, fade: fresh && recent && still.matches, old: !recent || !fresh, halo, mark, suggest: sg.clone() };
+    b.group.scale.setScalar(ARR.s);
+    b.at.copy(slot); b.want.copy(slot);
+    if (b.arr.fade) fadeTo(b, 0);
+    if (fresh && recent) arrivalHooks.came(s);
+  }
+  b.arr.slot.copy(slot); b.arr.suggest.copy(sg);
+  b.arr.mark.position.set(sg.x, TOP + 0.0007, sg.z); b.arr.mark.rotation.set(0, yawTo(sg.x, sg.z), 0);
+  if (!b.dragging) b.want.copy(slot);
+}
+function dropArr(b: Block) {
+  if (!b.arr) return;
+  for (const m of [b.arr.halo, b.arr.mark]) { scene.remove(m); (m.material as THREE.Material).dispose(); }
+  if (b.arr.fade) fadeTo(b, 1);
+  b.arr = undefined;
+  b.tag.classList.remove("arriving");
+}
+/** see-through by k (reduced motion's arrival: a plain fade); at 1, as it was */
+function fadeTo(b: Block, k: number) {
+  b.group.traverse((o) => {
+    if (!(o instanceof THREE.Mesh) || o === b.foot) return;
+    const m = o.material as THREE.Material & { opacity: number };
+    const was = (m.userData.was ??= { t: m.transparent, o: m.opacity }) as { t: boolean; o: number };
+    if (k >= 1) { m.transparent = was.t; m.opacity = was.o; delete m.userData.was; }
+    else { m.transparent = true; m.opacity = was.o * k; }
+    m.needsUpdate = true;
+  });
+}
+function stepArrival(b: Block, t: number) {
+  const A = b.arr!, age = (performance.now() - A.t0) / 1000;
+  b.at.lerp(A.slot, 0.12);                                // (sliding along when one before it is placed)
+  // the hop: down from above the tray's back, a small bounce, a squash where it touches
+  let y = 0, z = 0, sq = 0;
+  if (A.hop && age < ARR.hopS) {
+    if (age < 0.4) { const k = age / 0.4; y = 0.15 * (1 - k * k); z = -0.07 * (1 - k); }
+    else if (age < 0.64) { const k = (age - 0.4) / 0.24; y = 0.022 * Math.sin(Math.PI * k); sq = k < 0.3 ? 1 - k / 0.3 : 0; }
+    else { const k = (age - 0.64) / (ARR.hopS - 0.64); sq = k < 0.35 ? 0.4 * (1 - k / 0.35) : 0; }
+  }
+  // then it lifts a little, and breathes there; quieter once it has waited a while
+  const quiet = A.old || age > ARR.quietS, on = A.hop ? Math.min(1, Math.max(0, (age - 0.6) / 0.7)) : A.fade ? Math.min(1, age / 0.6) : 1;
+  const ease = on * on * (3 - 2 * on), breath = still.matches ? 0.5 : 0.5 - 0.5 * Math.cos((t * 2 * Math.PI) / 2.8);
+  const lift = ease * ((quiet ? 0.005 : 0.011) + (still.matches ? 0 : (quiet ? 0.001 : 0.0022) * (breath * 2 - 1)));
+  b.group.position.set(b.at.x, b.at.y + y + lift, b.at.z + z);
+  b.group.scale.set(ARR.s * (1 + 0.09 * sq), ARR.s * (1 - 0.16 * sq), ARR.s * (1 + 0.09 * sq));
+  faceChair(b);
+  b.foot.visible = y < 0.012;
+  if (A.fade) { const k = Math.min(1, age / 0.6); fadeTo(b, k); if (k >= 1) A.fade = false; }
+  const hm = A.halo.material as THREE.MeshBasicMaterial;
+  hm.opacity = (A.hop ? Math.min(1, age / 0.5) : on) * (quiet ? 0.2 + 0.06 * breath : 0.42 + 0.24 * breath);
+  A.halo.visible = true; A.halo.position.set(b.at.x, TRAY_TOP + 0.0009, b.at.z); A.halo.scale.setScalar(0.94 + 0.1 * breath);
+  const mm = A.mark.material as THREE.MeshBasicMaterial;
+  mm.opacity = on * (quiet ? 0.3 : 0.42 + 0.2 * breath); A.mark.visible = true;
+}
+/** held, from the tray's edge: full size over the desk, small again over the tray */
+function stepCarried(b: Block, dt: number) {
+  const want = overTray ? ARR.s : 1, sc = b.group.scale.x + (want - b.group.scale.x) * Math.min(1, dt * 10);
+  b.group.scale.setScalar(sc); b.arr!.halo.visible = false;
+}
+/** off the tray's edge to `to`, in an arc, growing to its size; then set down with weight */
+function landOn(b: Block, to: THREE.Vector3) {
+  b.landing = { k: still.matches ? 1 : 0, from: b.group.position.clone(), fromScale: b.group.scale.x, to: to.clone(), down: still.matches ? 1 : 0 };
+  b.want.copy(to); b.at.copy(b.group.position);
+  if (still.matches) setDownAt(b);
+}
+function stepLanding(b: Block, dt: number) {
+  const L = b.landing!;
+  if (L.k < 1) {
+    L.k = Math.min(1, L.k + Math.min(dt, 1 / 30) / 0.62);
+    const e = L.k < 0.5 ? 2 * L.k * L.k : 1 - (-2 * L.k + 2) ** 2 / 2, grow = 1 - (1 - L.k) ** 3;
+    const arc = 0.1 * Math.sin(Math.PI * e) * Math.min(1, b.group.position.distanceTo(L.to) * 6 + 0.3);
+    b.group.position.set(L.from.x + (L.to.x - L.from.x) * e, L.from.y + (L.to.y - L.from.y) * e + arc, L.from.z + (L.to.z - L.from.z) * e);
+    b.group.scale.setScalar(L.fromScale + (1 - L.fromScale) * grow);
+    b.foot.visible = e > 0.8;
+    faceChair(b);
+    if (L.k >= 1) setDownAt(b);
+    return;
+  }
+  // set down: a squash, a small rebound, still (a damped bounce, a third of a second)
+  L.down = Math.min(1, L.down + dt / 0.36);
+  const sq = 0.13 * Math.exp(-4.5 * L.down) * Math.cos(L.down * Math.PI * 2.3) * (1 - L.down);
+  b.group.position.copy(L.to);
+  b.group.scale.set(1 + sq * 0.55, 1 - sq, 1 + sq * 0.55);
+  if (L.down >= 1) { b.landing = undefined; b.group.scale.setScalar(1); b.at.copy(L.to); b.want.copy(L.to); b.group.position.copy(L.to); faceChair(b); }
+}
+/** the moment it touches the desk: a ring of dust, its name, a word for a screen reader */
+function setDownAt(b: Block) {
+  const L = b.landing!;
+  b.group.position.copy(L.to); b.foot.visible = true; faceChair(b);
+  placing.delete(b.s.key);
+  if (!still.matches) puff(L.to);
+  if (!b.here) { b.here = document.createElement("div"); b.here.className = "here-line"; b.tag.prepend(b.here); }
+  b.here.textContent = `${b.s.name} is here`;
+  b.tag.classList.add("is-here"); b.hereUntil = performance.now() + 4200;
+  arrivalHooks.landed(b.s);
+}
+// (the dust: a soft ring on the desk, widening and fading)
+const dustTex = canvasTex(128, 128, (g, w) => {
+  const r = g.createRadialGradient(w / 2, w / 2, w * 0.18, w / 2, w / 2, w / 2);
+  r.addColorStop(0, "rgba(255,246,228,0)"); r.addColorStop(0.55, "rgba(255,246,228,0.55)"); r.addColorStop(1, "rgba(255,246,228,0)");
+  g.fillStyle = r; g.fillRect(0, 0, w, w);
+});
+const dustGeo = new THREE.PlaneGeometry(0.2, 0.2).rotateX(-Math.PI / 2);
+const puffs: { m: THREE.Mesh; k: number }[] = [];
+function puff(p: THREE.Vector3) {
+  const m = new THREE.Mesh(dustGeo, new THREE.MeshBasicMaterial({ map: dustTex, transparent: true, opacity: 0.7, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -3 }));
+  m.position.set(p.x, TOP + 0.001, p.z); m.renderOrder = 1; scene.add(m);
+  puffs.push({ m, k: 0 });
+}
+export function stepPuffs(dt: number) {
+  for (const f of [...puffs]) {
+    f.k = Math.min(1, f.k + dt / 0.55);
+    f.m.scale.setScalar(0.7 + 0.75 * (1 - (1 - f.k) ** 2));
+    (f.m.material as THREE.MeshBasicMaterial).opacity = 0.7 * (1 - f.k) ** 1.5;
+    if (f.k >= 1) { scene.remove(f.m); (f.m.material as THREE.Material).dispose(); puffs.splice(puffs.indexOf(f), 1); }
+  }
+}
+/** put a new one on the desk at the spot suggested for it (a tap, Put it there, Enter): it flies there; where, for the
+ *  room; null if it isn't one waiting here */
+export function putArrival(key: string): { x: number; z: number } | null {
+  const b = blocks.get(key);
+  if (!b?.arr || b.landing) return null;
+  const to = b.arr.suggest.clone();
+  placing.add(key); landOn(b, to); dropArr(b);
+  return { x: to.x, z: to.z };
+}
+/** the room said no: it goes back to waiting at the tray's edge (the next room it's sent draws it so) */
+export function notPlaced(key: string) {
+  placing.delete(key);
+  const b = blocks.get(key);
+  if (!b) return;
+  b.landing = undefined; b.leaving = undefined; b.tag.classList.remove("is-here");
+}
+export const isArriving = (b: Block) => !!b.arr;

@@ -43,6 +43,7 @@ export interface World {
   setup?: Setup;                      // where the board's cards come from, their own keys (FUN-212); none: Wohn's defaults
   dress?: Design;                     // how the room is dressed (FUN-176; web/src/design.ts): none, the Study, as it always was
   doing?: Record<string, Doing>;      // what a session says it's doing (FUN-181, `wohn doing`), by session key, over its block
+  arrivals?: Record<string, Arrival>; // new sessions waiting at the tray's edge for the person to place them (FUN-279), by key
   posed?: Posed[];                    // what sessions ask the person with `wohn ask`, until answered or taken back
   posedN?: number;                    // the last question's number (q1, q2…)
   loop?: Loop;                        // a test loop of the room's agent's switches (FUN-250), running or the last one
@@ -53,6 +54,8 @@ export interface World {
 /** a question a session asks with `wohn ask`: it carries on; the person answers in the room, and the answer goes to it as
  *  a message (docs/45-wohn-ask.md) */
 export interface Posed { id: string; key: string; text: string; options?: string[]; multi?: boolean; at: number }
+/** a new session at the tray's edge (FUN-279): when it came, and the spot an agent suggested for it (`wohn place`) */
+export interface Arrival { at: number; suggest?: Place }
 /** a session's own line of what it's doing now, and whether that waits on you */
 export interface Doing { text: string; at: number; waiting?: boolean }
 export const DOING_MAX = 140;
@@ -139,6 +142,14 @@ export async function loadWorld(): Promise<World> {
     const doing: Record<string, Doing> = {};
     for (const [k, v] of Object.entries(w.doing ?? {})) { const x = cleanDoing(v); if (x) doing[k] = x; }
     if (Object.keys(doing).length) world.doing = doing; else delete world.doing;
+    const arrivals: Record<string, Arrival> = {};
+    for (const [k, v] of Object.entries((w as any).arrivals ?? {})) {
+      const a = v as any;
+      if (!a || !Number.isFinite(a.at) || world.placed[k]) continue;
+      const sg = a.suggest && Number.isFinite(a.suggest.x) && Number.isFinite(a.suggest.z) ? clampToDesk(a.suggest) : undefined;
+      arrivals[k] = { at: a.at, ...(sg ? { suggest: sg } : {}) };
+    }
+    if (Object.keys(arrivals).length) world.arrivals = arrivals; else delete world.arrivals;
     const runs: Record<string, string> = {};
     for (const [k, v] of Object.entries((w.runs ?? {}) as Record<string, unknown>)) if (typeof v === "string" && v.trim()) runs[k] = v.trim().slice(0, 500);
     if (Object.keys(runs).length) world.runs = runs; else delete world.runs;
@@ -167,7 +178,7 @@ function roomPart(w: World) {
     ...(w.blocks && Object.keys(w.blocks).length ? { blocks: w.blocks } : {}), ...(w.renamed && Object.keys(w.renamed).length ? { renamed: w.renamed } : {}), ...(w.runs && Object.keys(w.runs).length ? { runs: w.runs } : {}), ...(w.dress ? { dress: w.dress } : {}), ...(w.interior ? { interior: w.interior } : {}), ...(w.setup ? { setup: w.setup } : {}) };
 }
 function statePart(w: World) {
-  return { ...(w.loop ? { loop: w.loop } : {}), placed: w.placed, ...(w.doing ? { doing: w.doing } : {}), ...(w.posed?.length ? { posed: w.posed, posedN: w.posedN } : w.posedN ? { posedN: w.posedN } : {}), ...(w.shown ? { shown: w.shown } : {}), ...(w.shownLog?.length ? { shownLog: w.shownLog } : {}), ...(w.playground ? { playground: w.playground } : {}), ...(w.projectFor && Object.keys(w.projectFor).length ? { projectFor: w.projectFor } : {}), ...(w.board ? { board: w.board } : {}), ...(w.main.last ? { mainLast: w.main.last } : {}), ...(w.main.lastOf && Object.keys(w.main.lastOf).length ? { mainLastOf: w.main.lastOf } : {}), ...(w.parents && Object.keys(w.parents).length ? { parents: w.parents } : {}) };
+  return { ...(w.loop ? { loop: w.loop } : {}), placed: w.placed, ...(w.arrivals && Object.keys(w.arrivals).length ? { arrivals: w.arrivals } : {}), ...(w.doing ? { doing: w.doing } : {}), ...(w.posed?.length ? { posed: w.posed, posedN: w.posedN } : w.posedN ? { posedN: w.posedN } : {}), ...(w.shown ? { shown: w.shown } : {}), ...(w.shownLog?.length ? { shownLog: w.shownLog } : {}), ...(w.playground ? { playground: w.playground } : {}), ...(w.projectFor && Object.keys(w.projectFor).length ? { projectFor: w.projectFor } : {}), ...(w.board ? { board: w.board } : {}), ...(w.main.last ? { mainLast: w.main.last } : {}), ...(w.main.lastOf && Object.keys(w.main.lastOf).length ? { mainLastOf: w.main.lastOf } : {}), ...(w.parents && Object.keys(w.parents).length ? { parents: w.parents } : {}) };
 }
 let roomSaid = "", stateSaid = "";
 let onRoom: (message: string) => Promise<void> | void = () => {};
@@ -245,9 +256,17 @@ export const clampToDesk = (p: Place): Place => ({
   z: Math.round(Math.min(DESK.z1, Math.max(DESK.z0, p.z)) * 1000) / 1000,
 });
 
+/** on the desk at p, or in the tray (null). Either way it has arrived: placed, or left in the tray (FUN-279) */
 export function place(key: string, p: Place | null) {
   if (p) world.placed[key] = clampToDesk(p);
   else delete world.placed[key];
+  if (world.arrivals?.[key]) { delete world.arrivals[key]; if (!Object.keys(world.arrivals).length) delete world.arrivals; }
+  return saveWorld();
+}
+/** a new session comes to the tray's edge, for the person to place (FUN-279); a spot suggested for one there */
+export function arrive(key: string, suggest?: Place) {
+  if (world.placed[key]) return saveWorld();
+  (world.arrivals ??= {})[key] = { at: world.arrivals?.[key]?.at ?? Date.now(), ...(suggest ? { suggest: clampToDesk(suggest) } : world.arrivals?.[key]?.suggest ? { suggest: world.arrivals[key].suggest } : {}) };
   return saveWorld();
 }
 

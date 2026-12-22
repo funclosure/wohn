@@ -48,6 +48,11 @@ export function showBell(name: string) {
   markTab(`${name} shows you something`);
 }
 
+/** a new session has come to the tray's edge (FUN-279): two soft low notes, rising, quieter than a question's bell */
+export function arriveBell(name: string) {
+  ring([[0, 1046.5, 0.03], [0.14, 1568, 0.022]]);
+  markTab(`${name} is new`);
+}
 /** a new version of the room is out (FUN-166): the same soft note */
 export function versionBell() {
   ring([[0, 2093, 0.035]]);

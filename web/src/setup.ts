@@ -8,7 +8,9 @@ export type BoardSource =
   | { source: "none" };                               // no board: it isn't on the wall
 // playground: where the room's things to try come from (FUN-262): owner/name on GitHub, a git address, a folder, or
 // "none"; unset, Wohn's own (server/playground.ts)
-export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>>; playground?: string }
+/** arrivals (FUN-279): "ask", a new session waits at the tray's edge for you to place it (the default); "auto", it's
+ *  put on the desk at a free spot by itself, as before */
+export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>>; playground?: string; arrivals?: "auto" }
 
 /** the room's keys, and what each does by default (the person's own `keys` in room.json win) */
 export const KEYS_DEFAULT = { fullChat: "f", whiteboard: "w", menu: "e", dress: "d", zen: "z", sofa: "s", read: "r", snap: "p", shelf: "b", view: "v" } as const;
@@ -34,6 +36,6 @@ export function cleanSetup(raw: unknown): Setup {
   for (const [k, v] of want) if (count.get(v) === 1 && v !== KEYS_DEFAULT[k]) keys[k] = v;
   const pg = typeof r.playground === "string" ? r.playground.trim() : "";
   const playground = pg === "none" || /^[\w.-]+\/[\w.-]+$/.test(pg) || /^(https:\/\/|git@)\S+$/.test(pg) || /^(~|\/)/.test(pg) ? pg.slice(0, 300) : undefined;
-  return { board, keys, ...(playground ? { playground } : {}) };
+  return { board, keys, ...(playground ? { playground } : {}), ...(r.arrivals === "auto" ? { arrivals: "auto" as const } : {}) };
 }
 export const keyFor = (s: Setup | undefined, a: KeyAction) => s?.keys?.[a] ?? KEYS_DEFAULT[a];

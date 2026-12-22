@@ -1,0 +1,23 @@
+/* A new session's slip (FUN-279): as a link's, with a warm "New" chip, Put it there, and a quieter Leave it in the tray. */
+.shown-src.s-new { background: #fbe9c8; color: #9a5a08; }
+.ask.arrival .arr-what { flex: 0 1 auto; }
+.ask.arrival .arr-by { color: color-mix(in srgb, var(--ink-c) 55%, transparent); }
+.ask.arrival .arr-leave { flex: none; margin-left: 6px; padding: 3px 8px; border: 0; border-radius: 7px; background: transparent; font: inherit; font-size: 12px;
+  color: color-mix(in srgb, var(--ink-c) 62%, transparent); cursor: pointer; }
+.ask.arrival .arr-leave:hover, .ask.arrival .arr-leave:focus-visible { background: color-mix(in srgb, var(--ink-c) 8%, transparent); color: var(--ink-c); }
+.ask.arrival .go:focus-visible { outline: 2px solid #c2850f; outline-offset: 2px; }
+/* full screen: one line, the name and Put it there */
+body:has(#win.w.open.full) .ask.arrival .arr-what, body:has(#win.w.open.full) .ask.arrival .arr-leave { display: none; }
+/* over the block: "<name> is here", for a few seconds once it's set down */
+.tag .here-line { display: none; }
+.tag.is-here .here-line { display: block; position: absolute; left: 50%; bottom: calc(100% + 6px); transform: translateX(-50%); width: max-content;
+  padding: 3px 9px; border-radius: 9px; font-size: 12px; font-weight: 600; color: #6b4008; background: #fff3dc;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 4px 12px rgba(120, 70, 10, 0.18); animation: here-in .35s ease-out both, here-out .5s ease-in 3.7s both; }
+@keyframes here-in { from { opacity: 0; transform: translate(-50%, 4px); } }
+@keyframes here-out { to { opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .tag.is-here .here-line { animation: none; } }
+/* a new one's tag at the tray's edge: a small warm dot before its name */
+.tag.arriving .nm::before { content: ""; display: inline-block; width: 6px; height: 6px; margin-right: 5px; border-radius: 50%; background: #e9a23a; vertical-align: 1px;
+  box-shadow: 0 0 0 3px rgba(233, 162, 58, 0.22); }
+/* (heard, not seen: a screen reader's word as one comes and is set down) */
+.sr-only { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; border: 0; }
