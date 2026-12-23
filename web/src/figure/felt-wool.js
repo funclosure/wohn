@@ -31,6 +31,7 @@
    never Math.random, so every screen draws the same wool. */
 import * as THREE from 'three';
 import { r187Params, r128Bump, swap, disp, fromDisp, liftAs } from './util.js';
+import { keptWool, keepWool, codeKey } from './kept.ts';
 
 /* ---------- small helpers ---------- */
 function seedOf(K, s) { return 1 + Math.floor(K.hash(s) * 99991) * 43 + Math.floor(K.hash(s + '~') * 99991); }
@@ -67,6 +68,10 @@ function dataTex(c) {
 }
 function makeTextures(K) {
   if (NRM) return;
+  /* kept by the browser after the first visit (FUN-306): the very pixels drawn below, put back; the key is the code
+     that draws them, so a change to it draws them anew */
+  var key = codeKey(makeTextures, fibreList, stroke, canvas, K.seeded, K.TAU), kept = keptWool(key);
+  if (kept && kept.nrm && kept.hea && kept.fuz) { NRM = dataTex(kept.nrm); HEA = dataTex(kept.hea); FUZ = dataTex(kept.fuz); return; }
   var W = 512;
   /* the fibres: px per metre of figure = W / TILE (about 6 px a millimetre). Short ones 1.5 to 7 mm, a few longer to
      16 mm; fine, a little curved, crossing every way */
@@ -132,6 +137,7 @@ function makeTextures(K) {
     stroke(fg, f, 256, 'rgb(' + v + ',' + v + ',' + v + ')', .9 + rf() * .9);
   }
   FUZ = dataTex(fc);
+  keepWool(key, { nrm: nc, hea: ec, fuz: fc });
 }
 
 /* ---------- the wool's shader ---------- */

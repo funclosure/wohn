@@ -1,7 +1,11 @@
 // The page's first script (FUN-304). index.html has already painted the room as it was last seen, blurred, or warm
 // paper; a frame of that is let through to the screen before the room's own code (main.ts) runs, as building the room
 // keeps the page busy for a second or two.
-requestAnimationFrame(() => setTimeout(() => {
+// The figure's wool, if this browser kept it (FUN-306), is read meanwhile: the room is built with it, not drawn anew.
+import { loadKept } from "./figure/kept.ts";
+const kept = loadKept();
+requestAnimationFrame(() => setTimeout(async () => {
+  await kept;
   import("./main.ts").catch((e) => {
     const b = (window as unknown as { __wohnBoot?: { say(t: string): void } }).__wohnBoot;
     const m = e instanceof Error ? e.message : String(e);

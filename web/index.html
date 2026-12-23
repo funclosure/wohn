@@ -86,7 +86,7 @@ html.boot-night #boot .say button { background: #eee4d2; color: #2a241e; }
   addEventListener("unhandledrejection", function (e) { if (!boot.done) say("The room couldn't start: " + ((e.reason && e.reason.message) || e.reason) + "."); });
   function ready() {
     if (boot.done) return;
-    boot.done = true; clearTimeout(slow);
+    boot.done = true; boot.readyAt = performance.now(); clearTimeout(slow);
     // (its light stays till it's gone: no flash of the other paper as it fades)
     var end = function () { b.remove(); d.classList.remove("booting", "boot-night"); };
     if (matchMedia("(prefers-reduced-motion: reduce)").matches) { end(); return; }

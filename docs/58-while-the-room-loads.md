@@ -64,3 +64,28 @@ In a scratch room, by day and by night, a first visit and again: filmed from the
 screencast), so the first second shows even while the page is busy. The kept picture shows by 80 to 150 ms; the mark
 at a second; the room at 1.9 to 2.1 s, faded in. Also: main.js refused (the failure and Reload), held back 10 s (the
 8 s note, then the room), and reduced motion (no fade).
+
+## The wool, kept (FUN-306, 2026-12-23)
+
+The figure's wool textures took about 0.86 s of every load. They're drawn from fixed seeds, so they're the same every
+time: once made, the browser keeps their pixels (IndexedDB, on this device only, about 2.3 MB) and later loads put them
+back instead of drawing them (`web/src/figure/kept.ts`; `felt-wool.js` makeTextures). All three are opaque, so what's
+put back is the very pixels drawn. The key is a hash of the code that draws them (makeTextures, fibreList, stroke and
+the seeded random): a change to it draws new ones, which replace the old. `boot.ts` reads them while the first frame
+is painted, and gives up after 0.3 s. A browser that won't keep them (IndexedDB failing, never answering, or missing)
+makes them as before: checked, the room comes up in each case with no error.
+
+**Same pixels:** two loads with nothing kept drew the three textures byte for byte the same (SHA-256), and the kept load
+put back those bytes. (Screenshots can't show it better: the figure moves, so two loads that both make the wool already
+differ as much.)
+
+**Timed** (the cover lifting, 1280×800, scratch room, medians of three):
+
+| | made | kept |
+| - | -: | -: |
+| this Mac | 1.73 s | 1.07 s |
+| processor 4× slower (as a phone) | 3.15 s | 2.39 s |
+
+**The land and the room's textures** (about 0.2 s each) stay as they are: they're in the first picture (the view out
+of the window, the walls), so building them after the cover lifts would show the room without them for a moment, and
+building them under the cover gains nothing, as the page is as busy.
