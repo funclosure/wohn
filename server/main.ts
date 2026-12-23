@@ -42,7 +42,7 @@ import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cl
 import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
 import { homedir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
-import { cleanSetup, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
+import { cleanSetup, cleanFrom, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
 import { readFileSync, existsSync as exists } from "node:fs";
 import { ensureHome, watchHome, commit, history, undo, homeNow } from "./home.ts";
 import { partsNow, partJs, partState, partName, own, unown, ownedState, builtinDiff } from "./parts.ts";
@@ -1534,7 +1534,9 @@ const server = Bun.serve<WsData>({
       if (!cards.length && !b?.clear) return bad("no cards in that: Linear's list_issues JSON ({issues: [...]}), gh issue list --json …, or an array of {id, title, status, url}");
       const by = new Map((b?.merge ? w.board?.cards ?? [] : []).map((c) => [c.id, c]));
       for (const c of cards) by.set(c.id, c);
-      w.board = { at: Date.now(), cards: [...by.values()] };
+      // (where they're from, as the post says: FUN-294; merged in, a post that doesn't say keeps what was said)
+      const from = cleanFrom(b?.from) ?? (b?.merge ? w.board?.from : undefined);
+      w.board = { at: Date.now(), cards: [...by.values()], ...(from ? { from } : {}) };
       await saveWorld(); publish();
       return Response.json({ ok: true, cards: w.board.cards.length });
     }

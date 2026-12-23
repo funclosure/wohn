@@ -4,7 +4,10 @@
 // link directly, instead, I want to see the card larger, and able to reference the card to chat with you and another
 // button to open the link"): its id, column and title, what it says (its agent notes folded), then Talk about this (the
 // card goes by your tag, and its id and title with what you say: ui/talk.ts) and Open in Linear. Esc steps back one.
-import type { Setup } from "../setup.ts";
+// Its header says where the cards are from and opens it (FUN-294: "should have the entry point to open the web"):
+// "from <tracker> · 4 min ago" and "Open <tracker> ↗"; O does the same while it's up, and T brings it up from anywhere.
+// The name and the address come with the cards, so none is named here.
+import { boardFrom, type Setup } from "../setup.ts";
 import "./board.css";
 import { el, state } from "./common.ts";
 import { COLUMNS, columns } from "../scene/kanban.ts";
@@ -18,9 +21,11 @@ card.setAttribute("role", "dialog");
 card.setAttribute("aria-label", "The board");
 card.hidden = true;
 const head = el("div", "b-head"), title = el("b", "", "The board"), when = el("span", "b-when"), x = el("button", "b-x", "×");
+const go = el("a", "b-open") as HTMLAnchorElement;
+go.target = "_blank"; go.rel = "noopener"; go.hidden = true;
 x.type = "button"; x.title = "Close (Esc)";
 x.onclick = () => closeBoard(true);
-head.append(title, when, x);
+head.append(title, when, go, x);
 const cols = el("div", "b-cols");
 card.append(head, cols);
 const scrim = el("div", "board-scrim");
@@ -30,6 +35,13 @@ document.body.append(scrim, card);
 
 export const boardOpen = () => !card.hidden;
 export function openBoard() { card.hidden = scrim.hidden = false; renderBoard(); }
+/** O, with the board up: where its cards are from, in a new tab (false: it has no address) */
+export function openTracker(): boolean {
+  const u = whereFrom().url;
+  if (!u) return false;
+  window.open(u, "_blank", "noopener");
+  return true;
+}
 /** Esc: the card up close first, then the board; all: both */
 export function closeBoard(all = false) {
   if (openId && !all) { showCard(null); return; }
@@ -94,21 +106,16 @@ function showCard(c: Card | null) {
   talk.focus({ preventScroll: true });
 }
 
-/** where the board's cards are from, as the room's setup says (a link on a posted card: its own site) */
-function whereFrom(): { name: string; file?: boolean } {
-  const s = (state.room?.setup as Setup | undefined)?.board;
-  if (s?.source === "file") return { name: s.file, file: true };
-  if (s?.source === "github") return { name: "GitHub" };
-  if (s?.source === "linear") return { name: "Linear" };
-  const url = state.room?.board?.cards?.find((c) => c.url)?.url ?? "";
-  return { name: /linear\.app/.test(url) ? "Linear" : /github\.com/.test(url) ? "GitHub" : "the main session" };
-}
+/** where the board's cards are from, and its page: as posted with them, or as the room's setup and the cards' links say */
+const whereFrom = () => boardFrom(state.room?.setup as Setup | undefined, state.room?.board);
 
 export function renderBoard() {
   if (card.hidden) return;
   const b = state.room?.board;
   const from = whereFrom();
   when.textContent = from.file ? `from ${from.name}` : b ? `from ${from.name} · ${ago(b.at)}` : "no cards yet: the main session pins them";
+  go.hidden = !from.url;
+  if (from.url) { go.href = from.url; go.textContent = `Open ${from.name} ↗`; go.title = `${from.url} (O)`; }
   const by = columns(b?.cards ?? []);
   cols.replaceChildren(...COLUMNS.map((name, i) => {
     const col = el("div", "b-col");

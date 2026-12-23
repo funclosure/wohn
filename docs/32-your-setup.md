@@ -56,3 +56,21 @@ start.
 
 The repo's brief no longer assumes a tracker. It says what `wohn board` takes, gives the line for this room's source,
 and leaves the person's way of working to their own rules (`rules.md`, or `brief.md` until there is one).
+
+## The board says where its cards are from, and opens it (FUN-294, 2026-12-23)
+
+The person, with the board up close: "should have the entry point to open the web". The header said "from the main
+session · 4 min ago", and nothing on it opened the tracker the cards came from; the wall shows one project, so the
+tracker's own page is the way to the others.
+
+- The name and the address come with the cards, so Wohn names no tracker: `wohn board` takes
+  `{"issues": [...], "from": {"name": "...", "url": "https://..."}}` (`cleanFrom` in `web/src/setup.ts`: a name of 40
+  characters at most, an address only if it's http or https). A post with `--merge` that says nothing keeps what was said.
+- A board from GitHub gets its issues page, from the setup's repo or a card's link; from Linear, the workspace's page
+  from a card's link. With no address, no button.
+- The header: "from <name> · 4 min ago", and "Open <name> ↗" in a new tab (taller on a touch screen).
+- T brings the board up close from anywhere in the room and puts it away again (not while typing, not with a
+  session's window open, as F); it's in the keys (?) and can be another letter (`wohn setup key board <letter>`).
+  With the board up, O opens where its cards are from.
+
+`test/board-from.test.ts`.

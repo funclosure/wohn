@@ -13,12 +13,41 @@ export type BoardSource =
 export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>>; playground?: string; arrivals?: "auto" }
 
 /** the room's keys, and what each does by default (the person's own `keys` in room.json win) */
-export const KEYS_DEFAULT = { fullChat: "f", whiteboard: "w", menu: "e", dress: "d", zen: "z", sofa: "s", read: "r", snap: "p", shelf: "b", view: "v" } as const;
+export const KEYS_DEFAULT = { fullChat: "f", whiteboard: "w", menu: "e", dress: "d", zen: "z", sofa: "s", read: "r", snap: "p", shelf: "b", view: "v", board: "t" } as const;
 export type KeyAction = keyof typeof KEYS_DEFAULT;
 export const KEY_SAYS: Record<KeyAction, string> = {
   fullChat: "the chat, full screen", whiteboard: "the whiteboard up close", menu: "your menu", dress: "dress the room", zen: "zen: just the room",
   sofa: "the sofa", read: "read a book", snap: "snap and mark", shelf: "the shelf up close", view: "first person / second person",
+  board: "the board up close (O there: where its cards are from)",
 };
+
+// ---------- where the board's cards are from (FUN-294) ----------
+// Its name and address come with the cards (`wohn board` takes {"issues": [...], "from": {"name", "url"}}), so Wohn
+// names no tracker of its own; a board from GitHub or Linear has them from what's known already. No address: no button.
+export interface BoardFrom { name: string; url?: string }
+/** what a post says it's from, made safe: a short name; an address only if it's http or https */
+export function cleanFrom(raw: unknown): BoardFrom | undefined {
+  const r = (raw && typeof raw === "object" ? raw : {}) as { name?: unknown; url?: unknown };
+  const name = typeof r.name === "string" ? r.name.replace(/\s+/g, " ").trim().slice(0, 40) : "";
+  if (!name) return undefined;
+  let url: string | undefined;
+  if (typeof r.url === "string") { try { const u = new URL(r.url.trim()); if (u.protocol === "https:" || u.protocol === "http:") url = u.href; } catch {} }
+  return url ? { name, url } : { name };
+}
+/** where the board's cards are from, and its page: as posted, or as the room's setup and the cards' own links say */
+export function boardFrom(setup: Setup | undefined, board: { from?: BoardFrom; cards?: { url?: string }[] } | null | undefined): BoardFrom & { file?: boolean } {
+  const s = setup?.board;
+  if (s?.source === "file") return { name: s.file, file: true };
+  const posted = board?.from ? cleanFrom(board.from) : undefined;
+  if (posted) return posted;
+  const link = board?.cards?.find((c) => c.url)?.url ?? "";
+  if (s?.source === "github") return { name: "GitHub", url: `https://github.com/${s.repo}/issues` };
+  const gh = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\//.exec(link);
+  if (gh) return { name: "GitHub", url: `https://github.com/${gh[1]}/issues` };
+  const ln = /^https:\/\/linear\.app\/([\w-]+)\//.exec(link);
+  if (s?.source === "linear" || ln) return ln ? { name: "Linear", url: `https://linear.app/${ln[1]}` } : { name: "Linear" };
+  return { name: "the main session" };
+}
 
 export function cleanSetup(raw: unknown): Setup {
   const r = (raw && typeof raw === "object" ? raw : {}) as any, b = r.board ?? {};

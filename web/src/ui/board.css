@@ -7,6 +7,12 @@
 .b-head { display: flex; align-items: baseline; gap: 10px; padding: 12px 14px 6px 18px; color: #2b1f14; }
 .b-head b { font-size: 15px; }
 .b-when { color: rgba(43, 31, 20, 0.7); font-size: 12px; }
+/* (where its cards are from, opened in a tab: FUN-294; a finger's size on a phone) */
+.b-open { align-self: center; padding: 4px 11px; border-radius: 8px; background: #2b1f14; color: #fbf3e4; text-decoration: none;
+  font: 600 12px/1.4 var(--w-ui); white-space: nowrap; }
+.b-open:hover, .b-open:focus-visible { background: #4a3826; }
+.b-open[hidden] { display: none; }
+@media (pointer: coarse) { .b-open { padding: 11px 14px; font-size: 13px; } }
 .b-x { margin-left: auto; width: 28px; height: 28px; border: 0; border-radius: 8px; background: rgba(255, 248, 235, 0.5); font: 18px/1 var(--w-ui);
   color: #2b1f14; cursor: pointer; }
 .b-x:hover { background: rgba(255, 248, 235, 0.85); }

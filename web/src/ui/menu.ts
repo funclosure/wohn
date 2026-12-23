@@ -183,6 +183,7 @@ const KEY_GROUPS: [string, KeyRow[]][] = [
     [["D"], "dress the room"],
     [["W"], "the whiteboard", "1–4 markers, E the eraser, ⌘Z undo"],
     [["B"], "the shelf: your books and projects"],
+    [["T"], "the board up close", "O opens where its cards are from"],
     [["S"], "the sofa", "again to lie down, again back to the desk"],
     [["R"], "read a book", "Esc puts it back"],
   ]],

@@ -38,7 +38,7 @@ export interface World {
   shownLog?: Shown[];
   playground?: { dir: string };
   projectFor?: Record<string, string>;   // a session's project as the person set it, by its line: a folder, or "none" (FUN-274)       // where the Playground was cloned, on this Mac (FUN-262): asked at its first Try                 // every slip, kept after it goes (the last 300): its file stays reachable, and its card in the chat works (FUN-259/260)
-  board?: { at: number; cards: Card[] };   // the kanban on the wall (FUN-159): Wohn's tickets, as the main session last posted them
+  board?: { at: number; cards: Card[]; from?: { name: string; url?: string } };   // (from: where its cards are, FUN-294)   // the kanban on the wall (FUN-159): Wohn's tickets, as the main session last posted them
   interior?: Interior;                // the room itself as the person has it: size, windows, anchors (FUN-211); none: the built-in
   setup?: Setup;                      // where the board's cards come from, their own keys (FUN-212); none: Wohn's defaults
   dress?: Design;                     // how the room is dressed (FUN-176; web/src/design.ts): none, the Study, as it always was

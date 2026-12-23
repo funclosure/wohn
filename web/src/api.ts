@@ -89,7 +89,7 @@ export interface Room {
   interiorNotes?: string[];                    // the room itself as the person has it (FUN-211: web/src/interior.ts)   // the person's own parts, in the room's folder (FUN-209)
   me?: { look?: Fig; name?: string };
   shown?: Shown[];
-  board?: { at: number; cards: Card[] } | null;
+  board?: { at: number; cards: Card[]; from?: { name: string; url?: string } } | null;
   dress?: Design;             // how the room is dressed (FUN-176)
   trusts?: Trust[];
   books?: Book[];             // his books on the shelf (FUN-192)

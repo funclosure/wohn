@@ -40,7 +40,7 @@ import { openSpikeCard, renderTopics, waitingOnYou } from "./ui/topics.ts";
 import { toggleZen, zenOn, renderZen, isZenKey } from "./ui/zen.ts";
 import { stepHistory, shutHistory } from "./ui/history.ts";
 import { setBoard } from "./scene/kanban.ts";
-import { openBoard, closeBoard, boardOpen, renderBoard } from "./ui/board.ts";
+import { openBoard, closeBoard, boardOpen, renderBoard, openTracker } from "./ui/board.ts";
 import { stepWhiteboard } from "./scene/whiteboard.ts";
 import { openInk, closeInk, inkOpen } from "./ui/ink.ts";
 import { snap, snapOpen, snapKey } from "./ui/snap.ts";
@@ -364,6 +364,9 @@ addEventListener("keydown", (e) => {
   if (e.key === "Escape" && holding()) { putBack(holding()!); cv.classList.remove("moving"); return; }
   if (e.key === "Escape") { if (talking) escTalk(); else if (readPickOpen()) toggleReadPick(false); else if (jumpOpen()) toggleJump(false); else if (takenOut()) escShelf(); else if (bookOpen()) closeBook(); else if (shelfOpen()) closeShelf(); else if (escUp()) {} else if (atShelf()) goShelf(false); else if (dressOpen()) escDress(); else if (boardOpen()) closeBoard(); else if (skyOpen()) toggleSky(false); else if (keysOpen()) toggleKeys(false); else if (menuOpen()) toggleMenu(false); else if (looksOpen()) openLooks(false); else if (windowOpen()) closeWindow(); else if (zenOn()) toggleZen(false); else if (reading()) setReading(null); else if (seat !== "desk") setSeat("desk"); else if (!e.defaultPrevented && escTalk()) {} else if (!e.defaultPrevented) shutHistory(); return; }
   if (e.metaKey || e.ctrlKey || e.altKey) return;
+  // the board up close, from anywhere in the room, and where its cards are from while it's up (FUN-294)
+  if (boardOpen() && isKey(e, "o", "KeyO")) { e.preventDefault(); openTracker(); return; }
+  if (own(e, "board") && !windowOpen()) { e.preventDefault(); if (boardOpen()) closeBoard(true); else openBoard(); return; }
   if (own(e, "fullChat") && !windowOpen()) { e.preventDefault(); openFullChat(); return; }
   if (own(e, "whiteboard")) { e.preventDefault(); openInk(); return; }
   // your menu, as Wayside's E (FUN-169): by the key, so E opens it with 注音 on too (it writes ㄍ)
