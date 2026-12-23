@@ -1,0 +1,14 @@
+⏺ Here's the plan:
+  1. Read the sync log
+  2. Find the run that failed
+  3. Fix the retry
+  4. Run the tests
+  5. Tell you what changed
+
+✻ Reading the sync log… (12s · ↓ 1.2k tokens · esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────── notes-sync ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Opus 5.6 | ████░░░░░░ 39% | main
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

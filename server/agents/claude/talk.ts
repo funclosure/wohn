@@ -5,7 +5,7 @@ import { queued } from "../queue.ts";
 import { CC } from "./find.ts";
 import { openAttach } from "./attach.ts";
 import type { Session } from "../types.ts";
-import { dialogOf } from "./dialog.ts";
+import { dialogOf, promptOf, headOf, tailOf, showsLine, holdsLine, surveyOn, choicesOn, timesOn } from "./dialog.ts";
 import { SAY_MAX_SENT, tooLong } from "../../../web/src/say.ts";
 
 /** typed into a background session; rejects when it couldn't be (FUN-278: said so, not reported as typed) */
@@ -17,23 +17,92 @@ async function typeOnce(id: string, text: string, pictures: string[]) {
   const p = openAttach(id);
   try { await typeIn(p, text, pictures); } finally { p.close!(); }
 }
-async function typeIn(p: ReturnType<typeof openAttach>, text: string, pictures: string[]) {
-  await Bun.sleep(1500);                                         // let the prompt draw
-  // (a dialog on its screen would take the line as its answer: nothing typed, and said so. FUN-278)
-  if (dialogOf(await p.read())) throw new Error("it's asking you something on its screen now: answer it, or skip it and send");
-  const lines = text.split("\n");
+// Typed in, and seen to be (FUN-299: on a busy Mac a line was lost while Wohn said it was typed, and a question drawn late
+// could have taken it as its answer). Nothing rests on a fixed wait: its screen is read until each step shows.
+//   1. its prompt drawn (up to 15 s), no question on its screen, and nothing typed in it already (a suggestion in grey
+//      is fine: typing replaces it): else nothing is typed, and it says so;
+//   2. the line typed, then seen in its prompt, its start and its end (wherever it wraps), pictures pasted after;
+//   3. Enter, then the line seen gone from its prompt: only then is it typed.
+// What can't be confirmed is said plainly and never typed a second time by itself.
+// A prompt drawn in a way not known here (the next Claude Code, say) doesn't stop every line: once its screen has stopped
+// changing, with no question and no list of choices on it, the line is typed, and goes on only if it shows up on the
+// screen (start and end); Enter, then the screen seen to change. The log says its prompt wasn't recognised.
+export const DRAW_MS = Number(process.env.WOHN_DRAW_MS) || 15_000, SHOW_MS = 10_000, TAKE_MS = 10_000, STILL_MS = 1500;   // (WOHN_DRAW_MS: shorter, for a test)
+const ASKING = "it's asking you something on its screen now: answer it, or skip it and send";
+type AttachPane = ReturnType<typeof openAttach>;
+/** its screen read again and again (every 60 ms) until `f` says something, or `ms` pass (null) */
+async function until<T>(p: AttachPane, f: (lines: string[]) => T | null, ms: number): Promise<T | null> {
+  for (const t0 = Date.now(); ; await Bun.sleep(60)) {
+    const r = f(await p.read());
+    if (r !== null) return r;
+    if (Date.now() - t0 > ms) return null;
+  }
+}
+/** its screen drawn: its prompt ("prompt"), a question ("dialog"), or, with neither known, a screen that has stopped
+ *  changing for STILL_MS with no list of choices on it ("still"); null if none in `ms` */
+async function drawn(p: AttachPane, ms: number): Promise<"prompt" | "dialog" | "still" | null> {
+  let last = "", since = Date.now();
+  return until(p, (sc) => {
+    if (dialogOf(sc)) return "dialog";
+    if (promptOf(sc) !== null) return "prompt";
+    const now = sc.join("\n");
+    if (now !== last) { last = now; since = Date.now(); return null; }
+    return now.trim() && Date.now() - since >= STILL_MS && !choicesOn(sc) && !surveyOn(sc) ? "still" : null;
+  }, ms);
+}
+async function typeIn(p: AttachPane, text: string, pictures: string[], id = p.id) {
+  // 1. drawn and ready: its prompt, no question (one drawing as we look gets a moment to show), nothing typed in it
+  const how = await drawn(p, DRAW_MS);
+  if (!how) throw new Error("couldn't reach it: its screen didn't come up in time. Nothing was typed");
+  if (how === "dialog") throw new Error(ASKING);
+  await Bun.sleep(200);
+  const sc0 = await p.read();
+  if (dialogOf(sc0)) throw new Error(ASKING);
+  const blind = promptOf(sc0) === null;
+  // (words in its prompt already: this very line, left there by a try that couldn't finish, is sent with Enter, as Try
+  // again; anything else is someone's, and stops it)
+  let typedAlready = false;
+  if (!blind && p.bright) {
+    const had = promptOf(await p.bright());
+    if (had && had.trim()) {
+      if (!pictures.length && had.replace(/\s+/g, "") === text.replace(/\s+/g, "")) typedAlready = true;
+      else throw new Error(`there are words typed in its prompt already ("${had.trim().slice(0, 60)}"): send or clear them in its terminal first. Nothing was typed`);
+    }
+  }
+  // (its survey over the prompt, "1: Bad 2: Fine 3: Good 0: Dismiss", takes a digit as its answer)
+  if (surveyOn(sc0) && /^\s*\d/.test(text)) throw new Error("Claude Code's survey (1: Bad … 0: Dismiss) is over its prompt, and this starts with a digit it would take as the answer: dismiss the survey in its terminal, or start the line another way. Nothing was typed");
+  const head = headOf(text), tail = tailOf(text);
+  const was = { head: timesOn(sc0, head), tail: timesOn(sc0, tail) };
+  // 2. typed, and seen: in its prompt, its start and its end; blind, newly on its screen
+  const lines = typedAlready ? [] : text.split("\n");
   for (let i = 0; i < lines.length; i++) {
     if (i) await p.text("\x1b\r");                              // a new line in the prompt, as Option+Enter
     await p.text(lines[i]);
     await Bun.sleep(30);
   }
-  for (const path of pictures) {                                 // pasted, as a file dragged into the terminal
-    await p.text(" \x1b[200~" + path + "\x1b[201~");
-    await Bun.sleep(400);
+  if (tail) {
+    const shown = await until(p, (sc) => dialogOf(sc) ? "dialog"
+      : (blind ? timesOn(sc, head) > was.head && timesOn(sc, tail) > was.tail : showsLine(promptOf(sc) ?? "", text)) ? "ok" : null, SHOW_MS);
+    if (shown === "dialog") throw new Error("a question came up on its screen as this was typed: it wasn't sent, and what was typed is still in its prompt");
+    if (!shown) throw new Error("what was typed didn't show whole in its prompt, so it wasn't sent: what did show is still in its prompt. Look at its terminal");
   }
-  await Bun.sleep(250);
+  for (const path of pictures) {                                 // pasted, as a file dragged into the terminal
+    const before = (await p.read()).join("\n");
+    await p.text(" \x1b[200~" + path + "\x1b[201~");
+    await until(p, (sc) => sc.join("\n") !== before ? true : null, 3000);
+    await Bun.sleep(150);
+  }
+  // 3. Enter, and seen taken: the line gone from its prompt (a suggestion in grey may come back there; that's not it)
+  const before = await p.read(), was2 = promptOf(before) ?? "";
   await p.key("enter");
-  await Bun.sleep(700);
+  const taken = await until(p, (sc) => {
+    if (blind) return sc.join("\n") !== before.join("\n") ? true : null;
+    const now = promptOf(sc);
+    if (now === null) return null;
+    return (tail ? !holdsLine(now, text) : now !== was2) ? true : null;
+  }, TAKE_MS);
+  if (!taken) throw new Error("Enter was pressed, but the line is still in its prompt: it may not have gone in. Look at its terminal before trying again");
+  if (blind) console.error(`wohn: typed into ${id} without recognising its prompt (its screen is drawn in a way Wohn doesn't know yet): seen on its screen, Enter seen to change it`);
 }
 
 // A line through the session's messaging socket: it arrives as a message from another session.

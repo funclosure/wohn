@@ -20,6 +20,7 @@ export function openAttach(id: string): Pane {
   return {
     host: "claude-bg", id,
     read: async () => sc.text(),
+    bright: async () => sc.bright(),
     key: async (k) => t.write(RAW[k] ?? k),
     text: async (x) => t.write(x),
     close() { try { t.close(); } catch {} proc.kill("SIGHUP"); },

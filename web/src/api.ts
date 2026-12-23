@@ -89,6 +89,8 @@ export interface Room {
   interiorNotes?: string[];                    // the room itself as the person has it (FUN-211: web/src/interior.ts)   // the person's own parts, in the room's folder (FUN-209)
   me?: { look?: Fig; name?: string };
   shown?: Shown[];
+  /** what was said to a sleeper: held until it's up, or not sent and why (FUN-299); pics: their files in pictures/ */
+  held?: { id: string; key: string; text: string; pics: string[]; at: number; state: "held" | "going" | "failed"; why?: string }[];
   board?: { at: number; cards: Card[]; from?: { name: string; url?: string } } | null;
   dress?: Design;             // how the room is dressed (FUN-176)
   trusts?: Trust[];
@@ -150,7 +152,7 @@ export const api = {
   startMain: () => call<{ ok: boolean; note?: string }>("/main/start", {}),
   /** skip: a background session in a dialog has it put aside first (Esc), so the line isn't taken as its answer */
   say: (key: string, text: string, pictures: { type: string; data: string }[] = [], skip = false, topic?: string) =>
-    call<{ from: number; how: "typed" | "message" | "held" }>("/say", { key, text, pictures, ...(skip ? { skip: true } : {}), ...(topic ? { topic } : {}) }),
+    call<{ from: number; how: "typed" | "message" | "held"; held?: string }>("/say", { key, text, pictures, ...(skip ? { skip: true } : {}), ...(topic ? { topic } : {}) }),
   /** a topic and its log (FUN-228) */
   topic: (id: string) => call<{ topic: Topic; log: string }>(`/topic?id=${encodeURIComponent(id)}`),
   /** every topic, closed ones too (FUN-252: ⌘K finds them) */
@@ -165,6 +167,7 @@ export const api = {
   now: (key: string) => call<Now>(`/now?key=${encodeURIComponent(key)}`),
   news: (since: string) => call<{ build: string | null; news: { id: string | null; text: string }[] }>(`/news?since=${encodeURIComponent(since)}`),
   shownDone: (id: string) => call<{ ok: boolean }>("/shown/done", { id }),
+  held: (id: string, op: "retry" | "drop") => call<{ ok: boolean }>("/held", { id, op }),
   /** one choice {n, label}; with words in its row {n, label, text}; several {picks, text?} (FUN-190) */
   answer: (key: string, a: Answer) => call<{ ok: boolean; error?: string; next?: Dialog | null }>("/answer", { key, ...a }),
   said: (key: string, from: number | null) =>

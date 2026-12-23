@@ -119,6 +119,11 @@ export async function say(s: Session, text: string, pics: Picture[] = []): Promi
   const paths = await savePictures(pics);
   return { from, how: await agentOf(s).say(s, text, paths) };
 }
+/** the same, its pictures already saved (what was held for a sleeper: FUN-299) */
+export async function sayFiles(s: Session, text: string, paths: string[]): Promise<{ from: number; how: "typed" | "message" }> {
+  const from = await transcriptEnd(s);
+  return { from, how: await agentOf(s).say(s, text, paths) };
+}
 
 // ---------- a session's life: started, carried on, stopped ----------
 /** start a background session (carrying on conversation `resume`, if given): by the agent whose conversation it carries

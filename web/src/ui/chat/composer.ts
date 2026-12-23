@@ -32,8 +32,9 @@ export function keepDrafts() {
 const boxes = new Set<Composer>();
 /** what was on its way, back in its session's box (× on it, or the page closing): its words first, then what was
  *  typed since; its pictures and videos (still going up, if they were) */
-export function putBack(key: string, d: { text: string; pics: Pic[]; vids: Vid[] }) {
+export function putBack(key: string, d: { text: string; pics: Pic[]; vids: Vid[] }, o: { inPrompt?: boolean } = {}) {
   const k = keyNow(key), cur = drafts.take(k);
+  if (o.inPrompt) inPrompt.add(k);
   cur.text = [d.text.replace(/\s+$/, ""), cur.text].filter((t) => t.trim()).join("\n");
   cur.pics.push(...d.pics); cur.vids.push(...d.vids);
   for (const c of boxes) c.redraw(k);
@@ -42,6 +43,8 @@ export function putBack(key: string, d: { text: string; pics: Pic[]; vids: Vid[]
 // it outlasts a closed tab, the videos already up included; the ones that weren't are named, to add again)
 const UNSENT = "wohn:unsent";
 const readd = new Map<string, string[]>();
+// (taken back while its words are still in the session's own prompt, where a try left them: said in the box, FUN-299)
+const inPrompt = new Set<string>();
 // (brought back after a close: kept again at the next close too, until it's sent or cleared, as it would have been)
 const restored = new Set<string>();
 addEventListener("beforeunload", (e) => { if (anyOut() || anyGoing()) { e.preventDefault(); e.returnValue = ""; } });
@@ -128,6 +131,7 @@ export class Composer {
   private askEl = el("div", "c-asking");
   private mentions: TextMentions;
   private readdEl = el("div", "c-readd");
+  private promptEl = el("div", "c-readd");
   onSend: (text: string, pics: Pic[], skip?: boolean) => void = () => {};
   /** sent while a video is still going up: it waits in the conversation (outbox.ts) */
   onPost: (text: string, pics: Pic[], vids: Vid[], skip: boolean) => void = () => {};
@@ -155,7 +159,8 @@ export class Composer {
     // (# a topic, @ a session, named anywhere in it: a list at the caret, FUN-251)
     this.mentions = new TextMentions(this.input, () => { this.saveDraft(); this.refresh(); });
     this.readdEl.hidden = true;
-    this.el.append(this.mentions.box, this.askEl, this.readdEl, this.picsEl, row, this.hintEl, this.file);
+    this.promptEl.hidden = true;
+    this.el.append(this.mentions.box, this.askEl, this.readdEl, this.promptEl, this.picsEl, row, this.hintEl, this.file);
     boxes.add(this);
     // (a video in this box up, or failed: Send and its title say so; refused, a note)
     onVid((v) => {
@@ -222,10 +227,19 @@ export class Composer {
   redraw(key: string) {
     if (this.key !== key) return;
     this.input.value = this.d.text;
-    this.renderPics(); this.saveDraft();
+    this.renderPics(); this.saveDraft(); this.drawReadd();
   }
   /** the videos to add again, after the page closed while they went up */
   private drawReadd() {
+    // (still in its prompt too: sent unchanged, Wohn sends it from there with Enter; changed, it'd refuse)
+    const ip = !!this.key && inPrompt.has(this.key);
+    this.promptEl.hidden = !ip;
+    if (ip) {
+      const x = el("button", "c-readd-x"); x.innerHTML = ICON.close; x.title = "Done"; x.ariaLabel = "Done";
+      x.onmousedown = (e) => e.preventDefault();
+      x.onclick = () => { if (this.key) inPrompt.delete(this.key); this.drawReadd(); };
+      this.promptEl.replaceChildren(el("span", "c-readd-t", "It's still in the session's own prompt too. Sent unchanged, it goes from there; changed, clear its prompt in its terminal first"), x);
+    } else this.promptEl.replaceChildren();
     const names = this.key ? readd.get(this.key) : undefined;
     this.readdEl.hidden = !names?.length;
     if (!names?.length) { this.readdEl.replaceChildren(); return; }
@@ -280,6 +294,7 @@ export class Composer {
     // (too long: not sent, and still in the box, FUN-278)
     if (text.length > SAY_MAX) { toast(tooLong(text.length)); return; }
     const pics = this.pics;
+    if (this.key && inPrompt.delete(this.key)) this.drawReadd();
     this.d = this.key ? drafts.clear(this.key) : { text: "", pics: [], vids: [] };
     this.input.value = ""; this.renderPics();
     if (vids.some((v) => !v.path)) this.onPost(words, pics, vids, this.asking && skip);

@@ -46,6 +46,7 @@ export interface World {
   arrivals?: Record<string, Arrival>; // new sessions waiting at the tray's edge for the person to place them (FUN-279), by key
   sleepFrom?: number;                 // sessions put to sleep in the tray from this time on stay there, asleep (server/sleepers.ts)
   posed?: Posed[];                    // what sessions ask the person with `wohn ask`, until answered or taken back
+  held?: Held[];                      // what was said to a sleeper, until it's gone in or taken back (FUN-299: kept across a restart)
   posedN?: number;                    // the last question's number (q1, q2…)
   loop?: Loop;                        // a test loop of the room's agent's switches (FUN-250), running or the last one
   /** who started whom (FUN-229, sub-sessions): by the child's line (its name and project folder; the room's agent's is
@@ -55,6 +56,8 @@ export interface World {
 /** a question a session asks with `wohn ask`: it carries on; the person answers in the room, and the answer goes to it as
  *  a message (docs/45-wohn-ask.md) */
 export interface Posed { id: string; key: string; text: string; options?: string[]; multi?: boolean; at: number }
+/** a line said to a sleeper (FUN-299): held, going in (once: never sent twice), or not sent and why; its pictures saved */
+export interface Held { id: string; key: string; line: string; text: string; pics: string[]; at: number; state: "held" | "going" | "failed"; why?: string; topic?: string }
 /** a new session at the tray's edge (FUN-279): when it came, and the spot an agent suggested for it (`wohn place`) */
 export interface Arrival { at: number; suggest?: Place }
 /** a session's own line of what it's doing now, and whether that waits on you */
@@ -152,6 +155,14 @@ export async function loadWorld(): Promise<World> {
     }
     if (Object.keys(arrivals).length) world.arrivals = arrivals; else delete world.arrivals;
     if (!Number.isFinite(world.sleepFrom)) delete world.sleepFrom;
+    // (held for a sleeper: kept; one that was going in when the server stopped may have gone in, so it's never sent
+    // again by itself: not sent, said so, for the person to look and try again: FUN-299)
+    const held = (Array.isArray(w.held) ? w.held : []).filter((h: any) => h && typeof h.id === "string" && typeof h.key === "string" && typeof h.line === "string" && typeof h.text === "string")
+      .map((h: any): Held => ({ id: h.id, key: h.key, line: h.line, text: h.text, pics: Array.isArray(h.pics) ? h.pics.filter((x: unknown) => typeof x === "string") : [], at: Number(h.at) || Date.now(),
+        ...(h.state === "going" ? { state: "failed" as const, why: "the room restarted as it was going in, so it may have: look at its conversation before trying again" }
+          : { state: h.state === "failed" ? "failed" as const : "held" as const, ...(typeof h.why === "string" ? { why: h.why } : {}) }),
+        ...(typeof h.topic === "string" ? { topic: h.topic } : {}) }));
+    if (held.length) world.held = held; else delete world.held;
     const runs: Record<string, string> = {};
     for (const [k, v] of Object.entries((w.runs ?? {}) as Record<string, unknown>)) if (typeof v === "string" && v.trim()) runs[k] = v.trim().slice(0, 500);
     if (Object.keys(runs).length) world.runs = runs; else delete world.runs;
@@ -180,7 +191,7 @@ function roomPart(w: World) {
     ...(w.blocks && Object.keys(w.blocks).length ? { blocks: w.blocks } : {}), ...(w.renamed && Object.keys(w.renamed).length ? { renamed: w.renamed } : {}), ...(w.runs && Object.keys(w.runs).length ? { runs: w.runs } : {}), ...(w.dress ? { dress: w.dress } : {}), ...(w.interior ? { interior: w.interior } : {}), ...(w.setup ? { setup: w.setup } : {}) };
 }
 function statePart(w: World) {
-  return { ...(w.loop ? { loop: w.loop } : {}), placed: w.placed, ...(w.arrivals && Object.keys(w.arrivals).length ? { arrivals: w.arrivals } : {}), ...(Number.isFinite(w.sleepFrom) ? { sleepFrom: w.sleepFrom } : {}), ...(w.doing ? { doing: w.doing } : {}), ...(w.posed?.length ? { posed: w.posed, posedN: w.posedN } : w.posedN ? { posedN: w.posedN } : {}), ...(w.shown ? { shown: w.shown } : {}), ...(w.shownLog?.length ? { shownLog: w.shownLog } : {}), ...(w.playground ? { playground: w.playground } : {}), ...(w.projectFor && Object.keys(w.projectFor).length ? { projectFor: w.projectFor } : {}), ...(w.board ? { board: w.board } : {}), ...(w.main.last ? { mainLast: w.main.last } : {}), ...(w.main.lastOf && Object.keys(w.main.lastOf).length ? { mainLastOf: w.main.lastOf } : {}), ...(w.parents && Object.keys(w.parents).length ? { parents: w.parents } : {}) };
+  return { ...(w.loop ? { loop: w.loop } : {}), placed: w.placed, ...(w.arrivals && Object.keys(w.arrivals).length ? { arrivals: w.arrivals } : {}), ...(Number.isFinite(w.sleepFrom) ? { sleepFrom: w.sleepFrom } : {}), ...(w.held?.length ? { held: w.held } : {}), ...(w.doing ? { doing: w.doing } : {}), ...(w.posed?.length ? { posed: w.posed, posedN: w.posedN } : w.posedN ? { posedN: w.posedN } : {}), ...(w.shown ? { shown: w.shown } : {}), ...(w.shownLog?.length ? { shownLog: w.shownLog } : {}), ...(w.playground ? { playground: w.playground } : {}), ...(w.projectFor && Object.keys(w.projectFor).length ? { projectFor: w.projectFor } : {}), ...(w.board ? { board: w.board } : {}), ...(w.main.last ? { mainLast: w.main.last } : {}), ...(w.main.lastOf && Object.keys(w.main.lastOf).length ? { mainLastOf: w.main.lastOf } : {}), ...(w.parents && Object.keys(w.parents).length ? { parents: w.parents } : {}) };
 }
 let roomSaid = "", stateSaid = "";
 let onRoom: (message: string) => Promise<void> | void = () => {};

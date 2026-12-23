@@ -8,7 +8,7 @@
 // One Chat is shared by the session's window and its full-screen view, so going full screen keeps your place.
 import { splitRefs, withChips } from "../mention.ts";
 import { api, paneName, typedIn, messaged, type Status, type Dialog, type Topic } from "../../api.ts";
-import { el, sessionOf } from "../common.ts";
+import { el, sessionOf, state } from "../common.ts";
 import { said, type Item, type Who, type QueueOp, type Pending } from "./data.ts";
 import { markdown } from "./md.ts";
 import { Composer, putBack, type Pic } from "./composer.ts";
@@ -19,7 +19,7 @@ import { miniBlock, drawMini } from "../miniblock.ts";
 import { Pad, type Answer } from "../answering.ts";
 import { openViewer } from "./viewer.ts";
 import { shownCard } from "../shown-card.ts";
-import { videoLines, videoBox, videoThumb } from "./videos.ts";
+import { videoLines, videoBox, videoThumb, vidsOf } from "./videos.ts";
 import "./chat.css";
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -83,7 +83,7 @@ function linkify(text: string) {
   return f;
 }
 
-interface Sending { text: string; pics: Pic[]; state: "sending" | "sent" | "failed"; el: HTMLElement; why?: string; at: number }
+interface Sending { text: string; pics: Pic[]; state: "sending" | "sent" | "failed"; el: HTMLElement; why?: string; at: number; held?: string }
 interface End { day: string | null; who: Who | null }
 
 export class Chat {
@@ -101,6 +101,8 @@ export class Chat {
   private queuedEl = el("div", "c-queued");
   private sendingEl = el("div", "c-sending");
   private outEl = el("div", "c-outs");          // (on their way: videos still going up, FUN-293; always last)
+  private heldEl = el("div", "c-outs");         // (held for it asleep and not sent, FUN-299: from the room, so a reload keeps them)
+  private heldSig = "";
   private workingEl = el("div", "c-working");
   private latestB = el("button", "c-latest");
   private waitEl = el("div", "c-wait");
@@ -135,7 +137,7 @@ export class Chat {
   constructor() {
     this.latestB.innerHTML = ICON.down + "<span></span>";
     this.latestB.onclick = () => this.toBottom(true);
-    this.col.append(this.olderEl, this.itemsEl, this.queuedEl, this.sendingEl, this.outEl, this.workingEl);
+    this.col.append(this.olderEl, this.itemsEl, this.queuedEl, this.sendingEl, this.heldEl, this.outEl, this.workingEl);
     this.scroller.append(this.col);
     const foot = el("div", "c-foot");
     // (where a question this thread asked sits, full width, in a full-screen window: ui/asks.ts moves it here, FUN-264)
@@ -150,14 +152,15 @@ export class Chat {
       post({ key: this.key, text, pics, vids, skip, about: this.about?.id });
       this.toBottom(true);
     };
-    onOut(({ o, what, text }) => {
+    onOut(({ o, what, text, held }) => {
       if (keyNow(o.key) !== this.key) return;
       if (what === "progress") { const t = this.outEl.querySelector<HTMLElement>(`[data-out="${o.id}"] .c-out-t`); if (t) this.outStatus(o, t); return; }
       // (sent: it's a line sent as any other now, settled once the transcript has it)
       if (what === "sent" && text !== undefined) {
-        const it: Sending = { text, pics: o.pics, state: "sent", el: el("div"), at: Date.now() };
+        const it: Sending = { text, pics: o.pics, state: "sent", el: el("div"), at: Date.now(), ...(held ? { held } : {}) };
         this.sending.push(it); this.drawSending(it); this.sendingEl.append(it.el);
         this.turnAt = Date.now();
+        if (held) { this.heldSig = "-"; this.drawHeld(); }
       }
       this.drawOuts();
     });
@@ -214,6 +217,7 @@ export class Chat {
     this.waitEl.replaceChildren(); this.waitEl.classList.remove("on");
     this.updateLatest();
     this.drawOuts();
+    this.heldSig = "-"; this.drawHeld();
   }
   /** The room changed: the session's name, kind and state. */
   refresh() {
@@ -229,6 +233,7 @@ export class Chat {
     // (its replies wear its block and name as they are now: changed in its window, FUN-218)
     for (const m of this.el.querySelectorAll<HTMLElement>(".c-who .mb")) drawMini(m, { ...s, status: "idle" });
     for (const n of this.el.querySelectorAll<HTMLElement>(".c-who .c-name")) n.textContent = s.name;
+    this.drawHeld();
   }
   focus() { this.composer.focus(); }
   addPictures(files: File[]) { return this.composer.addFiles(files); }
@@ -457,13 +462,15 @@ export class Chat {
     this.sendingEl.append(it.el);
     this.toBottom(true);
     try {
-      await api.say(key, text, pics.map((p) => ({ type: p.type, data: p.data })), skip, this.about?.id);
+      const r = await api.say(key, text, pics.map((p) => ({ type: p.type, data: p.data })), skip, this.about?.id);
       it.state = "sent";
+      if (r.held) { it.held = r.held; this.heldSig = "-"; }   // (its failure can come before this answer: drawn again below)
       this.turnAt = Date.now();
     } catch (e) {
       it.state = "failed"; it.why = (e as Error).message;
     }
     if (it.el.isConnected) this.drawSending(it);
+    if (it.held) this.drawHeld();
   }
   private drawSending(it: Sending) {
     const m = el("div", "c-m you sending " + it.state);
@@ -473,10 +480,15 @@ export class Chat {
     if (v.text) { const b = el("div", "c-b"); b.append(linkify(v.text)); m.append(b); }
     const st = el("div", "c-t");
     if (it.state === "failed") {
-      st.textContent = `Not sent: ${it.why ?? "the server didn't answer"} · `;
       const retry = el("button", "c-retry", "Try again");
+      st.replaceChildren(el("span", "c-out-bad", `Not sent: ${it.why ?? "the server didn't answer"}`), sepThen(retry));
       retry.onclick = () => { it.el.remove(); this.sending = this.sending.filter((x) => x !== it); this.send(it.text, it.pics); };
-      st.append(retry);
+      st.append(takeBackX(it.why, () => {
+        it.el.remove(); this.sending = this.sending.filter((x) => x !== it);
+        const v = vidsOf(it.text);
+        putBack(this.key!, { text: v.text, pics: it.pics, vids: v.vids }, { inPrompt: stillInPrompt(it.why) });
+        this.composer.focus();
+      }));
     } else st.textContent = it.state === "sending" ? "Sending…" : "Sent";
     m.append(st);
     it.el.replaceWith(m); it.el = m;
@@ -497,6 +509,39 @@ export class Chat {
     }));
     if (this.stick) this.toBottom(false);
   }
+  // ---------- held for it asleep, and not sent (FUN-299) ----------
+  // A line sent while it slept is held until it's up. If it didn't wake, or the line didn't go in, it says so here, where
+  // it was sent, with why: Try again, or × to take it back into the message box (its words, pictures and videos).
+  private drawHeld() {
+    const hs = (state.room?.held ?? []).filter((h) => h.state === "failed" && this.key && keyNow(h.key) === this.key);
+    const sig = hs.map((h) => h.id + h.why).join("|");
+    // (its "Sent" stands for it no longer)
+    for (const it of [...this.sending]) if (it.held && hs.some((h) => h.id === it.held)) { it.el.remove(); this.sending.splice(this.sending.indexOf(it), 1); }
+    if (sig === this.heldSig) return;
+    this.heldSig = sig;
+    this.heldEl.replaceChildren(...hs.map((h) => {
+      const m = el("div", "c-m you sending out failed"), v = vidsOf(h.text);
+      if (h.pics.length) m.append(pictures(h.pics.map((f) => `/api/picture?file=${encodeURIComponent(f)}`)));
+      if (v.vids.length) { const box = el("div", "c-out-vids"); box.append(...v.vids.map((x) => videoThumb(x))); m.append(box); }
+      if (v.text) { const b = el("div", "c-b"); b.append(linkify(v.text)); m.append(b); }
+      const t = el("div", "c-t c-out-t"), again = el("button", "c-retry", "Try again");
+      again.onclick = () => { again.disabled = true; void api.held(h.id, "retry").catch(() => { again.disabled = false; }); };
+      t.append(el("span", "c-out-bad", `Not sent: ${h.why ?? "it didn't go in"}`), sepThen(again));
+      const x = takeBackX(h.why, () => {});
+      x.onclick = async () => {
+        x.disabled = true;
+        try {
+          const pics = await Promise.all(h.pics.map((f) => picOf(`/api/picture?file=${encodeURIComponent(f)}`)));
+          await api.held(h.id, "drop");
+          putBack(h.key, { text: v.text, pics: pics.filter((p): p is Pic => !!p), vids: v.vids }, { inPrompt: stillInPrompt(h.why) });
+          this.composer.focus();
+        } catch { x.disabled = false; }
+      };
+      t.append(x); m.append(t);
+      return m;
+    }));
+    if (this.stick) this.toBottom(false);
+  }
   private outStatus(o: Out, t: HTMLElement) {
     const b = (label: string, f: () => void) => { const x = el("button", "c-retry", label); x.onclick = f; return x; };
     const dot = () => document.createTextNode(" · ");
@@ -512,10 +557,8 @@ export class Chat {
     else t.replaceChildren(`Sending · ${pctOf(o)}%`);
     // (× : back into the message box, its words and videos, nothing lost; not once it's being sent)
     if (o.state !== "sending") {
-      const x = el("button", "c-out-x");
-      x.innerHTML = ICON.close; x.title = "Take it back into the message box"; x.ariaLabel = x.title;
-      x.onclick = () => { if (take(o)) { putBack(o.key, o); this.composer.focus(); } };
-      t.append(x);
+      const why = o.state === "failed" ? o.why : undefined;
+      t.append(takeBackX(why, () => { if (take(o)) { putBack(o.key, o, { inPrompt: stillInPrompt(why) }); this.composer.focus(); } }));
     }
   }
   // a line we sent has shown up in the transcript (or its queue): the transcript's copy stands for it now
@@ -536,7 +579,10 @@ export class Chat {
     // working: the last line says so, with how long this turn has taken; asleep (FUN-206), that it's waking: what you
     // send now goes in once it's up
     const on = status === "busy" || status === "asleep";
-    if (status === "asleep") this.workingEl.innerHTML = `<span class="c-dots"><i></i><i></i><i></i></span><span>Waking…</span><span class="c-el">what you send goes in once it's up</span>`;
+    // (what was held for it and not sent says why, over this: it isn't waking then, FUN-299)
+    const notSent = status === "asleep" && !sessionOf(this.key)?.asleep?.waking && (state.room?.held ?? []).some((h) => h.state === "failed" && !!this.key && keyNow(h.key) === this.key);
+    if (notSent) this.workingEl.innerHTML = `<span>Asleep</span><span class="c-el">what you send wakes it, and goes in once it's up</span>`;
+    else if (status === "asleep") this.workingEl.innerHTML = `<span class="c-dots"><i></i><i></i><i></i></span><span>Waking…</span><span class="c-el">what you send goes in once it's up</span>`;
     else if (on) {
       const since = this.turnAt && Date.now() - this.turnAt < 6 * 3600e3 ? this.turnAt : this.busySince ?? Date.now();
       this.workingEl.innerHTML = `<span class="c-dots"><i></i><i></i><i></i></span><span>Working</span><span class="c-el">${elapsed(Date.now() - since)}</span>`;
@@ -715,4 +761,41 @@ function addTool(run: HTMLElement, it: Item) {
     }
     sum.replaceChildren(el("span", "c-tool-n", `${n} steps`), el("span", "c-tool-last", it.text));
   }
+}
+
+/** a picture already saved in the room, as one for the message box again (what was held and not sent: FUN-299) */
+async function picOf(url: string): Promise<Pic | null> {
+  const r = await fetch(url);
+  if (!r.ok) return null;
+  const b = await r.blob();
+  const durl = await new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = no; f.readAsDataURL(b); });
+  return { type: b.type, url: durl, data: durl.slice(durl.indexOf(",") + 1) };
+}
+
+/** " · " and what follows, kept together; the dot dropped when they wrap to a line of their own (FUN-299) */
+function sepThen(...xs: HTMLElement[]): HTMLElement {
+  const g = el("span", "c-sep-g"), dot = el("span", "c-sep", " · ");
+  g.append(dot, ...xs);
+  const fix = () => {
+    dot.hidden = false;
+    const prev = g.previousElementSibling as HTMLElement | null;
+    // (on a line of its own: below the last line of what's before it)
+    const rs = prev?.getClientRects(), last = rs?.length ? rs[rs.length - 1] : null;
+    if (last && g.getBoundingClientRect().top >= last.bottom - 2) dot.hidden = true;
+  };
+  new ResizeObserver(fix).observe(g);
+  requestAnimationFrame(fix);
+  return g;
+}
+
+/** whether a line not sent left its words in the session's own prompt (as its why says: server/agents/claude/talk.ts) */
+const stillInPrompt = (why?: string) => /still in its prompt/i.test(why ?? "");
+/** × : back into the message box; it says so when its words are still in the session's prompt too (FUN-299) */
+function takeBackX(why: string | undefined, then: () => void): HTMLButtonElement {
+  const x = el("button", "c-out-x");
+  x.innerHTML = ICON.close;
+  x.title = stillInPrompt(why) ? "Take it back into the message box (it's still in the session's own prompt too)" : "Take it back into the message box";
+  x.ariaLabel = x.title;
+  x.onclick = then;
+  return x;
 }

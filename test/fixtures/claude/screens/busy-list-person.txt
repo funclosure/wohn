@@ -1,0 +1,14 @@
+> do these, in this order:
+  1. read the sync log
+  2. find the run that failed
+  3. fix the retry
+
+⏺ On it.
+
+✻ Reading the sync log… (4s · esc to interrupt)
+
+────────────────────────────────────────────────────────────────────────────────────────────────────────── notes-sync ─
+❯ 
+────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────
+  Opus 5.6 | ████░░░░░░ 39% | main
+  ⏵⏵ auto mode on (shift+tab to cycle) · esc to interrupt

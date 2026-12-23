@@ -28,6 +28,9 @@ export function dialogOf(lines: string[]): Dialog | null {
     if (m && m[1] === "1") { first = i; break; }
   }
   if (first < 0) return null;
+  // (its prompt under the list: a list in what Claude or the person wrote, in a session at work, whose foot says "esc to
+  // interrupt"; a real question takes the prompt's place. FUN-299)
+  if (promptAt(lines) > first) return null;
   const choices: Choice[] = [];
   let multi = false, at: number | undefined, onSubmit = false;
   for (let i = first; i < hint; i++) {
@@ -83,3 +86,60 @@ export function dialogOf(lines: string[]): Dialog | null {
 export const norm = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
 /** the same choice? (by its label; a label cut short on a narrow screen still counts) */
 export const sameChoice = (a: string, b: string) => { const x = norm(a), y = norm(b); return !!x && !!y && (x === y || x.startsWith(y) || y.startsWith(x)); };
+
+// ---------- its prompt (FUN-299) ----------
+// The box at its foot where a line is typed: a rule, "❯ " and what's typed (more lines indented under it), a rule.
+// Read to know its screen is drawn and ready before anything is typed, and to see what was typed arrive and be taken,
+// in place of fixed waits that a busy Mac outruns. A named session has its name in the rule above ("──── notes-sync ─"),
+// cut or wide (筆記同步) as it may be.
+const RULE = /^\s*─{4,}(?:\s.*\S\s+─+)?\s*$/;
+const PROMPT = /^\s*[❯>](?:\s|$)/;
+/** what its prompt holds now ("" when empty; a suggestion in grey reads as text), or null when its screen shows no
+ *  prompt (not drawn yet, a dialog, or drawn in a way not known here) */
+export function promptOf(lines: string[]): string | null {
+  const i = promptAt(lines);
+  if (i < 0) return null;
+  const out: string[] = [];
+  for (let j = i; j < lines.length && !RULE.test(lines[j]); j++) out.push(j === i ? lines[j].replace(PROMPT, "") : lines[j]);
+  return out.join("\n").replace(/\s+$/, "");
+}
+/** the line its prompt starts on (the one under a rule that starts with "❯"), or -1 */
+export function promptAt(lines: string[]): number {
+  for (let i = lines.length - 2; i >= 0; i--) if (RULE.test(lines[i]) && PROMPT.test(lines[i + 1])) return i + 1;
+  return -1;
+}
+const bare = (t: string) => t.replace(/\s+/g, "");
+/** the start and the end of what's typed, as they'd show wherever its lines wrap: spaces left out */
+export const headOf = (text: string, n = 16) => bare(text).slice(0, n);
+export const tailOf = (text: string, n = 24) => bare(text).slice(-n);
+const FOLDED = /\[Pasted text #\d+/;
+/** whether its prompt shows the line: its start and its end (a long paste folded as "[Pasted text #1 +20 lines]" counts) */
+export function showsLine(prompt: string, text: string): boolean {
+  if (!bare(text)) return true;
+  if (FOLDED.test(prompt)) return true;
+  const p = bare(prompt);
+  return p.startsWith(headOf(text)) && p.includes(tailOf(text));
+}
+/** whether the line is still in its prompt (a grey suggestion there afterwards isn't it) */
+export function holdsLine(prompt: string, text: string): boolean {
+  if (!bare(text)) return false;
+  return FOLDED.test(prompt) || bare(prompt).includes(tailOf(text));
+}
+/** the last 14 lines drawn (the blank rows under them left out) */
+function foot(lines: string[]) {
+  let n = lines.length;
+  while (n > 0 && !lines[n - 1].trim()) n--;
+  return lines.slice(Math.max(0, n - 14), n);
+}
+/** Claude Code's survey over its prompt ("1: Bad  2: Fine  3: Good  0: Dismiss"): a digit typed is its answer */
+export const surveyOn = (lines: string[]) => foot(lines).some((l) => /\b1:\s*Bad\b.*\b0:\s*Dismiss\b/.test(l));
+/** a numbered list near its foot ("1. Yes"), whatever its hint line says: not a place to type blind */
+export const choicesOn = (lines: string[]) => foot(lines).some((l) => /^\s*[❯›>]?\s*1[.):]\s+\S/.test(l));
+/** how many times `bit` shows on its screen, spaces left out */
+export function timesOn(lines: string[], bit: string): number {
+  if (!bit) return 0;
+  const all = bare(lines.join(""));
+  let n = 0;
+  for (let i = all.indexOf(bit); i >= 0; i = all.indexOf(bit, i + 1)) n++;
+  return n;
+}

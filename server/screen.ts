@@ -13,6 +13,7 @@ export class Screen {
   private c = 0;
   private saved = { r: 0, c: 0 };
   private rest = "";                                     // an escape cut off at the end of a chunk
+  private dim = false;                                   // (drawn faint, SGR 2: a suggestion in its prompt, FUN-299)
   private dec = new TextDecoder();
   constructor(readonly cols = 120, readonly rows = 40) {
     this.lines = Array.from({ length: rows }, () => this.blank());
@@ -25,7 +26,7 @@ export class Screen {
   private put(ch: string) {
     const w = wide(ch.codePointAt(0)!) ? 2 : 1;
     if (this.c + w > this.cols) { this.c = 0; this.down(); }
-    this.lines[this.r][this.c] = ch;
+    this.lines[this.r][this.c] = this.dim ? DIM + ch : ch;
     if (w === 2 && this.c + 1 < this.cols) this.lines[this.r][this.c + 1] = "";
     this.c += w;
   }
@@ -117,14 +118,25 @@ export class Screen {
       case "M": for (let k = 0; k < n(); k++) { this.lines.splice(this.r, 1); this.lines.push(this.blank()); } break;
       case "S": for (let k = 0; k < n(); k++) { this.lines.shift(); this.lines.push(this.blank()); } break;
       case "T": for (let k = 0; k < n(); k++) { this.lines.pop(); this.lines.unshift(this.blank()); } break;
+      case "m": {                                                   // (only faint or not is kept; a colour's own numbers skipped)
+        const v = params.split(/[;:]/).map((x) => (x === "" ? 0 : parseInt(x, 10)));
+        for (let k = 0; k < v.length; k++) {
+          if (v[k] === 38 || v[k] === 48 || v[k] === 58) { k += v[k + 1] === 5 ? 2 : v[k + 1] === 2 ? 4 : 1; continue; }
+          if (v[k] === 2) this.dim = true; else if (v[k] === 0 || v[k] === 22) this.dim = false;
+        }
+        break;
+      }
       case "s": this.saved = { r: this.r, c: this.c }; break;
       case "u": ({ r: this.r, c: this.c } = this.saved); break;
     }
     this.clamp();
   }
-  text(): string[] { return this.lines.map((l) => l.join("").replace(/\s+$/, "")); }
+  text(): string[] { return this.lines.map((l) => l.join("").replaceAll(DIM, "").replace(/\s+$/, "")); }
+  /** the same, what's drawn faint left out: a suggestion in grey in its prompt isn't something typed (FUN-299) */
+  bright(): string[] { return this.lines.map((l) => l.map((c) => c.startsWith(DIM) ? " " : c).join("").replace(/\s+$/, "")); }
 }
 
+const DIM = "\u0001";                                   // (a cell drawn faint: its character, marked)
 // the East Asian wide characters (and emoji), which take two cells
 function wide(cp: number) {
   return (cp >= 0x1100 && cp <= 0x115f) || (cp >= 0x2e80 && cp <= 0xa4cf && cp !== 0x303f) || (cp >= 0xac00 && cp <= 0xd7a3)

@@ -15,6 +15,7 @@ export interface Vid {
   // (going up, FUN-293: its own number, for the rings that show it; the file itself, to start again from; how much is up;
   // whether it failed for the connection, which comes back by itself, or was refused)
   id?: number; src?: File; loaded?: number; net?: boolean; tries?: number;
+  line?: string;                       // (its line as it was sent, for one taken back from what was held: FUN-299)
 }
 
 const mb = (n: number) => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
@@ -119,12 +120,23 @@ export function paintVid(v: Vid) {
 
 /** the line a video is sent as */
 export function videoLine(v: Vid): string {
+  if (v.line) return v.line;
   const what = [v.seconds !== undefined ? clock(v.seconds) : "", mb(v.size)].filter(Boolean).join(" · ");
   return `[video: ${v.path} · ${what} · you can't watch a video: to look at it, pull a few frames with ffmpeg ` +
     `(for example ffmpeg -i "${v.path}" -vf fps=1 -frames:v 8 /tmp/frame-%02d.png, then read them), or open it]`;
 }
 
 const LINE = /^\s*\[video: (?:\S*\/)?([\w.-]+\.(?:mp4|mov|webm))((?: · [^·\]]*)*)\]\s*$/;
+/** a message's video lines taken back out, as videos for its message box again (what was held and not sent: FUN-299) */
+export function vidsOf(text: string): { text: string; vids: Vid[] } {
+  const vids: Vid[] = [];
+  const kept = text.split("\n").filter((l) => {
+    const m = LINE.exec(l);
+    if (m) vids.push({ name: m[1], size: 0, url: `/api/picture?file=${encodeURIComponent(m[1])}`, path: /^\s*\[video: (\S+)/.exec(l)?.[1], file: m[1], line: l.trim() });
+    return !m;
+  });
+  return { text: kept.join("\n").trim(), vids };
+}
 /** a message's video lines taken out, as videos to show */
 export function videoLines(text: string): { text: string; videos: { url: string; about: string }[] } {
   const videos: { url: string; about: string }[] = [];

@@ -19,13 +19,13 @@ export interface Out {
   state: OutState; why?: string;
 }
 /** what's heard: a step of a video (progress), a change of state, gone (sent: `text`, as it was sent; or taken back) */
-export type OutNews = { o: Out; what: "progress" | "state" | "sent" | "gone"; text?: string };
+export type OutNews = { o: Out; what: "progress" | "state" | "sent" | "gone"; text?: string; held?: string };
 
 const outs: Out[] = [];
 const heard = new Set<(n: OutNews) => void>();
 let nextId = 1;
 export function onOut(f: (n: OutNews) => void) { heard.add(f); return () => heard.delete(f); }
-const tell = (o: Out, what: OutNews["what"], text?: string) => { for (const f of heard) f({ o, what, text }); };
+const tell = (o: Out, what: OutNews["what"], text?: string, held?: string) => { for (const f of heard) f({ o, what, text, held }); };
 
 /** the session it goes to now: its own key, or the one that session has now if it was woken under a new one */
 export function keyNow(key: string): string {
@@ -80,10 +80,10 @@ async function deliver(o: Out) {
   tell(o, "state");
   const text = [o.text.replace(/\s+$/, ""), ...o.vids.map(videoLine)].filter(Boolean).join("\n");
   try {
-    await api.say(keyNow(o.key), text, o.pics.map((p) => ({ type: p.type, data: p.data })), o.skip, o.about);
+    const r = await api.say(keyNow(o.key), text, o.pics.map((p) => ({ type: p.type, data: p.data })), o.skip, o.about);
     const i = outs.indexOf(o);
     if (i >= 0) outs.splice(i, 1);
-    tell(o, "sent", text);
+    tell(o, "sent", text, r.held);
   } catch (e) {
     o.state = "failed"; o.why = (e as Error).message;
     tell(o, "state");

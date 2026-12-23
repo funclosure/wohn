@@ -107,7 +107,6 @@ html.night {
 .w-play-act { border: 0; background: none; color: inherit; font: inherit; text-decoration: underline; text-underline-offset: 2px; cursor: pointer; padding: 0; }
 .w-tab.quiet { opacity: .62; }
 .w-tab.quiet.on { opacity: 1; }
-
 /* the sessions down the side, full screen */
 .w-side { display: none; flex-direction: column; min-height: 0; border-right: 1px solid var(--w-line); background: color-mix(in srgb, var(--w-oat) 55%, transparent); }
 #win.full .w-side { display: flex; }
@@ -668,3 +667,6 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
 
 /* a message on its way to it (FUN-293) */
 .w-row-sub.sending { color: var(--w-lamp-ink); font-variant-numeric: tabular-nums; }
+/* " · Try again": together, its dot dropped on a line of its own (FUN-299) */
+.c-sep-g { white-space: nowrap; }
+.c-sep[hidden] { display: none; }

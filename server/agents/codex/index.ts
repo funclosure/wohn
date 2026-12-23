@@ -167,19 +167,24 @@ function sessionOf(t: Thread): Session {
   const status = statusOf(t.status), ask = held.get(t.id)?.[0];
   return { key: keyOf(t.id), id: t.id, pid: 0, name: t.name, cwd: t.cwd, kind: "protocol", status, ...(status === "waiting" && ask ? { waitingFor: askOf(ask).text } : {}) };
 }
-const answered = async (s: Session): Promise<Answered> => {
-  await Bun.sleep(300);
-  const next = held.get(idOf(s))?.[0];
+/** answered: once Codex says the question is resolved (its next one, if any, is there by then), not after a fixed wait
+ *  a busy Mac can outrun (FUN-299); not resolved in 5 s, said so */
+const answered = async (s: Session, a: Answered & { rid?: Req["id"] }): Promise<Answered> => {
+  if (!a.ok) return a;
+  const id = idOf(s), open = () => (held.get(id) ?? []).some((r) => r.id === a.rid);
+  for (const t0 = Date.now(); open(); await Bun.sleep(50))
+    if (Date.now() - t0 > 5000) return { ok: false, error: "the answer was sent, but Codex hasn't taken it yet: look before answering again" };
+  const next = held.get(id)?.[0];
   return { ok: true, next: next ? dialogOf(next) : null };
 };
-function replyTo(s: Session, n: number, label: string, words?: string): Answered {
+function replyTo(s: Session, n: number, label: string, words?: string): Answered & { rid?: Req["id"] } {
   const r = held.get(idOf(s))?.[0], rpc = rpcOf(idOf(s));
   if (!r || !rpc) return { ok: false, error: "it isn't asking anything now" };
   const x = replyFor(r, n, label, words);
   if (!x) return { ok: false, error: "it can't be answered from the room" };
   if ("error" in x) return { ok: false, error: x.error, dialog: dialogOf(r) };
   rpc.reply(r.id, x.result);
-  return { ok: true };
+  return { ok: true, rid: r.id };
 }
 
 // ---------- its model (FUN-265): model/list, and a thread's model set with its next turn (Codex has no other way) ----------
@@ -300,12 +305,11 @@ export const codex: AgentAdapter = {
     rpc.reply(r.id, refusal(r));
     return { ok: true };
   },
-  async answer(s, n, label) { const a = replyTo(s, n, label); return a.ok ? answered(s) : a; },
-  async answerTyped(s, n, label, words) { const a = replyTo(s, n, label, words); return a.ok ? answered(s) : a; },
+  async answer(s, n, label) { return answered(s, replyTo(s, n, label)); },
+  async answerTyped(s, n, label, words) { return answered(s, replyTo(s, n, label, words)); },
   async answerMany(s, picks, words) {
     if (picks.length !== 1) return { ok: false, error: "pick one" };
-    const a = replyTo(s, picks[0].n, picks[0].label, words);
-    return a.ok ? answered(s) : a;
+    return answered(s, replyTo(s, picks[0].n, picks[0].label, words));
   },
   async pane() { return null; },
 

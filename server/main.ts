@@ -35,10 +35,10 @@
 //   POST /api/books {add: {isbn?, title, author?, line?, link?}} | {remove}   the books on the shelf (FUN-192)
 //   /api/ink…                      the whiteboard on its stand (FUN-161): its lines and notes, `wohn ink`, `wohn note` (server/ink.ts)
 import { running, newLoop, loopText, handoverText, type Loop, type Leg } from "./loop.ts";
-import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, lastCwd, carriedFrom, readPage, readTail, NoTranscript, activeAt, pending, picture, saveVideo, say, startBackground, stopBackground, askOf, dialog, dismiss, answer, answerTyped, answerMany, type Session, type Ended, type Ask, paneOfSession, askTrust, answerTrust, trustState, trustsNow, untrusted, watched, stepStatusLines, statusLineOf, defaultAgent, agentFor, agentOf, reachFor, agents, agentProblems } from "./sessions.ts";
+import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, lastCwd, carriedFrom, readPage, readTail, NoTranscript, activeAt, pending, picture, saveVideo, say, sayFiles, savePictures, startBackground, stopBackground, askOf, dialog, dismiss, answer, answerTyped, answerMany, type Session, type Ended, type Ask, paneOfSession, askTrust, answerTrust, trustState, trustsNow, untrusted, watched, stepStatusLines, statusLineOf, defaultAgent, agentFor, agentOf, reachFor, agents, agentProblems } from "./sessions.ts";
 import { mdPage } from "./mdpage.ts";
 import { resolve as resolvePath, join as joinPath } from "node:path";
-import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown } from "./world.ts";
+import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown, type Held } from "./world.ts";
 import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
 import { homedir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
@@ -196,6 +196,8 @@ function room() {
     room: w.room,
     me: w.me,
     shown: (w.shown ?? []).map(({ file: _f, ...x }) => x),
+    // (what's held for a sleeper, and what of it wasn't sent and why: shown where it was sent, FUN-299)
+    ...(w.held?.length ? { held: w.held.map(({ line: _l, pics, ...h }) => ({ ...h, pics: pics.map((x) => x.split("/").pop()!) })) } : {}),
     board: boardNow(),                                   // (from where the setup says: FUN-212)
     setup: setupNow(),
     dress: designOf(w.dress),
@@ -225,12 +227,32 @@ function unpose(id: string) {
 /** a line to a session: typed in (or sent), or held until it's woken (FUN-206), as /api/say does */
 async function sayOrHold(s: Session, text: string, pictures?: { type: string; data: string }[]) {
   if (s.status === "asleep") {
-    const line = lineOf(s);
-    held.set(line, [...(held.get(line) ?? []), { text, pictures, at: Date.now() }]);
-    wakeQuietly(s);
-    return { from: -1, how: "held" as const };
+    // (kept in the room's state, its pictures saved: it outlasts a restart, and goes in once: FUN-299)
+    const w = getWorld(), id = `h${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`;
+    w.held = [...(w.held ?? []), { id, key: s.key, line: lineOf(s), text, pics: await savePictures(pictures), at: Date.now(), state: "held" }];
+    await saveWorld(); publish();
+    wakeForHeld(s);
+    return { from: -1, how: "held" as const, held: id };
   }
   return say(s, text, pictures);
+}
+// ---------- what's held for a sleeper (FUN-299) ----------
+// Held until it's up, then typed in once. If it doesn't wake, or the line doesn't go in, it isn't lost without a word:
+// it's marked not sent, with why, and the page shows it where it was sent, with Try again (or × to take it back).
+const heldOf = (line: string) => (getWorld().held ?? []).filter((h) => h.line === line);
+const heldTried = new Map<string, number>();            // by line: when a wake for what's held was last asked for
+async function failHeld(line: string, why: string) {
+  why = why.replace(/:\s*Error:\s*/i, ": ").trim();     // (the CLI's own "Error:" said once is enough)
+  let n = 0;
+  for (const h of heldOf(line)) if (h.state === "held") { h.state = "failed"; h.why = why; n++; }
+  if (n) { console.error(`wohn: held for ${line.split("\u0000")[0] || "the room's agent"}: not sent: ${why}`); await saveWorld(); publish(); }
+}
+/** wake it for what's held: a wake that says why it didn't, or throws, marks what's held not sent, with that why */
+function wakeForHeld(s: Session) {
+  const line = lineOf(s);
+  heldTried.set(line, Date.now());
+  wake(s).then((note) => { if (note) return failHeld(line, note); })
+    .catch((e) => failHeld(line, `It didn't wake: ${(e as Error)?.message ?? e}`));
 }
 let lastSent = "";
 function publish(force = false) {
@@ -335,7 +357,6 @@ const sleep = new Map<string, Sleep>();                // by key: when it went t
 const was = new Map<string, string[]>();               // a woken session's key → the keys it had before (newest first)
 const movedTo = new Map<string, string>();             // an old key → the session it is now
 const waking = new Map<string, Promise<string | null>>();   // by line (name, folder)
-const held = new Map<string, { text: string; pictures?: any[]; at: number }[]>();   // by line: said while it slept
 const heldFrom = new Map<string, number>();            // a woken session's key → where its transcript was when the held words went in
 // (a session's line: its name and folder; a worktree of the project, .claude/worktrees/<name>, counts as the project)
 // (the room's agent: its folder is its line, whatever it's called: FUN-217)
@@ -386,15 +407,30 @@ async function carryOn() {
   }
   if (w.arrivals && !Object.keys(w.arrivals).length) delete w.arrivals;
   if (changed) { await saveWorld(); publish(); }
-  // what was said while it slept: typed in once it's up and ready (or after 20 s, ready or not)
+  // what was said while it slept: typed in once it's up and ready (or after 20 s, ready or not); each marked going in
+  // first, so a restart half way never sends it twice; one that doesn't go in is marked not sent, with why (FUN-299)
   for (const s of live) {
-    const words = held.get(lineOf(s));
-    if (!words?.length) continue;
+    const words = heldOf(lineOf(s)).filter((h) => h.state === "held");
+    if (!words.length) continue;
     const up = startedAt.get(s.key) ?? (startedAt.set(s.key, Date.now()), Date.now());
     if (s.status !== "idle" && Date.now() - up < 20_000) continue;
-    held.delete(lineOf(s));
     heldFrom.set(s.key, await transcriptEnd(s));
-    for (const x of words) await say(s, x.text, x.pictures).catch(() => {});
+    for (const h of words) {
+      h.state = "going"; await saveWorld();
+      try {
+        await sayFiles(s, h.text, h.pics);
+        const w = getWorld(); w.held = (w.held ?? []).filter((x) => x !== h); if (!w.held.length) delete w.held;
+      } catch (e) { h.state = "failed"; h.why = (e as Error)?.message ?? String(e); }
+      await saveWorld(); publish();
+    }
+  }
+  // held for one still asleep: woken (again, after a restart, or a wake that was lost); one that hasn't come up three
+  // minutes after it was asked to is not sent, said so
+  for (const line of new Set((getWorld().held ?? []).filter((h) => h.state === "held").map((h) => h.line))) {
+    if (live.some((s) => lineOf(s) === line) || waking.has(line)) continue;
+    const tried = heldTried.get(line), sleeper = asleep.find((s) => lineOf(s) === line);
+    if (tried === undefined) { if (sleeper) wakeForHeld(sleeper); else await failHeld(line, "it isn't in the room any more"); continue; }
+    if (Date.now() - tried > 180_000) await failHeld(line, "It didn't wake up");
   }
 }
 const startedAt = new Map<string, number>();
@@ -1301,6 +1337,20 @@ const server = Bun.serve<WsData>({
       await saveWorld(); publish();
       return Response.json({ ok: true, session: s.name });
     }
+    // what was held for a sleeper and not sent (FUN-299): tried again, or taken back by the page (into its message box)
+    if (p === "/api/held" && req.method === "POST") {
+      const b = await json(req), w = getWorld(), h = (w.held ?? []).find((x) => x.id === b.id);
+      if (!h) return bad("nothing held by that id", 404);
+      if (b.op === "retry") {
+        if (h.state !== "failed") return bad("it's still on its way");
+        h.state = "held"; delete h.why; h.at = Date.now(); heldTried.delete(h.line);
+      } else if (b.op === "drop") {
+        if (h.state === "going") return bad("it's going in now");
+        w.held = (w.held ?? []).filter((x) => x !== h); if (!w.held.length) delete w.held;
+      } else return bad("retry or drop");
+      await saveWorld(); publish();
+      return Response.json({ ok: true });
+    }
     if (p === "/api/said") {
       const s = find(url.searchParams.get("key"));
       if (!s) return bad("no such session", 404);
@@ -1308,7 +1358,7 @@ const server = Bun.serve<WsData>({
       // (from=-1: words held while it slept; what it says once they went in, or nothing yet while it's still waking)
       if (f === "-1") {
         const at = heldFrom.get(s.key);
-        if (s.status === "asleep" || at === undefined) return Response.json({ items: [], queue: [], next: -1, errors: [], more: false, status: s.status === "asleep" || held.has(lineOf(s)) ? "busy" : s.status, waitingFor: null, pending: null });
+        if (s.status === "asleep" || at === undefined) return Response.json({ items: [], queue: [], next: -1, errors: [], more: false, status: s.status === "asleep" || heldOf(lineOf(s)).some((h) => h.state !== "failed") ? "busy" : s.status, waitingFor: null, pending: null });
         const read = withPictures(await readTail(s, at), s);
         return Response.json({ ...read, status: s.status, waitingFor: s.waitingFor ?? null, pending: await pending(s) });
       }

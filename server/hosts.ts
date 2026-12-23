@@ -17,6 +17,8 @@ export interface HostHint { host: HostName; pane: string; session?: string; bin?
 export interface Pane {
   host: HostName; id: string;
   read(): Promise<string[]>; key(k: string): Promise<void>; text(t: string): Promise<void>;
+  /** its screen with what's drawn faint left out (a suggestion in grey in Claude Code's prompt): where it can tell */
+  bright?(): Promise<string[]>;
   /** let it go, once done with (a pane opened for the purpose: an attach detaches); none for an app's own pane */
   close?(): void;
   /** how its screen is waited for: ms before the first read, between reads, and for a dialog to finish drawing */

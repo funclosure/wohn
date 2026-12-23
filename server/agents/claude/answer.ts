@@ -4,7 +4,8 @@
 // server/screen.ts, and answered with keys as Claude Code takes them.
 import { paneOf, PANE_PACE, type Pane } from "../../hosts.ts";
 import { openAttach } from "./attach.ts";
-import { dialogOf, sameChoice, norm } from "./dialog.ts";
+import { dialogOf, promptOf, sameChoice, norm } from "./dialog.ts";
+import { DRAW_MS } from "./talk.ts";
 import { hintOf } from "./find.ts";
 import { queued } from "../queue.ts";
 import type { Session, Dialog } from "../types.ts";
@@ -15,17 +16,25 @@ import type { Session, Dialog } from "../types.ts";
 // does; FUN-242: Herdr; server/hosts.ts); the pane is the one whose program is this session's process.
 /** a session's screen: read it, press a key (a digit, or up / down / enter / tab), type words */
 export interface Term { read(): Promise<string[]>; key(k: string): Promise<void>; text(t: string): Promise<void> }
-/** Its screen (a background session attached; else its terminal's pane), read until a dialog shows (or `ms` pass), then
- *  `then` with it; the pane let go after. */
-async function withTerm<R>(s: Session, then: (d: Dialog | null, term: Term) => Promise<R>, ms = 3500): Promise<R> {
+/** Its screen (a background session attached; else its terminal's pane), read until it's drawn: a dialog, or its prompt
+ *  with none (FUN-299: a busy Mac draws late; given 3.5 s, a dialog not drawn yet read as none). Then `then` with the
+ *  dialog; the pane let go after. Not drawn in `ms`: said so, nothing pressed. */
+async function withTerm<R>(s: Session, then: (d: Dialog | null, term: Term) => Promise<R>, ms = DRAW_MS, lenient = false): Promise<R> {
   const term = await terminalFor(s);
   if (!term) throw new Error(`Wohn can't reach its pane: answer it in ${s.host ?? "its terminal"}`);
   const pace = term.pace ?? PANE_PACE;
   try {
-    let d: Dialog | null = null;
+    let d: Dialog | null = null, drawn = false;
     if (pace.first) await Bun.sleep(pace.first);
-    for (const t0 = Date.now(); Date.now() - t0 < ms; await Bun.sleep(pace.every)) if ((d = dialogOf(await term.read()))) break;
-    if (d && pace.settle) { await Bun.sleep(pace.settle); d = dialogOf(await term.read()) ?? d; }      // let it finish drawing
+    for (const t0 = Date.now(); Date.now() - t0 < ms; await Bun.sleep(pace.every)) {
+      const sc = await term.read();
+      if ((d = dialogOf(sc))) { drawn = true; break; }
+      if (promptOf(sc) !== null) { drawn = true; break; }
+    }
+    // (only reading what it asks, `lenient`: a screen that isn't one of these is read as no dialog, as before)
+    if (!drawn && !lenient) throw new Error("couldn't reach it: its screen didn't come up in time");
+    // (a dialog: let it finish drawing; its prompt: a moment for a question that's drawing just now)
+    if (pace.settle) { await Bun.sleep(pace.settle); d = dialogOf(await term.read()) ?? d; }
     return await then(d, term);
   } finally { term.close?.(); }
 }
@@ -45,7 +54,7 @@ export async function paneOfSession(s: Session): Promise<Pane | null> {
 
 /** the dialog a session waits on, from its screen (a background session's, or its terminal pane's) */
 export function dialog(s: Session): Promise<Dialog | null> {
-  return queued(s, () => withTerm(s, async (d) => d));
+  return queued(s, () => withTerm(s, async (d) => d, DRAW_MS, true));
 }
 /** Answer the dialog with its choice number `n`, if the choice there is still `label` (the dialog may have moved on
  *  since the page read it). One key, the number: that picks it at once (server/screen.ts). A question in parts goes
