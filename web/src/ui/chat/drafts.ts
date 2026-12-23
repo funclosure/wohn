@@ -29,6 +29,8 @@ export class Drafts<P, V> {
     for (const [k, d] of this.m) if (some(d)) { const x = keep(d); if (x) o[k] = x; }
     return o;
   }
+  /** each draft, by its key */
+  each(f: (key: string, d: Draft<P, V>) => void) { for (const [k, d] of this.m) f(k, d); }
   /** back from a reload */
   in(o: Record<string, Draft<P, V>> | null | undefined) {
     for (const [k, d] of Object.entries(o ?? {})) if (d && typeof d.text === "string") this.m.set(k, { text: d.text, pics: Array.isArray(d.pics) ? d.pics : [], vids: Array.isArray(d.vids) ? d.vids : [] });

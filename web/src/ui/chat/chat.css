@@ -605,10 +605,40 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
 /* videos (FUN-257): in the message box, a thumbnail going up (…), then its length; in the chat, its first frame, a tap plays it */
 .vthumb video { display: block; width: 100%; height: 100%; object-fit: cover; background: #1f1b16; }
 .vthumb-t { position: absolute; left: 4px; bottom: 4px; padding: 1px 5px; border-radius: 5px; background: rgba(0,0,0,.6); color: #fff; font: 600 10px/1.4 var(--w-ui); }
-.vthumb.going video { opacity: .45; }
-.vthumb.going .vthumb-t { animation: vthumb-go 1.2s ease-in-out infinite; }
-@keyframes vthumb-go { 50% { opacity: .35; } }
-.vthumb.failed { outline: 2px solid #c4302b; }
+.vthumb.going video { opacity: .55; }
+.vthumb-t { font-variant-numeric: tabular-nums; }
+/* (a ring that fills as it goes up, FUN-293: how much is up, not a spinner) */
+.vring { position: absolute; inset: 0; margin: auto; width: 30px; height: 30px; border-radius: 50%; display: none; pointer-events: none;
+  background: conic-gradient(#fff calc(var(--p, 0) * 1%), rgba(255, 255, 255, 0.28) 0);
+  -webkit-mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+          mask: radial-gradient(farthest-side, transparent calc(100% - 3.5px), #000 calc(100% - 3px));
+  filter: drop-shadow(0 0 2px rgba(0, 0, 0, 0.5)); transition: background 0.2s; }
+.vthumb.going .vring { display: block; }
+.vthumb.failed { outline: 2px solid #c4302b; outline-offset: -2px; }
+.vthumb.failed .vthumb-t { background: #c4302b; }
+
+/* ---------- a message on its way (FUN-293): below the rest until it's sent ---------- */
+.c-outs:empty { display: none; }
+.c-m.out { position: relative; }
+.c-m.out .c-b { opacity: .75; }
+.c-out-vids { display: flex; flex-wrap: wrap; justify-content: flex-end; gap: 6px; margin-bottom: 6px; }
+.c-out-vids .thumb { width: 72px; height: 72px; border-radius: 11px; }
+.c-out-vids .vring { width: 34px; height: 34px; }
+.c-out-t { display: flex; flex-wrap: wrap; justify-content: flex-end; align-items: center; gap: 0 2px; color: var(--w-quiet); }
+.c-m.out.stuck .c-out-t, .c-out-bad { color: var(--w-alert); }
+.c-out-x { align-self: center; width: 20px; height: 20px; margin-left: 6px; padding: 0; border: 0; border-radius: 50%; display: grid; place-items: center;
+  cursor: pointer; background: var(--w-wash); color: var(--w-quiet); }
+.c-out-x svg { width: 10px; height: 10px; }
+.c-out-x:hover, .c-out-x:focus-visible { background: color-mix(in srgb, var(--w-ink) 14%, transparent); color: var(--w-ink); }
+@media (pointer: coarse) { .c-out-x { width: 28px; height: 28px; } .c-out-x svg { width: 12px; height: 12px; } }
+/* (the videos to add again, after the page closed while they went up) */
+.c-readd { display: flex; align-items: center; gap: 8px; padding: 6px 8px 6px 12px; margin: 0 0 6px; border-radius: 10px; font-size: 12.5px;
+  background: color-mix(in srgb, #d9971a 14%, var(--paper-c)); color: var(--w-ink); }
+.c-readd[hidden] { display: none; }
+.c-readd-t { flex: 1; min-width: 0; }
+.c-readd-b { flex: none; border: 0; border-radius: 7px; padding: 4px 10px; background: #d9971a; color: #fff; font: 600 12px var(--w-ui); cursor: pointer; }
+.c-readd-x { flex: none; width: 22px; height: 22px; padding: 0; border: 0; border-radius: 6px; background: none; color: var(--w-quiet); display: grid; place-items: center; cursor: pointer; }
+.c-readd-x svg { width: 11px; height: 11px; }
 .c-vids { flex-wrap: wrap; }
 .c-vid { position: relative; width: min(320px, 100%); border-radius: 12px; overflow: hidden; background: #1f1b16; }
 .c-vid video { display: block; width: 100%; max-height: 240px; object-fit: contain; }
@@ -635,3 +665,6 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
 .cw-state { margin-left: auto; font-size: 12.5px; font-weight: 600; color: #4f6b3e; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
 .cw-state.going { color: var(--w-lamp-ink); }
 .cw-state.cw-failed { color: #b4472f; }
+
+/* a message on its way to it (FUN-293) */
+.w-row-sub.sending { color: var(--w-lamp-ink); font-variant-numeric: tabular-nums; }

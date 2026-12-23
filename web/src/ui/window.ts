@@ -23,6 +23,7 @@ import { flyToTray, stayOnDesk } from "../scene/blocks.ts";
 import { askInPlace } from "./askinplace.ts";
 import { topicStrip, topicHooks } from "./topics.ts";
 import { nest, unfold, type Nested } from "./family.ts";
+import { onOut, noteFor } from "./chat/outbox.ts";
 
 type Tab = "conversation" | "terminal" | "play";
 const q = new URLSearchParams(location.search);
@@ -375,6 +376,7 @@ function renderSide() {
       const folder = s.cwd.replace(/^\/Users\/[^/]+/, "~").split("/").slice(-2).join("/");
       const sub = needsYou(s) ? `needs you${s.waitingFor ? ": " + s.waitingFor : s.posed?.length ? ": " + s.posed[0].text : ""}` : s.status === "busy" ? "working" : folder;
       const subLine = el("div", "w-row-sub", sub);
+      subLine.dataset.base = sub;
       subLine.title = s.cwd;                              // (its path on its own line only: FUN-222)
       r.append(top, subLine);
       // (back to the tray, or onto the desk, on the row as the pointer is on it)
@@ -397,7 +399,19 @@ function renderSide() {
   const sc = list.scrollTop;
   list.replaceChildren(...out);
   list.scrollTop = sc;
+  paintSending();
 }
+/** a row whose session has a message on its way says so, in place of its second line (FUN-293) */
+function paintSending() {
+  for (const r of list.querySelectorAll<HTMLElement>(".w-row[data-key]")) {
+    const sub = r.querySelector<HTMLElement>(".w-row-sub"), note = noteFor(r.dataset.key!);
+    if (!sub) continue;
+    const t = note ?? sub.dataset.base ?? "";
+    if (sub.textContent !== t) sub.textContent = t;
+    sub.classList.toggle("sending", !!note);
+  }
+}
+onOut(paintSending);
 find.addEventListener("input", renderSide);
 find.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { const first = list.querySelector<HTMLButtonElement>(".w-row"); first?.click(); }

@@ -227,7 +227,7 @@ async function sayOrHold(s: Session, text: string, pictures?: { type: string; da
   if (s.status === "asleep") {
     const line = lineOf(s);
     held.set(line, [...(held.get(line) ?? []), { text, pictures, at: Date.now() }]);
-    void wake(s);
+    wakeQuietly(s);
     return { from: -1, how: "held" as const };
   }
   return say(s, text, pictures);
@@ -429,6 +429,10 @@ carriedFrom(async (s) => {
   const k = await talkOf(s);
   return k === s.key ? null : { ...s, key: k, cwd: endedSessions().find((e) => e.key === k)?.cwd ?? s.cwd };
 });
+/** wake it, not waiting: a failure is said in the log, never left to stop the server (an unhandled rejection does) */
+function wakeQuietly(s: Session, as = s.name) {
+  wake(s, as).catch((e) => console.error(`wohn: waking ${s.name}: ${(e as Error)?.message ?? e}`));
+}
 /** wake a sleeper: resume it in its folder, under its name; null when it's up (or on its way), else why not */
 function wake(s: Session, as = s.name): Promise<string | null> {
   const line = lineOf(s);
@@ -464,7 +468,7 @@ function wakeMain() {
   lastCall = Date.now();
   const w = getWorld();
   const m = asleep.find(inMain);
-  if (m) { void wake(m); return; }
+  if (m) { wakeQuietly(m); return; }
   if (!mainNow() && w.main.autostart && !starting) void startTheMain().then(() => publish(true));
 }
 
@@ -672,7 +676,7 @@ async function renameWorking() {
   for (const [k, name] of renames) {
     const s = sessions.find((x) => x.key === k) ?? asleep.find((x) => x.key === k);
     if (!s || s.name === name) { renames.delete(k); continue; }
-    if (s.status === "asleep") { renames.delete(k); renamedFrom.set(lineOf({ name, cwd: s.cwd }), s.key); void wake(s, name); continue; }
+    if (s.status === "asleep") { renames.delete(k); renamedFrom.set(lineOf({ name, cwd: s.cwd }), s.key); wakeQuietly(s, name); continue; }
     if (s.status !== "idle" || !s.id) continue;
     renames.delete(k);
     await carryOnAs(s, name);
@@ -1552,7 +1556,8 @@ const server = Bun.serve<WsData>({
     }
     // a video dropped in a message (FUN-257), saved in the room's pictures/ as it's dropped: its path, for the line
     if (p === "/api/upload" && req.method === "POST") {
-      const r = await saveVideo(req.body, req.headers.get("content-type") ?? "", url.searchParams.get("name") ?? "video");
+      const len = req.headers.get("content-length");
+      const r = await saveVideo(req.body, req.headers.get("content-type") ?? "", url.searchParams.get("name") ?? "video", len === null ? undefined : Number(len));
       return "error" in r ? bad(r.error, 413) : Response.json(r);
     }
     if (p === "/api/new" && req.method === "POST") {

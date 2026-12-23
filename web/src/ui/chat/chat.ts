@@ -11,14 +11,15 @@ import { api, paneName, typedIn, messaged, type Status, type Dialog, type Topic 
 import { el, sessionOf } from "../common.ts";
 import { said, type Item, type Who, type QueueOp, type Pending } from "./data.ts";
 import { markdown } from "./md.ts";
-import { Composer, type Pic } from "./composer.ts";
+import { Composer, putBack, type Pic } from "./composer.ts";
+import { post, onOut, outsFor, keyNow, pctOf, retry, withoutFailed, take, type Out } from "./outbox.ts";
 import { ICON, SPARK } from "./icons.ts";
 import { pasteParts, pastedEl } from "./paste.ts";
 import { miniBlock, drawMini } from "../miniblock.ts";
 import { Pad, type Answer } from "../answering.ts";
 import { openViewer } from "./viewer.ts";
 import { shownCard } from "../shown-card.ts";
-import { videoLines, videoBox } from "./videos.ts";
+import { videoLines, videoBox, videoThumb } from "./videos.ts";
 import "./chat.css";
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -99,6 +100,7 @@ export class Chat {
   private itemsEl = el("div", "c-items");
   private queuedEl = el("div", "c-queued");
   private sendingEl = el("div", "c-sending");
+  private outEl = el("div", "c-outs");          // (on their way: videos still going up, FUN-293; always last)
   private workingEl = el("div", "c-working");
   private latestB = el("button", "c-latest");
   private waitEl = el("div", "c-wait");
@@ -133,7 +135,7 @@ export class Chat {
   constructor() {
     this.latestB.innerHTML = ICON.down + "<span></span>";
     this.latestB.onclick = () => this.toBottom(true);
-    this.col.append(this.olderEl, this.itemsEl, this.queuedEl, this.sendingEl, this.workingEl);
+    this.col.append(this.olderEl, this.itemsEl, this.queuedEl, this.sendingEl, this.outEl, this.workingEl);
     this.scroller.append(this.col);
     const foot = el("div", "c-foot");
     // (where a question this thread asked sits, full width, in a full-screen window: ui/asks.ts moves it here, FUN-264)
@@ -143,6 +145,22 @@ export class Chat {
     this.el.append(this.scroller, foot);
     this.scroller.addEventListener("scroll", () => this.onScroll(), { passive: true });
     this.composer.onSend = (t, p, skip) => this.send(t, p, skip);
+    this.composer.onPost = (text, pics, vids, skip) => {
+      if (!this.key) return;
+      post({ key: this.key, text, pics, vids, skip, about: this.about?.id });
+      this.toBottom(true);
+    };
+    onOut(({ o, what, text }) => {
+      if (keyNow(o.key) !== this.key) return;
+      if (what === "progress") { const t = this.outEl.querySelector<HTMLElement>(`[data-out="${o.id}"] .c-out-t`); if (t) this.outStatus(o, t); return; }
+      // (sent: it's a line sent as any other now, settled once the transcript has it)
+      if (what === "sent" && text !== undefined) {
+        const it: Sending = { text, pics: o.pics, state: "sent", el: el("div"), at: Date.now() };
+        this.sending.push(it); this.drawSending(it); this.sendingEl.append(it.el);
+        this.turnAt = Date.now();
+      }
+      this.drawOuts();
+    });
     // (Answer it: to its question, above the composer)
     this.composer.onAnswerIt = () => { this.waitEl.scrollIntoView({ block: "nearest", behavior: "smooth" }); this.waitEl.querySelector<HTMLElement>("button, input")?.focus({ preventScroll: true }); };
     this.composer.onEscape = () => this.onEscape();
@@ -195,6 +213,7 @@ export class Chat {
     this.olderEl.textContent = ""; this.olderEl.className = "c-older";
     this.waitEl.replaceChildren(); this.waitEl.classList.remove("on");
     this.updateLatest();
+    this.drawOuts();
   }
   /** The room changed: the session's name, kind and state. */
   refresh() {
@@ -461,6 +480,43 @@ export class Chat {
     } else st.textContent = it.state === "sending" ? "Sending…" : "Sent";
     m.append(st);
     it.el.replaceWith(m); it.el = m;
+  }
+  // ---------- on their way (FUN-293) ----------
+  private drawOuts() {
+    const os = outsFor(this.key);
+    this.outEl.replaceChildren(...os.map((o) => {
+      const m = el("div", `c-m you sending out ${o.state}`);
+      m.dataset.out = String(o.id);
+      if (o.pics.length) m.append(pictures(o.pics.map((p) => p.url)));
+      if (o.vids.length) { const box = el("div", "c-out-vids"); box.append(...o.vids.map((v) => videoThumb(v))); m.append(box); }
+      if (o.text.trim()) { const b = el("div", "c-b"); b.append(linkify(o.text)); m.append(b); }
+      const t = el("div", "c-t c-out-t");
+      this.outStatus(o, t);
+      m.append(t);
+      return m;
+    }));
+    if (this.stick) this.toBottom(false);
+  }
+  private outStatus(o: Out, t: HTMLElement) {
+    const b = (label: string, f: () => void) => { const x = el("button", "c-retry", label); x.onclick = f; return x; };
+    const dot = () => document.createTextNode(" · ");
+    const bad = o.vids.filter((v) => v.failed);
+    if (o.state === "stuck") {
+      t.replaceChildren(el("span", "c-out-bad", bad.length > 1 ? `${bad.length} videos didn't go up` : "One video didn't go up"), dot(),
+        b("Try again", () => retry(o)), dot(), b(o.vids.length > bad.length || o.text.trim() || o.pics.length ? "Send without it" : "Put it away", () => withoutFailed(o)));
+      t.title = bad.map((v) => `${v.name}: ${v.failed}`).join("\n");
+    } else if (o.state === "failed") {
+      t.replaceChildren(`Not sent: ${o.why ?? "the server didn't answer"}`, dot(), b("Try again", () => retry(o)));
+    } else if (o.state === "sending") t.replaceChildren("Sending…");
+    else if (bad.length) t.replaceChildren(`Waiting for the connection · ${pctOf(o)}%`, dot(), b("Try again", () => retry(o)));
+    else t.replaceChildren(`Sending · ${pctOf(o)}%`);
+    // (× : back into the message box, its words and videos, nothing lost; not once it's being sent)
+    if (o.state !== "sending") {
+      const x = el("button", "c-out-x");
+      x.innerHTML = ICON.close; x.title = "Take it back into the message box"; x.ariaLabel = x.title;
+      x.onclick = () => { if (take(o)) { putBack(o.key, o); this.composer.focus(); } };
+      t.append(x);
+    }
   }
   // a line we sent has shown up in the transcript (or its queue): the transcript's copy stands for it now
   private settleSending(items: Item[]) {

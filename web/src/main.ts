@@ -13,7 +13,8 @@ import { applySky, setDoor, setMotto, stepDoor, TOP, DZ, CZ, doorParts, lightDoo
 import { horizonAt, skyLight, DAY, EVENING } from "./scene/sun.ts";
 import { LISTED, cityById, cityForZone, fold, loadWorld, type City } from "./sky/cities.ts";
 import type { SkyMode, SkyPlace } from "./api.ts";
-import { pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, isArriving, arrFocus, type Block } from "./scene/blocks.ts";
+import { pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, isArriving, arrFocus, sendingNotes, paintSendingNotes, type Block } from "./scene/blocks.ts";
+import { onOut, allOuts, keyNow, noteFor } from "./ui/chat/outbox.ts";
 import { putItThere, leaveIt, renderArrivals } from "./ui/arrivals.ts";
 import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
 import { stepMe, setLook, headTop, setSeat, seat, onSeat, setReading, reading, bookHooks } from "./scene/me.ts";
@@ -431,3 +432,10 @@ addEventListener("resize", () => { camera.aspect = innerWidth / innerHeight; cam
 let shapeWas = JSON.stringify(interior), shapeWant = "";
 function shapeChanged(i: unknown) { shapeWant = JSON.stringify(cleanInterior(i)); }
 setInterval(() => { if (shapeWant && shapeWant !== shapeWas && !talking) { shapeWas = shapeWant; reloadPage(); } }, 1000);
+
+// (a message on its way to a session, while its videos go up: its block says so, wherever you are, FUN-293)
+onOut(() => {
+  sendingNotes.clear();
+  for (const k of new Set(allOuts().map((o) => keyNow(o.key)))) { const n = noteFor(k); if (n) sendingNotes.set(k, n); }
+  paintSendingNotes();
+});

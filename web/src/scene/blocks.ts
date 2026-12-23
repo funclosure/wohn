@@ -223,6 +223,17 @@ export interface Block {
   hereUntil?: number; here?: HTMLDivElement;
 }
 export const blocks = new Map<string, Block>();
+/** a message on its way to a session, said over its name in place of what it's doing (FUN-293): set by the page */
+export const sendingNotes = new Map<string, string>();
+export function paintSendingNotes() {
+  drawTrayTag();
+  for (const [key, b] of blocks) {
+    const t = sendingNotes.get(key) ?? b.s.doing?.text ?? "";
+    if (b.doing.textContent !== t) b.doing.textContent = t;
+    b.tag.classList.toggle("has-doing", !!b.s.doing || sendingNotes.has(key));
+    b.tag.classList.toggle("sending", sendingNotes.has(key));
+  }
+}
 /** what a tap on a block's tag, and a pointer over it, do: set by main.ts, as for the block itself */
 export const tagHooks: { tap: (b: Block) => void; point: (b: Block | null, x: number, y: number) => void } = { tap: () => {}, point: () => {} };
 export const pickables: THREE.Object3D[] = [];
@@ -366,8 +377,9 @@ export function sync(sessions: Session[]) {
     b.tag.classList.toggle("waiting", stateOf(s) === "waiting" || !!s.posed?.length);
     b.tag.classList.toggle("arriving", !s.place);
     b.tag.classList.toggle("asleep", s.status === "asleep");
-    b.doing.textContent = s.doing?.text ?? "";
-    b.tag.classList.toggle("has-doing", !!s.doing);
+    b.doing.textContent = sendingNotes.get(s.key) ?? s.doing?.text ?? "";
+    b.tag.classList.toggle("has-doing", !!s.doing || sendingNotes.has(s.key));
+    b.tag.classList.toggle("sending", sendingNotes.has(s.key));
     const kind = s.can.say + (s.main ? ":main" : "") + (s.status === "asleep" ? ":asleep" : "") + JSON.stringify(s.look ?? {})
       + (s.statusline && s.statusline.level !== "ok" ? `|${s.statusline.level}${Math.round(s.statusline.pct / 5)}` : "");
     if (b.kindShown !== kind || fresh) {
@@ -391,11 +403,23 @@ export function sync(sessions: Session[]) {
     (m.material as THREE.MeshStandardMaterial).emissiveIntensity = needs ? 0.5 : 0;
   });
   for (let i = tray.length - arriving.length; i < trayMinis.length; i++) if (i >= 0) trayMinis[i].visible = false;
+  trayNow = { tray, waiting };
+  drawTrayTag();
+}
+let trayNow: { tray: Session[]; waiting: number } = { tray: [], waiting: 0 };
+function drawTrayTag() {
+  const { tray, waiting } = trayNow;
+  // (a message on its way to one in the tray: over the tray's name, as over a block's, FUN-293)
+  const going = tray.find((s) => sendingNotes.has(s.key));
+  const doing = going ? `<span class="doing">${esc(going.name)} · ${esc(sendingNotes.get(going.key)!)}</span>` : "";
   // ("Tray", a dot when something in it waits on you; how many, with ⌥: FUN-229)
-  trayTag.innerHTML = `<span class="nm">Tray</span>${tray.length ? `<span class="more"> · ${tray.length}${waiting ? ` · ${waiting} waiting` : ""}</span>` : ""}`;
+  const html = `${doing}<span class="nm">Tray</span>${tray.length ? `<span class="more"> · ${tray.length}${waiting ? ` · ${waiting} waiting` : ""}</span>` : ""}`;
+  if (trayTag.innerHTML !== html) trayTag.innerHTML = html;
   trayTag.classList.toggle("waiting", waiting > 0);
   trayTag.classList.toggle("dim", !tray.length);
+  trayTag.classList.toggle("has-doing", !!going); trayTag.classList.toggle("sending", !!going);
 }
+const esc = (t: string) => t.replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" })[c]!);
 
 // (to the tray: up off the desk and down onto the tray in one arc, shrinking to a mini's size, so when the room takes it
 // off the desk the tray's own mini is there in its place; by frames, a long one counted short, so a stall doesn't jump)

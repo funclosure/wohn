@@ -11,6 +11,7 @@ import { windowShows } from "./window.ts";
 import { view, viewTurn } from "../scene/views.ts";
 import { versionBell } from "../sound/bell.ts";
 import { anyDraft, keepDrafts } from "./chat/composer.ts";
+import { anyOut } from "./chat/outbox.ts";
 
 /** this page's build: its script's name (none when Vite serves the page: no reload slips then) */
 export const pageBuild = () => mine;
@@ -29,7 +30,7 @@ setInterval(() => {
   const out = state.room?.build;
   if (!out || !mine || out === mine || demo) return;
   const quiet = Date.now() - used > 180_000 && !document.body.classList.contains("talking") && !document.querySelector("#win.open, .t-long-card:not([hidden])");
-  if ((headless || document.hidden || quiet) && !anyDraft()) reload();
+  if ((headless || document.hidden || quiet) && !anyDraft() && !anyOut()) reload();
 }, 5000);
 
 export function renderReload() {

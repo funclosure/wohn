@@ -286,3 +286,8 @@ body.panel-open :is(#tags, .tag-leads, .bb-layer, #history, .t-me, .asks, #keyHi
 .tag.chip .nm, .tag.chip .proj, .tag.chip .doing, .tag.chip .more, .tag.chip .jump-n { display: none; }
 .tag.chip:not(.has-ic)::after { content: attr(data-i); font-weight: 650; padding: 0 2px; }
 .tag.chip.waiting::before { content: "● "; color: #e07a1a; }
+
+/* a message on its way to it while its videos go up (FUN-293): said over its name, even with ⌥ not held */
+body .tag.sending.has-doing { padding: 4px 9px 3px; border-radius: 10px; background: color-mix(in srgb, var(--paper-c) 90%, transparent); box-shadow: 0 1px 3px rgba(40,30,20,.12); }
+body .tag.sending.has-doing .doing { display: block; color: var(--w-lamp-ink); font-variant-numeric: tabular-nums; }   /* (5.8:1 by day, 8.9:1 by night) */
+body .tag.sending.has-doing .nm { font-size: 10.5px; opacity: .75; }

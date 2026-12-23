@@ -2,13 +2,16 @@
 // Shift+Enter (or Option+Enter) is a new line, the Enter that picks a word in an input method stays the input
 // method's. Pictures: paste them, drop them, or pick them with the picture button; each shows as a thumbnail with an
 // × until it is sent. Videos the same way (FUN-257): saved in the room as they're dropped, sent as a line (videos.ts). What isn't sent stays as a draft, per session.
+// Send works while a video is still going up (FUN-293): the message waits in the conversation (outbox.ts) and goes by
+// itself once they're up; the box is free at once for the next one.
 import { el } from "../common.ts";
 import { ICON } from "./icons.ts";
 import { TextMentions } from "../mention.ts";
 import { toast } from "../common.ts";
 import { SAY_MAX, tooLong } from "../../say.ts";
-import { VIDEO_TYPES, MAX_VIDEO, MAX_VIDEO_WORDS, uploadVideo, videoLine, videoThumb, type Vid } from "./videos.ts";
+import { VIDEO_TYPES, MAX_VIDEO, MAX_VIDEO_WORDS, newVid, forget, onVid, anyGoing, videoLine, videoThumb, type Vid } from "./videos.ts";
 import { Drafts, type Draft } from "./drafts.ts";
+import { anyOut, allOuts, keyNow } from "./outbox.ts";
 
 // (what's written and not sent, per session: it follows the session to a new key, and is kept across a reload. FUN-278)
 const drafts = new Drafts<Pic, Vid>();
@@ -18,12 +21,59 @@ try { drafts.in(JSON.parse(sessionStorage.getItem(KEPT) ?? "null")); sessionStor
 export const anyDraft = () => drafts.any();
 /** keep the drafts for the page that a reload brings: the words, the pictures if they fit, uploaded videos by their
  *  file (one still going up can't be kept) */
+const keptVid = (v: Vid): Vid => ({ name: v.name, size: v.size, seconds: v.seconds, path: v.path, file: v.file, url: `/api/picture?file=${encodeURIComponent(v.file ?? "")}` });
 export function keepDrafts() {
-  const vid = (v: Vid): Vid => ({ name: v.name, size: v.size, seconds: v.seconds, path: v.path, file: v.file, url: `/api/picture?file=${encodeURIComponent(v.file ?? "")}` });
-  const out = (pics: boolean) => drafts.out((d) => ({ text: d.text, pics: pics ? d.pics : [], vids: d.vids.filter((v) => v.path && v.file).map(vid) }));
+  const out = (pics: boolean) => drafts.out((d) => ({ text: d.text, pics: pics ? d.pics : [], vids: d.vids.filter((v) => v.path && v.file).map(keptVid) }));
   try { sessionStorage.setItem(KEPT, JSON.stringify(out(true))); }
   catch { try { sessionStorage.setItem(KEPT, JSON.stringify(out(false))); } catch {} }
 }
+
+// ---------- a message back in its box (FUN-293) ----------
+const boxes = new Set<Composer>();
+/** what was on its way, back in its session's box (× on it, or the page closing): its words first, then what was
+ *  typed since; its pictures and videos (still going up, if they were) */
+export function putBack(key: string, d: { text: string; pics: Pic[]; vids: Vid[] }) {
+  const k = keyNow(key), cur = drafts.take(k);
+  cur.text = [d.text.replace(/\s+$/, ""), cur.text].filter((t) => t.trim()).join("\n");
+  cur.pics.push(...d.pics); cur.vids.push(...d.vids);
+  for (const c of boxes) c.redraw(k);
+}
+// (the page closing with a message on its way, or a video going up: kept with the drafts, in the browser's storage so
+// it outlasts a closed tab, the videos already up included; the ones that weren't are named, to add again)
+const UNSENT = "wohn:unsent";
+const readd = new Map<string, string[]>();
+// (brought back after a close: kept again at the next close too, until it's sent or cleared, as it would have been)
+const restored = new Set<string>();
+addEventListener("beforeunload", (e) => { if (anyOut() || anyGoing()) { e.preventDefault(); e.returnValue = ""; } });
+addEventListener("pagehide", () => {
+  // (a copy, nothing changed: a page the browser keeps to come back to carries on as it was, below)
+  const keep: Record<string, { d: Draft<Pic, Vid>; readd: string[] }> = {};
+  const add = (k: string, d: { text: string; pics: Pic[]; vids: Vid[] }) => {
+    const x = keep[k] ??= { d: { text: "", pics: [], vids: [] }, readd: [...(readd.get(k) ?? [])] };
+    x.d.text = [x.d.text, d.text.replace(/\s+$/, "")].filter((t) => t.trim()).join("\n");
+    x.d.pics.push(...d.pics);
+    x.d.vids.push(...d.vids.filter((v) => v.path && v.file).map(keptVid));
+    x.readd.push(...d.vids.filter((v) => !v.path).map((v) => v.name));
+  };
+  for (const o of allOuts()) add(keyNow(o.key), o);
+  drafts.each((k, d) => { if (d.vids.some((v) => v.src) || keep[k] || restored.has(k)) add(k, d); });   // (a draft of words only: a reload keeps it)
+  for (const [k, x] of Object.entries(keep)) if (!x.d.text.trim() && !x.d.pics.length && !x.d.vids.length && !x.readd.length) delete keep[k];
+  if (!Object.keys(keep).length) { localStorage.removeItem(UNSENT); return; }
+  try { localStorage.setItem(UNSENT, JSON.stringify(keep)); }
+  catch { for (const x of Object.values(keep)) x.d.pics = []; try { localStorage.setItem(UNSENT, JSON.stringify(keep)); } catch {} }
+});
+addEventListener("pageshow", (e) => { if (e.persisted) localStorage.removeItem(UNSENT); });
+try {
+  const u = JSON.parse(localStorage.getItem(UNSENT) ?? "null") as Record<string, { d: Draft<Pic, Vid>; readd: string[] }> | null;
+  for (const [k, x] of Object.entries(u ?? {})) {
+    if (!x?.d || typeof x.d.text !== "string") continue;
+    // (a reload kept the same draft as it was: this one stands for it)
+    const cur = drafts.take(k);
+    cur.text = x.d.text; cur.pics = Array.isArray(x.d.pics) ? x.d.pics : []; cur.vids = Array.isArray(x.d.vids) ? x.d.vids : [];
+    if (x.readd?.length) readd.set(k, x.readd);
+    restored.add(k);
+  }
+} catch {}
 
 export interface Pic { type: string; url: string; data: string }   // url: a data URL to show; data: its base64
 export const PIC_TYPES = /^image\/(png|jpeg|gif|webp)$/;
@@ -77,7 +127,10 @@ export class Composer {
   private asking = false;
   private askEl = el("div", "c-asking");
   private mentions: TextMentions;
+  private readdEl = el("div", "c-readd");
   onSend: (text: string, pics: Pic[], skip?: boolean) => void = () => {};
+  /** sent while a video is still going up: it waits in the conversation (outbox.ts) */
+  onPost: (text: string, pics: Pic[], vids: Vid[], skip: boolean) => void = () => {};
   onAnswerIt: () => void = () => {};
   onEscape: () => void = () => {};
 
@@ -101,7 +154,15 @@ export class Composer {
     this.askEl.append(el("span", "c-ask-t", "It's asking you something. Send this anyway?"), answerB, skipB);
     // (# a topic, @ a session, named anywhere in it: a list at the caret, FUN-251)
     this.mentions = new TextMentions(this.input, () => { this.saveDraft(); this.refresh(); });
-    this.el.append(this.mentions.box, this.askEl, this.picsEl, row, this.hintEl, this.file);
+    this.readdEl.hidden = true;
+    this.el.append(this.mentions.box, this.askEl, this.readdEl, this.picsEl, row, this.hintEl, this.file);
+    boxes.add(this);
+    // (a video in this box up, or failed: Send and its title say so; refused, a note)
+    onVid((v) => {
+      if (!this.vids.includes(v) || (!v.path && !v.failed)) return;
+      if (v.failed && !v.net) toast(`${v.name}: ${v.failed}`);
+      this.refresh();
+    });
     this.input.addEventListener("input", () => { this.saveDraft(); this.refresh(); });
     let width = 0;
     new ResizeObserver(() => { if (this.el.clientWidth !== width) { width = this.el.clientWidth; this.refresh(); } }).observe(this.el);
@@ -133,6 +194,7 @@ export class Composer {
       this.d = drafts.take(key, was);
       this.input.value = this.d.text;
       this.renderPics();
+      this.drawReadd();
     }
     this.placeholder = placeholder;
     this.input.placeholder = this.blocked ?? (this.asking ? "It's asking you something above: answer it there, or type here" : placeholder);
@@ -156,15 +218,34 @@ export class Composer {
     this.el.classList.toggle("asking", on);
     this.input.placeholder = this.blocked ?? (on ? "It's asking you something above: answer it there, or type here" : this.placeholder);
   }
+  /** its draft changed from outside (a message taken back into it) */
+  redraw(key: string) {
+    if (this.key !== key) return;
+    this.input.value = this.d.text;
+    this.renderPics(); this.saveDraft();
+  }
+  /** the videos to add again, after the page closed while they went up */
+  private drawReadd() {
+    const names = this.key ? readd.get(this.key) : undefined;
+    this.readdEl.hidden = !names?.length;
+    if (!names?.length) { this.readdEl.replaceChildren(); return; }
+    const x = el("button", "c-readd-x"); x.innerHTML = ICON.close; x.title = "Done"; x.ariaLabel = "Done";
+    x.onmousedown = (e) => e.preventDefault();
+    x.onclick = () => { if (this.key) readd.delete(this.key); this.drawReadd(); };
+    const pick = el("button", "c-readd-b", "Add it");
+    pick.type = "button"; pick.onclick = () => this.file.click();
+    this.readdEl.replaceChildren(el("span", "c-readd-t", `The page closed before ${names.length > 1 ? "these were" : "this was"} up: add ${names.length > 1 ? "them" : "it"} again · ${names.join(", ")}`), pick, x);
+  }
   addFiles(files: File[]): boolean {
     const imgs = files.filter((f) => PIC_TYPES.test(f.type)), vids = files.filter((f) => VIDEO_TYPES.test(f.type));
     if ((!imgs.length && !vids.length) || this.blocked) return false;
     for (const f of vids) {
       if (f.size > MAX_VIDEO) { toast(`${f.name} is too big to send: videos up to ${MAX_VIDEO_WORDS}`); continue; }
       if (this.vids.length >= MAX_PICS) break;
-      const v: Vid = { name: f.name, size: f.size, url: URL.createObjectURL(f) };
-      this.vids.push(v);
-      uploadVideo(f, v).catch((e) => { v.failed = String(e); }).finally(() => { if (v.failed) toast(`${f.name}: ${v.failed}`); this.renderPics(); });
+      this.vids.push(newVid(f));
+      // (one named to add again, now added: off the list)
+      const names = this.key ? readd.get(this.key) : undefined;
+      if (names && this.key) { const left = names.filter((n) => n !== f.name); if (left.length) readd.set(this.key, left); else readd.delete(this.key); this.drawReadd(); }
     }
     this.renderPics();
     if (!imgs.length) { this.input.focus(); return true; }
@@ -178,21 +259,22 @@ export class Composer {
   focus() { this.refresh(); if (!this.blocked) { this.input.focus(); const n = this.input.value.length; this.input.setSelectionRange(n, n); } }
   private renderPics() {
     picThumbs(this.picsEl, this.pics, (i) => { this.pics.splice(i, 1); this.renderPics(); this.input.focus(); });
-    this.picsEl.append(...this.vids.map((v) => videoThumb(v, () => { this.vids = this.vids.filter((x) => x !== v); URL.revokeObjectURL(v.url); this.renderPics(); this.input.focus(); })));
+    this.picsEl.append(...this.vids.map((v) => videoThumb(v, () => { this.vids = this.vids.filter((x) => x !== v); forget(v); this.renderPics(); this.input.focus(); })));
     this.refresh();
   }
   private refresh() {
     grow(this.input, Math.max(120, innerHeight * 0.32));
-    const going = this.vids.some((v) => !v.path && !v.failed);   // (a video still going up: Send waits for it)
-    this.sendB.disabled = !!this.blocked || going || (!this.input.value.trim() && !this.pics.length && !this.vids.some((v) => v.path));
-    this.sendB.title = going ? "The video is still going up" : "Send (Enter)";
+    // (a video still going up: Send works, and the message goes once it's up, FUN-293)
+    const going = this.vids.some((v) => !v.path);
+    this.sendB.disabled = !!this.blocked || (!this.input.value.trim() && !this.pics.length && !this.vids.length);
+    this.sendB.title = going ? "Send (Enter): it goes once the videos are up" : "Send (Enter)";
   }
   private saveDraft() { this.d.text = this.input.value; }
   private send(skip = false) {
     if (this.blocked) return;
-    if (this.vids.some((v) => !v.path && !v.failed)) return;
-    const ready = this.vids.filter((v) => v.path);
-    const text = [this.input.value.replace(/\s+$/, ""), ...ready.map(videoLine)].filter(Boolean).join("\n");
+    const words = this.input.value.replace(/\s+$/, ""), vids = this.vids;
+    // (a video not up yet is counted at the length its line will have once it is)
+    const text = [words, ...vids.map((v) => videoLine(v.path ? v : { ...v, path: `${"x".repeat(96)}.mp4` }))].filter(Boolean).join("\n");
     if (!text.trim() && !this.pics.length) return;
     if (this.asking && !skip) { this.askEl.hidden = false; return; }
     // (too long: not sent, and still in the box, FUN-278)
@@ -200,6 +282,7 @@ export class Composer {
     const pics = this.pics;
     this.d = this.key ? drafts.clear(this.key) : { text: "", pics: [], vids: [] };
     this.input.value = ""; this.renderPics();
-    this.onSend(text.replace(/\s+$/, ""), pics, this.asking && skip);
+    if (vids.some((v) => !v.path)) this.onPost(words, pics, vids, this.asking && skip);
+    else this.onSend(text.replace(/\s+$/, ""), pics, this.asking && skip);
   }
 }

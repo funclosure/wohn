@@ -2,8 +2,8 @@
 // session's own agent (server/agents/: Claude Code, Codex); what's the room's own stays here: the pictures it saves,
 // and saying something (where a reply starts, then the agent puts the line in). Nothing here knows a tool's files or
 // commands: those are in server/agents/<tool>/.
-import { mkdirSync } from "node:fs";
-import { rm } from "node:fs/promises";
+import { mkdirSync, readdirSync, statSync } from "node:fs";
+import { rm, rename } from "node:fs/promises";
 import { WOHN_HOME } from "./world.ts";
 import { agentOf, defaultAgent, agents } from "./agents/index.ts";
 import type { Session, AgentAdapter, Can, StartOptions } from "./agents/types.ts";
@@ -65,21 +65,40 @@ export async function savePictures(pics: Picture[] = []): Promise<string[]> {
 // named by the time and its own name (letters, digits, . _ - only), so the line it's sent as can name it
 const VIDEO_EXT: Record<string, string> = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
 export const MAX_VIDEO = 200 * 1024 * 1024;
-export async function saveVideo(body: ReadableStream<Uint8Array> | null, type: string, name: string): Promise<{ path: string; file: string } | { error: string }> {
+// (written under a name of its own until it's whole, then renamed: a page that goes away half way, or a phone that
+// locks, leaves no half video that looks whole; what such a one leaves is cleared once it's an hour old: FUN-293)
+const PART = ".part";
+export function clearParts(dir = IMG_DIR, olderThan = 3600_000) {
+  let names: string[] = [];
+  try { names = readdirSync(dir); } catch { return; }
+  for (const n of names) {
+    if (!n.endsWith(PART)) continue;
+    try { if (Date.now() - statSync(`${dir}/${n}`).mtimeMs > olderThan) rm(`${dir}/${n}`, { force: true }).catch(() => {}); } catch {}
+  }
+}
+export async function saveVideo(body: ReadableStream<Uint8Array> | null, type: string, name: string, length?: number): Promise<{ path: string; file: string } | { error: string }> {
   const ext = VIDEO_EXT[type.split(";")[0].trim()];
   if (!ext) return { error: "only mp4, mov or webm videos" };
   if (!body) return { error: "no video in it" };
   const stem = (name.replace(/\.[^.]*$/, "").replace(/[^\w.-]+/g, "-").replace(/^[-.]+|-+$/g, "") || "video").slice(0, 60);
   const file = `${Date.now()}-${stem}.${ext}`, path = `${IMG_DIR}/${file}`;
   mkdirSync(IMG_DIR, { recursive: true });
-  const w = Bun.file(path).writer();
+  clearParts();
+  const part = path + PART, w = Bun.file(part).writer();
   let n = 0;
-  for await (const chunk of body) {
-    n += chunk.length;
-    if (n > MAX_VIDEO) { await w.end(); await rm(path, { force: true }); return { error: "too big: videos up to 200 MB" }; }
-    w.write(chunk);
-  }
+  const drop = async (error: string) => { try { await w.end(); } catch {} await rm(part, { force: true }); return { error }; };
+  try {
+    for await (const chunk of body) {
+      n += chunk.length;
+      if (n > MAX_VIDEO) return drop("too big: videos up to 200 MB");
+      w.write(chunk);
+    }
+  } catch { return drop("it stopped half way"); }
+  // (cut off half way, the stream can also just end: what it said it would send is the measure)
+  if (length !== undefined && Number.isFinite(length) && n !== length) return drop("it stopped half way");
+  if (!n) return drop("no video in it");
   await w.end();
+  await rename(part, path);
   return { path, file };
 }
 /** a picture: one Wohn saved (`file`), or the i-th of the prompt at `at` in a session's conversation */
