@@ -42,3 +42,11 @@ written it).
 
 Code: `web/src/ui/history.ts` (`sending`, `sendingDone`), `talk.ts`
 (`deliver`), `chat/md.ts` (`closeCut`).
+
+## A link whose label is code (FUN-291, 2026-12-23)
+
+Found in a code review: a link such as [`server/main.ts`](https://example.com) showed "undefined" in the chat in place
+of its label. `inline` in `ui/chat/md.ts` puts code spans aside first, then read a link's label with a fresh, empty
+list of its own, so the label's code couldn't be found again. Now the label is read with the line's own list, and
+what's put aside is put back however deep it sits. `test/md-inline.test.ts`: a code label, two in one line, one next
+to a plain link, code in bold or italic inside a label.

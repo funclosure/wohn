@@ -9,8 +9,10 @@ const esc = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replac
 const safeUrl = (u: string) => (/^(https?:|mailto:)/i.test(u) ? u : null);
 
 // ---------- inline ----------
-export function inline(src: string): string {
-  const keep: string[] = [];
+// (what's put aside is one list for the whole line, a link's label included: a label's code is put aside before the
+// label is read, so a list of its own couldn't find it again and showed "undefined", FUN-291)
+export const inline = (src: string): string => line(src, []);
+function line(src: string, keep: string[]): string {
   const hold = (html: string) => `\u0000${keep.push(html) - 1}\u0000`;
   let s = src
     // code spans first: nothing inside them is Markdown
@@ -23,7 +25,7 @@ export function inline(src: string): string {
     })
     .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, label, url) => {
       const u = safeUrl(url);
-      return u ? hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${inline(label)}</a>`) : m;
+      return u ? hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${line(label, keep)}</a>`) : m;
     })
     .replace(/<(https?:\/\/[^\s>]+)>/g, (_, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`))
     // (bare ones too, inside bold, italic or struck through: FUN-221: "the link is not tappable?")
@@ -34,7 +36,8 @@ export function inline(src: string): string {
     .replace(/(^|[^*\w])\*(?=[^\s*])([^*]*?[^\s*])\*(?!\*)/g, "$1<em>$2</em>")
     .replace(/(^|[^\w])_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")
     .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>");
-  return s.replace(/\u0000(\d+)\u0000/g, (_, i) => keep[Number(i)]);
+  const back = (t: string): string => t.replace(/\u0000(\d+)\u0000/g, (_, i) => back(keep[Number(i)] ?? ""));
+  return back(s);
 }
 
 // ---------- blocks ----------
