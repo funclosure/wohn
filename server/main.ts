@@ -40,7 +40,7 @@ import { mdPage } from "./mdpage.ts";
 import { resolve as resolvePath, join as joinPath } from "node:path";
 import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown, type Held } from "./world.ts";
 import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
-import { homedir } from "node:os";
+import { homedir, tmpdir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
 import { cleanSetup, cleanFrom, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
 import { readFileSync, existsSync as exists } from "node:fs";
@@ -897,7 +897,7 @@ const find = (key: unknown) => {
 const json = async (req: Request): Promise<any> => { try { return await req.json(); } catch { return {}; } };
 const bad = (msg: string, status = 400) => Response.json({ error: msg }, { status });
 
-type WsData = { kind: "events"; seen?: Seen } | { kind: "ink" } | { kind: "pty"; id: string; cols: number; rows: number; proc?: any } | PlayWs;
+type WsData = { kind: "events"; seen?: Seen; used?: number } | { kind: "ink" } | { kind: "pty"; id: string; cols: number; rows: number; proc?: any } | PlayWs;
 
 // ---------- what you see: each open page tells where its camera is; the one you're at is the one that counts ----------
 type Seen = { view: any; active: number; hidden: boolean; at: number; build?: string | null; headless?: boolean };
@@ -916,6 +916,31 @@ const viewNow = () => {
   const ws = looking(), s: Seen | undefined = ws?.data.seen;
   return s ? { ...s.view, page: { hidden: s.hidden, lastUsed: new Date(s.active).toISOString(), told: new Date(s.at).toISOString(), open: pages.size, build: s.build ?? null, current: !build || s.build === build } } : null;
 };
+// wohn page's headless page (FUN-300): one at a time, and none left behind. A page Chrome reopened (after it relaunched
+// itself for an update, say) or a second one: the newest stays, the others are asked to close. One nobody has used for
+// two hours closes too. A headless Chrome with no other tab quits when its page closes.
+const HEADLESS_IDLE_MS = Number(process.env.WOHN_HEADLESS_IDLE_MS) || 2 * 3600_000;   // (shorter, for a test)
+function oneHeadless(newest: any) {
+  for (const x of pages as Set<any>) if (x !== newest && x.data.seen?.headless) { try { x.send(JSON.stringify({ type: "close", why: "another headless page opened" })); } catch {} }
+}
+// (Chrome 159 headless stays up with no tab once its page closes: so the Chrome of an idle one is ended too, found as
+// wohn page finds it: a headless browser process, not a helper, on a profile folder "wohn-page-<this port>/profile")
+function headlessChromes(): number[] {
+  const out = Bun.spawnSync(["ps", "-ax", "-o", "pid=,command="]).stdout.toString(), mine = new RegExp(`--user-data-dir=\\S*/wohn-page-${port}/profile(?:\\s|$)`);
+  return out.split("\n").map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => !!m)
+    .filter(([, , c]) => mine.test(c) && !/ --type=/.test(` ${c}`) && /--headless|headless[-_]shell/.test(c)).map(([, id]) => Number(id));
+}
+setInterval(() => {
+  const idle = [...pages as Set<any>].filter((x) => x.data.seen?.headless && Date.now() - (x.data.used ?? 0) > HEADLESS_IDLE_MS);
+  if (!idle.length) return;
+  for (const x of idle) { try { x.send(JSON.stringify({ type: "close", why: "unused for two hours" })); } catch {} }
+  // (no other headless page in use: its Chrome goes too)
+  if ([...pages as Set<any>].some((x) => x.data.seen?.headless && !idle.includes(x))) return;
+  const ids = headlessChromes(), why = `unused for ${Math.round(HEADLESS_IDLE_MS / 60_000)} min`;
+  for (const id of ids) { try { process.kill(id, "SIGTERM"); console.error(`wohn: closed the headless page's Chrome (pid ${id}): ${why}`); } catch {} }
+  // (noted beside its pid file, so wohn page status says the room closed it, not that it closed by itself)
+  if (ids.length) try { writeFileSync(`${tmpdir()}/wohn-page-${port}/closed`, `the room closed it: ${why}\n`); } catch {}
+}, Math.min(60_000, HEADLESS_IDLE_MS));
 const asked = new Map<string, (r: { data: string; view: any }) => void>();
 /** a picture of what the person sees; or, given a part (FUN-210: `wohn see sofa`), that part framed close, by a page
  *  no one's at (wohn page's) when there's one, so the person's own view isn't touched */
@@ -924,6 +949,7 @@ async function see(part?: string, ui = false): Promise<{ path: string; view: any
   if (part && !headless) return { error: "no headless page of this version is open to frame it in: run wohn page (and wohn page stop first, if one from before is open)" };
   const ws = headless ?? looking();
   if (!ws) return { error: "no page of Wohn is open, so there is no view to picture" };
+  if (ws.data.seen?.headless) ws.data.used = Date.now();          // (used: not closed as idle, FUN-300)
   const id = crypto.randomUUID();
   const got = new Promise<{ data: string; view: any } | null>((res) => { asked.set(id, res); setTimeout(() => res(null), ui ? 20000 : 8000); });
   ws.send(JSON.stringify({ type: "see", id, ...(part ? { part } : ui ? { ui: true } : {}) }));
@@ -1026,7 +1052,8 @@ const server = Bun.serve<WsData>({
       publish(true);
       return Response.json({ ok: !note, note }, { status: note ? 502 : 200 });
     }
-    if (p === "/api/view") return Response.json({ view: viewNow() });
+    // (and how many headless pages are open, wohn page's: it waits for its own, not for anyone's: FUN-300)
+    if (p === "/api/view") return Response.json({ view: viewNow(), headless: [...pages].filter((x: any) => x.data.seen?.headless).length });
     if (p === "/api/see") { const r = await see(url.searchParams.get("part") ?? undefined, url.searchParams.has("ui")); return Response.json(r, { status: "error" in r ? 409 : 200 }); }
     if (p === "/api/seen" && req.method === "POST") {
       const b = await json(req), res = asked.get(b.id);
@@ -1748,6 +1775,7 @@ const server = Bun.serve<WsData>({
           if (m.type === "view" && m.view) {
             if (!m.hidden && (!d.seen || d.seen.hidden)) wakeMain();   // (the page came to the front)
             d.seen = { view: m.view, active: Number(m.active) || Date.now(), hidden: !!m.hidden, at: Date.now(), build: typeof m.build === "string" ? m.build : null, headless: !!m.headless };
+            if (d.seen.headless && !d.used) { d.used = Date.now(); oneHeadless(ws); }
           }
         } catch {}
         return;

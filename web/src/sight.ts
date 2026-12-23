@@ -133,7 +133,11 @@ export function stepSight(now: number) {
 
 // a picture of the view, asked for by the server: taken just after the next render, while the frame is still drawn
 let want: string[] = [], wantPart: { id: string; part: string }[] = [], wantUi: string[] = [];
-onAsk((m) => { if (m.type === "see" && typeof m.id === "string") (typeof m.part === "string" ? wantPart.push({ id: m.id, part: m.part }) : m.ui ? wantUi.push(m.id) : want.push(m.id)); });
+onAsk((m) => {
+  // (wohn page's headless page, asked to close: another opened, or none used it for a while. Its Chrome, with no other
+  // tab, quits with it: FUN-300. Only a headless page; a person's never)
+  if (m.type === "close" && new URLSearchParams(location.search).has("headless")) { console.info("wohn: closing this headless page:", m.why); window.close(); return; }
+  if (m.type === "see" && typeof m.id === "string") (typeof m.part === "string" ? wantPart.push({ id: m.id, part: m.part }) : m.ui ? wantUi.push(m.id) : want.push(m.id)); });
 // (with what's over the room: its name tags, bars, cards, drawn from the page's HTML as a snap draws them (FUN-188), so
 // a picture is what the person sees, not the room alone: wohn see --ui, FUN-229)
 async function seeUi(ids: string[], frame: HTMLCanvasElement) {

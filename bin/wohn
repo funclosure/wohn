@@ -485,15 +485,51 @@ switch (cmd) {
   // the room open (testing, a first run). It uses the Mac's own Chrome (or WOHN_CHROME); nothing is installed.
   case "page": {
     const { tmpdir } = await import("node:os");
-    const { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync } = await import("node:fs");
+    const { existsSync, mkdirSync, readFileSync, writeFileSync, readdirSync, openSync, closeSync } = await import("node:fs");
     const { spawn } = await import("node:child_process");
-    const port = process.env.WOHN_PORT ?? "5180", dir = `${tmpdir()}/wohn-page-${port}`, pidf = `${dir}/pid`;
+    const port = process.env.WOHN_PORT ?? "5180", dir = `${tmpdir()}/wohn-page-${port}`, pidf = `${dir}/pid`, logf = `${dir}/chrome.log`;
+    // (what Chrome said last, its own noise left out: why a page closed, FUN-300)
+    const lastSaid = () => existsSync(logf) ? readFileSync(logf, "utf8").split("\n").filter((l) => l.trim() && !/CVDisplayLink|chrome\/updater|Frame latency is negative|VERBOSE|Crashpad|allocator multiple times|TensorFlow Lite/.test(l)).slice(-4).map((l) => "  " + l.slice(0, 240)).join("\n") : "";
+    const since = (f: string) => existsSync(f) ? Math.round((Date.now() - Number(readFileSync(f, "utf8"))) / 1000) : null;
     const alive = (pid: number) => { try { process.kill(pid, 0); return true; } catch { return false; } };
     const pid = existsSync(pidf) ? Number(readFileSync(pidf, "utf8")) : 0;
+    // The Chrome that holds its profile folder, whatever its process id (FUN-300: Chrome relaunched itself after an update,
+    // with a new id; the pid file named the old one, and each new page handed over to it and exited). Known by its
+    // command line: a browser process (not one of its helpers), headless, on exactly this profile folder. Nothing else
+    // is ever stopped.
+    const profile = `${dir}/profile`;
+    const holders = (): number[] => {
+      const out = Bun.spawnSync(["ps", "-ax", "-o", "pid=,command="]).stdout.toString();
+      return out.split("\n").map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => !!m)
+        .filter(([, , c]) => (` ${c} `).includes(` --user-data-dir=${profile} `) && !/ --type=/.test(` ${c}`) && /--headless|headless[-_]shell/.test(c))
+        .map(([, id]) => Number(id)).filter((id) => id !== process.pid);
+    };
+    /** close the Chrome on its profile, and wait for it to go (5 s, then for good); the ids closed */
+    const closeAll = async (): Promise<number[]> => {
+      const hs = holders();
+      for (const h of hs) { try { process.kill(h, "SIGTERM"); } catch {} }
+      for (let i = 0; i < 50 && hs.some(alive); i++) await Bun.sleep(100);
+      for (const h of hs) if (alive(h)) { try { process.kill(h, "SIGKILL"); } catch {} }
+      return hs;
+    };
     const sub = args[0] && !args[0].startsWith("?") ? args[0] : "start";
-    if (sub === "stop") { if (pid && alive(pid)) { process.kill(pid); console.log("closed the headless page"); } else console.log("no headless page open"); break; }
-    if (sub === "status") { console.log(pid && alive(pid) ? `a headless page is open (pid ${pid})` : "no headless page open"); break; }
-    if (pid && alive(pid)) { console.log(`a headless page is already open (pid ${pid}); wohn page stop closes it`); break; }
+    if (sub === "stop") {
+      const hs = await closeAll();
+      console.log(hs.length ? `closed the headless page (pid ${hs.join(", ")})` : "no headless page open");
+      writeFileSync(pidf, ""); break;                    // (closed on purpose: status doesn't say it closed by itself)
+    }
+    if (sub === "status") {
+      const hs = holders();
+      if (hs.length) { console.log(`a headless page is open (pid ${hs.join(", ")}${hs.includes(pid) ? `, for ${since(`${dir}/started`)} s` : ", not the one wohn page last opened: Chrome may have restarted it"})`); break; }
+      // (one was opened and is gone without wohn page stop: said, with what Chrome said last)
+      const said = pid ? lastSaid() : "", closedf = `${dir}/closed`;
+      if (pid && existsSync(closedf)) { console.log(`no headless page open: ${readFileSync(closedf, "utf8").trim()}`); break; }
+      console.log(pid ? `no headless page open: the last one (pid ${pid}) has closed by itself${said ? `. What Chrome said last (${logf}):\n${said}` : ""}` : "no headless page open");
+      break;
+    }
+    // (one page at a time: the one open is closed first, so they don't pile up)
+    const was = await closeAll();
+    if (was.length) console.log(`closed the headless page that was open (pid ${was.join(", ")}), to open a fresh one`);
     const cache = `${process.env.HOME}/Library/Caches/ms-playwright`;
     const shell = existsSync(cache) ? readdirSync(cache).filter((d) => d.startsWith("chromium_headless_shell-")).sort().reverse()
       .map((d) => `${cache}/${d}/chrome-headless-shell-mac-arm64/chrome-headless-shell`).find((f) => existsSync(f)) : undefined;
@@ -503,14 +539,32 @@ switch (cmd) {
     // (headless: the page knows it's no one's, and reloads itself when Wohn's page changes; a ?query given is kept)
     const q = args.find((x) => x.startsWith("?"))?.slice(1) ?? "";
     const url = `http://127.0.0.1:${port}/?headless=1${q ? "&" + q : ""}`;
+    // (what Chrome says goes to a log beside its pid, so a page that closes can say why: FUN-300)
+    const log = openSync(logf, "w");
     const child = spawn(browser, [...(browser.includes("headless-shell") ? [] : ["--headless=new"]), `--user-data-dir=${dir}/profile`, "--use-angle=metal", "--window-size=1280,800",
       "--no-first-run", "--no-default-browser-check", "--disable-background-timer-throttling", "--disable-renderer-backgrounding", "--disable-backgrounding-occluded-windows", url],
-      { detached: true, stdio: "ignore" });
+      { detached: true, stdio: ["ignore", log, log] });
+    closeSync(log);
+    let ended: string | null = null;
+    child.on("exit", (code, sig) => { ended = sig ? `ended by ${sig}` : `exited with code ${code}`; });
     child.unref();
-    writeFileSync(pidf, String(child.pid));
-    await Bun.sleep(6000);
-    const v = await api("/view");
-    console.log(v.view ? `a headless page of the room is open (pid ${child.pid}): parts build, wohn see works. wohn page stop closes it` : "opened a headless page, but the room hasn't heard from it yet: try wohn view in a moment");
+    writeFileSync(pidf, String(child.pid)); writeFileSync(`${dir}/started`, String(Date.now()));
+    try { (await import("node:fs")).unlinkSync(`${dir}/closed`); } catch {}
+    // (watched while we wait: one that closes is said at once, with why, not taken for one the room hasn't heard yet)
+    const t0 = Date.now();
+    let v: any = null;
+    while (Date.now() - t0 < (Number(process.env.WOHN_PAGE_WAIT_MS) || 12_000) && !ended) {
+      await Bun.sleep(500);
+      if (Date.now() - t0 > 3000 && (v = await api("/view").catch(() => null))?.headless) break;
+    }
+    if (ended) {
+      const said = lastSaid(), other = holders();
+      if (other.length) { console.error(`wohn: the headless page handed over to another Chrome on its profile (pid ${other.join(", ")}) and closed: wohn page stop, then wohn page`); process.exit(1); }
+      console.error(`wohn: the headless page closed by itself after ${Math.round((Date.now() - t0) / 1000)} s (Chrome ${ended})${said ? `. What it said last (${logf}):\n${said}` : `; it said nothing (${logf})`}`);
+      process.exit(1);
+    }
+    console.log(v?.headless ? `a headless page of the room is open (pid ${child.pid}): parts build, wohn see works. wohn page stop closes it`
+      : `Chrome is open (pid ${child.pid}), but the room hasn't heard from its page yet: wohn page status, or wohn view, in a moment`);
     break;
   }
   // ---------- parts as code (FUN-209) ----------
