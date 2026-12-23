@@ -145,7 +145,7 @@ export const api = {
   models: (key: string) => call<{ now: SessionModel | null; can: boolean; models: ModelChoice[] }>(`/models?key=${encodeURIComponent(key)}`),
   setModel: (key: string, id: string, effort?: string) => call<{ ok: boolean; out: string; next?: boolean; restart?: boolean }>("/model", { key, id, ...(effort ? { effort } : {}) }),
   setProject: (key: string, folder: string | null) => call<{ ok: boolean; project: Project | null }>("/project", { key, folder }),
-  start: (name: string, cwd: string) => call<{ ok: boolean; trust?: string; out?: string }>("/new", { name, cwd }),
+  start: (name: string, cwd: string) => call<{ ok: boolean; trust?: string; out?: string; where?: string }>("/new", { name, cwd }),
   dress: (b: Record<string, string>) => call<{ design: Design; bad: string[] }>("/dress", b),
   startMain: () => call<{ ok: boolean; note?: string }>("/main/start", {}),
   /** skip: a background session in a dialog has it put aside first (Esc), so the line isn't taken as its answer */

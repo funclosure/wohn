@@ -464,6 +464,9 @@ function wakeMain() {
 
 // a new background session comes to the tray's edge, for the person to put on the desk themselves (FUN-279: so they
 // know there's a new one, and where it is); with `wohn setup arrivals auto`, straight onto the desk at a free spot (FUN-180)
+/** where a new background session goes, in words: at the tray's edge for the person to place (FUN-279), or with
+ *  `wohn setup arrivals auto`, straight onto the desk */
+const whereNew = () => setupNow().arrivals === "auto" ? "on the desk" : "at the tray's edge, for the person to put on the desk";
 async function onDesk(name: string) {
   const s = sessions.find((x) => x.name === name && x.kind !== "interactive");   // (a background Claude Code session, or Codex on its app-server)
   if (!s || getWorld().placed[s.key] || inMain(s)) return;
@@ -1477,7 +1480,8 @@ const server = Bun.serve<WsData>({
       if (e.kind === "web" && e.url && !fp) return bad(`no free port near ${e.url} for its page`, 409);
       w.runs = { ...(w.runs ?? {}), [e.path]: fp ? `PORT=${fp.port} ${e.run}` : e.run };
       await saveWorld();
-      // 4. a session in its folder, on the desk, to keep the person company (its folder trusted first, in the room)
+      // 4. a session in its folder, to keep the person company (its folder trusted first, in the room): it arrives at the
+      // tray's edge for them to place, or goes on the desk with arrivals auto (FUN-279)
       const there = [...sessions, ...asleep].find((x) => x.cwd === e.path);
       const out: Record<string, unknown> = { ok: true, path: e.path, kind: e.kind, name: there?.name ?? null, ...(fp ? { url: fp.url } : {}), ...(pulled ? { pulled } : {}) };
       if (!there) {
@@ -1485,7 +1489,7 @@ const server = Bun.serve<WsData>({
         let name = e.id; for (let n = 2; taken.has(name); n++) name = `${e.id}-${n}`;
         const prompt = `[Room] The person is trying ${e.name}, from the room's Playground, in this folder. It runs in the Play tab of your window (\`${fp ? `PORT=${fp.port} ` : ""}${e.run}\`${fp ? `; its page: ${fp.url}` : ""}). Read its README, then say hello in two or three short lines: what it is and how to start. Then wait for them.`;
         const r = await startBackground(name, e.path, prompt);
-        if (r.ok) { await poll(); await onDesk(name); }
+        if (r.ok) { await poll(); await onDesk(name); out.where = whereNew(); }
         else if (untrusted(r.out)) {
           const t = await askTrust(name, e.path, prompt, () => publish(true));
           if (!t.ok) return Response.json({ ok: false, out: t.out }, { status: 502 });
@@ -1555,7 +1559,7 @@ const server = Bun.serve<WsData>({
       const agent = typeof b.agent === "string" ? b.agent : undefined;   // (another agent than the default: "codex")
       if (agent && !agents.some((a) => a.id === agent)) return bad(`no agent called ${agent}`);
       const r = await startBackground(b.name, cwd, prompt, undefined, agent);
-      if (r.ok) { await poll(); await onDesk(b.name); return Response.json(r); }
+      if (r.ok) { await poll(); await onDesk(b.name); return Response.json({ ...r, where: whereNew() }); }
       // a folder not trusted yet: ask the person, in the room (FUN-180)
       if (untrusted(r.out)) {
         const t = await askTrust(b.name, cwd, prompt, () => publish(true));
@@ -1584,7 +1588,7 @@ const server = Bun.serve<WsData>({
     if (p === "/api/trust") {
       if (req.method !== "POST") {
         const t = trustState(url.searchParams.get("id") ?? "");
-        return t ? Response.json(t) : bad("no such question", 404);
+        return t ? Response.json({ ...t, where: whereNew() }) : bad("no such question", 404);
       }
       const b = await json(req);
       if (typeof b.id !== "string" || typeof b.yes !== "boolean") return bad("send {id, yes}");
@@ -1592,7 +1596,7 @@ const server = Bun.serve<WsData>({
       const r = await answerTrust(b.id, b.yes, () => publish(true), async (q, ok, out) => {
         if (q.id === mainAsk) { mainAsk = null; mainNote = ok ? null : `The main session didn't start: ${out.slice(0, 300)}`; await poll(); return; }
         if (ok) { await poll(); await onDesk(q.name); }
-        if (!watched(q.id)) await tellMain(ok ? `${q.name} is started in ${q.cwd}, on the desk (they trusted the folder).` : `${q.name} didn't start in ${q.cwd}, though they trusted the folder: ${out}`);
+        if (!watched(q.id)) await tellMain(ok ? `${q.name} is started in ${q.cwd}, ${whereNew()} (they trusted the folder).` : `${q.name} didn't start in ${q.cwd}, though they trusted the folder: ${out}`);
       });
       if (r.ok && !b.yes && t && !watched(b.id)) await tellMain(`They said No to trusting ${t.cwd}, so ${t.name} wasn't started.`);
       return r.ok ? Response.json(r) : bad(r.error ?? "no", 409);

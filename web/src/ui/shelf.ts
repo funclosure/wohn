@@ -110,7 +110,7 @@ function draw(it: ShelfItem) {
       parts.push(list);
     }
   }
-  // a new one there, in the background, on the desk
+  // a new one there, in the background: it arrives at the tray's edge for the person to place (FUN-279)
   const start = el("button", "shelf-btn shelf-new", ss.length ? "Start another here" : "Start a session here"); start.type = "button";
   start.onclick = async () => {
     const base = (it.folder.split("/").filter(Boolean).pop() ?? it.name).replace(/[^\w.-]+/g, "-").slice(0, 30) || "project";
@@ -119,7 +119,7 @@ function draw(it: ShelfItem) {
     start.disabled = true; start.textContent = "Starting…";
     try {
       const r = await api.start(name, it.folder);
-      toast(r.trust ? `${it.name}'s folder isn't trusted yet: answer the slip` : `${name} started, on the desk`);
+      toast(r.trust ? `${it.name}'s folder isn't trusted yet: answer the slip` : r.where === "on the desk" ? `${name} started, on the desk` : `${name} started: it's waiting at the tray`);
     } catch (e) { toast(`Couldn't start it: ${(e as Error).message}`); }
     start.disabled = false; start.textContent = ss.length ? "Start another here" : "Start a session here";
   };

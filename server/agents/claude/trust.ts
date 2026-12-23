@@ -5,7 +5,8 @@
 // runs `claude` in the folder in a terminal of its own (server/screen.ts reads it), waits for the trust question, and
 // the room shows it as a slip: which session, which folder, Yes or No. Only the person's tap answers it, never Wohn.
 // On Yes, Wohn picks "Yes, I trust this folder" on that screen, waits until Claude Code has it noted, lets that `claude`
-// go, and starts the background session as `wohn new` asked; main.ts then puts it on the desk. On No, it picks
+// go, and starts the background session as `wohn new` asked; main.ts then has it arrive at the tray's edge (or puts it on
+// the desk, with arrivals auto). On No, it picks
 // "No, exit" and nothing starts.
 //
 // The question, as Claude Code 2.1.310 draws it (as an earlier hub app's tests have it):

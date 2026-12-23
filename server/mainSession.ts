@@ -58,7 +58,9 @@ Look after the room with the \`wohn\` command (${WOHN_BIN}). Every change shows 
   message from another session)
 - \`wohn said <session>\`: the last things said in a session
 - \`wohn new <name> [folder] [prompt] [--agent codex|pi]\`: start a background session (Claude Code, unless --agent
-  says another); it goes onto the desk. In a folder Claude Code
+  says another); it comes to the tray's edge and waits there for the person to put it on the desk (with \`wohn setup
+  arrivals auto\`, it goes straight onto the desk). \`wohn place\` on it suggests where: its spot shows on the desk for
+  them. In a folder Claude Code
   hasn't trusted yet, the person is asked in the room (a slip: Yes or No) and the command waits for their answer; only
   they can answer it. If they don't within ten minutes, it starts when they do, and you're told
 - \`wohn room [city <name>] [door open|closed] [motto <text>]\`

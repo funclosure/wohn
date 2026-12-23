@@ -248,7 +248,7 @@ switch (cmd) {
     if (!name || (at >= 0 && !agent)) usage();
     // (from inside a session: it's this one's child, FUN-229)
     const r = await api("/new", { name, cwd, prompt: prompt.join(" ") || undefined, ...(agent ? { agent } : {}), session: ME, pid: Number(process.env.CLAUDE_PID) || undefined });
-    if (!r.trust) { console.log(r.out || "started"); break; }
+    if (!r.trust) { console.log(`${r.out || "started"}${r.where ? `: ${r.where}` : ""}`); break; }
     // a folder Claude Code hasn't trusted yet: the question waits in the room as a slip; only the person answers it
     // (FUN-180). Wait for it, ten minutes at most; after that it still starts when they answer, and the main session hears.
     console.log(`${r.out}. Waiting for their answer…`);
@@ -256,7 +256,7 @@ switch (cmd) {
       await Bun.sleep(2000);
       const t = await api(`/trust?id=${r.trust}`);
       if (t.state === "asking" || t.state === "starting") continue;
-      if (t.state === "started") console.log(`trusted, and ${name} is started, on the desk`);
+      if (t.state === "started") console.log(`trusted, and ${name} is started: ${t.where ?? "in the room"}`);
       else if (t.state === "declined") console.log(`they said No: ${name} wasn't started`);
       else { console.error(`wohn: ${t.out}`); process.exit(1); }
       process.exit(0);
@@ -613,7 +613,7 @@ switch (cmd) {
     const r = await fetch(`${base}/playground/try`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ id: args[0], ...(di > 0 ? { dir: args[di + 1] } : {}) }) }).then((x) => x.json());
     if (r.missing) { console.error(`It needs:\n${r.missing.map((m: any) => `  ✗ ${m.what}${m.how ? `: ${m.how}` : ""}`).join("\n")}`); process.exit(1); }
     if (!r.ok) { console.error(`wohn: ${r.error ?? r.out ?? "it didn't start"}`); process.exit(1); }
-    console.log(r.trust ? `${r.path}: waiting for the person to trust the folder (a slip in the room); then ${r.name} starts there` : `${r.name ?? "its session"} is on the desk, in ${r.path}; it plays in its window's Play tab`);
+    console.log(r.trust ? `${r.path}: waiting for the person to trust the folder (a slip in the room); then ${r.name} starts there` : `${r.name ?? "its session"} is ${r.where ? `started, ${r.where}` : "there"}, in ${r.path}; it plays in its window's Play tab`);
     if (r.url) console.log(`its page, once it's running: ${r.url} (a slip in the room opens it)`);
     if (r.pulled) console.log(`its copy was ${r.pulled}`);
     break;

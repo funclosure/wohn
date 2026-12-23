@@ -1,7 +1,8 @@
 // Trusting a folder from a slip (FUN-180): a session is to start in a folder Claude Code hasn't trusted yet, and the
 // question Claude Code asks there (server/trust.ts reads it off a `claude` Wohn runs out of sight) waits here, in the
 // stack at the bottom left, open: which session, which folder, Yes or No. Only your tap answers it. After Yes the
-// session starts and goes onto the desk; after No nothing starts.
+// session starts and comes to the tray's edge for you to place (FUN-279; on the desk with arrivals auto); after No
+// nothing starts.
 //
 // URL switch for screenshots: ?trust=demo shows a made-up one.
 import { api, type Trust } from "../api.ts";
