@@ -8,6 +8,8 @@
 //   dedicated tray window?"): a tap on the tray, or its tag, opens ⌘K with a "Tray" chip in the field; only what's in
 //   the tray, the last busy first, no topics. "tray " or "in:tray" typed enters it; ⌫ on an empty field leaves it.
 //   A row dragged onto the desk lands where it's dropped (main.ts).
+// - The board's tickets (FUN-295): a ticket's number ("293", "FUN-293") or a few of its words finds it, under the
+//   sessions, with its column. ↵ opens its card over the room, as a tap on the board does; ⌘↵ opens it in its tracker.
 import { api, type Session, type Topic, type PlayEntry } from "../api.ts";
 import { sortedTopics, sessionOfTopic, whoChip, projectOfTopic, topicHooks, closeTopicB, setTopicState } from "./topics.ts";
 import { projIcon } from "./projicon.ts";
@@ -16,6 +18,9 @@ import { el, needsYou, state, toast } from "./common.ts";
 import { openSession } from "./window.ts";
 import { colorOf } from "../scene/look.ts";
 import { nest, unfold } from "./family.ts";
+import { findCards } from "../findcards.ts";
+import { openCard, colOf, trackerName } from "./board.ts";
+import type { Card } from "../api.ts";
 import "./jump.css";
 
 // ---------- ⌥: a number on each block ----------
@@ -60,7 +65,7 @@ function setScope(to: "tray" | null) {
   pal.setAttribute("aria-label", to ? "The tray" : "Go to a session");
 }
 const rows = el("div", "jump-rows"); rows.setAttribute("role", "listbox");
-const foot = el("div", "jump-foot", "↑↓ to choose · ↵ opens · ⇧↵ to the desk · Esc closes");
+const foot = el("div", "jump-foot");
 pal.append(field, rows, foot);
 document.body.append(pal);
 
@@ -69,7 +74,8 @@ document.body.append(pal);
 type Item = { s: Session; t?: undefined; more?: undefined; c?: undefined; depth?: number } | { t: Topic; s?: undefined; more?: undefined; c?: undefined }
   | { more: number; of: string; depth: number; s?: undefined; t?: undefined; c?: undefined }
   | { c: Topic; s?: undefined; t?: undefined; more?: undefined }
-  | { p: PlayEntry; s?: undefined; t?: undefined; more?: undefined; c?: undefined };   // (a thing to try, from the Playground: FUN-262)
+  | { p: PlayEntry; s?: undefined; t?: undefined; more?: undefined; c?: undefined }
+  | { k: Card; s?: undefined; t?: undefined; more?: undefined; c?: undefined };          // (a ticket on the board: FUN-295)   // (a thing to try, from the Playground: FUN-262)
 // (closed topics, FUN-252: found as you type, under Closed, and opened again; fetched each time ⌘K opens)
 let closed: Topic[] = [];
 const fetchClosed = () => api.allTopics().then((r) => { closed = r.topics.filter((t) => t.state === "done"); if (jumpOpen()) draw(); }, () => {});
@@ -176,12 +182,14 @@ function draw() {
   // (the Playground's things not tried yet, after the rest: found as you type, all of them when nothing is: FUN-262)
   const ps: Item[] = tray ? [] : (state.room?.playground?.entries ?? []).filter((e) => !e.tried)
     .filter((e) => !q || `${e.name} ${e.about} ${e.id}`.toLowerCase().includes(q)).slice(0, 6).map((p) => ({ p }));
-  shown = [...ts, ...nested, ...cs, ...ps];
+  // (the board's tickets, under the sessions, only as you type: FUN-295)
+  const ks: Item[] = q && !tray ? findCards(state.room?.board?.cards ?? [], q).map((k) => ({ k })) : [];
+  shown = [...ts, ...nested, ...ks, ...cs, ...ps];
   sel = Math.max(0, Math.min(sel, shown.length - 1));
   if (!shown.length) {
     rows.replaceChildren(el("div", "jump-none", tray ? (q ? `Nothing in the tray called "${input.value.trim()}".` : "Nothing in the tray: every session is on the desk.")
-      : q ? `No session or topic called "${input.value.trim()}".` : "No sessions."));
-    return;
+      : q ? `No session, topic or ticket called "${input.value.trim()}".` : "No sessions."));
+    footFor(); return;
   }
   const out: HTMLElement[] = [];
   if (ts.length) out.push(el("div", "jump-grp", "Topics"));
@@ -222,11 +230,36 @@ function draw() {
     }
     return r;
   }));
+  if (ks.length) out.push(el("div", "jump-grp", "On the board"));
+  ks.forEach((x, j) => out.push(cardRowEl((x as { k: Card }).k, ts.length + nested.length + j)));
   if (cs.length) out.push(el("div", "jump-grp", "Closed"));
-  cs.forEach((x, j) => out.push(closedRowEl(x.c!, ts.length + nested.length + j)));
+  cs.forEach((x, j) => out.push(closedRowEl(x.c!, ts.length + nested.length + ks.length + j)));
   if (ps.length) out.push(el("div", "jump-grp", "Playground · things to try"));
-  ps.forEach((x, j) => out.push(playRowEl((x as { p: PlayEntry }).p, ts.length + nested.length + cs.length + j)));
+  ps.forEach((x, j) => out.push(playRowEl((x as { p: PlayEntry }).p, ts.length + nested.length + ks.length + cs.length + j)));
   rows.replaceChildren(...out);
+  footFor();
+}
+/** a ticket on the board (FUN-295): its id, its title, its column; a tap or ↵ opens its card over the room */
+function cardRowEl(c: Card, i: number) {
+  const r = el("div", "jump-row jump-card" + (i === sel ? " on" : "")); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(i === sel));
+  const words = el("span", "jump-words"), title = el("b", "");
+  title.append(el("span", "jump-card-id", c.id), " ", c.title);
+  words.append(title);
+  const col = colOf(c);
+  r.append(el("span", "jump-dot jump-card-dot"), words, el("span", `jump-st jump-col b-${col.replace(/\s/g, "").toLowerCase()}`, col));
+  r.onmouseenter = () => { if (sel !== i) { sel = i; mark(); } };
+  r.onclick = (e) => { if ((e.metaKey || e.ctrlKey) && c.url) goTracker(c); else goCard(c); };
+  return r;
+}
+function goCard(c: Card) { toggleJump(false); openCard(c); }
+function goTracker(c: Card) { if (!c.url) return; toggleJump(false); window.open(c.url, "_blank", "noopener"); }
+/** the foot says what ↵ does for the row chosen: a ticket's, or a session's */
+const FOOT = "↑↓ to choose · ↵ opens · ⇧↵ to the desk · Esc closes";
+function footFor() {
+  const it = shown[sel];
+  const k = it && "k" in it ? it.k : undefined;
+  const name = trackerName(), where = name === "the main session" ? "its page" : name;
+  foot.textContent = k ? `↑↓ to choose · ↵ opens its card${k.url ? ` · ⌘↵ opens it in ${where}` : ""} · Esc closes` : FOOT;
 }
 /** a thing to try (FUN-262): its name and what it is; a tap or ↵ takes it off the shelf's Playground row, its card by it */
 function playRowEl(p: PlayEntry, i: number) {
@@ -246,6 +279,7 @@ function mark() {
   const rs = [...rows.querySelectorAll<HTMLElement>(".jump-row")];
   rs.forEach((r, i) => { r.classList.toggle("on", i === sel); r.setAttribute("aria-selected", String(i === sel)); });
   rs[sel]?.scrollIntoView({ block: "nearest" });
+  footFor();
 }
 async function go(s: Session, toDesk: boolean) {
   toggleJump(false);
@@ -259,6 +293,12 @@ input.oninput = () => {
   sel = 0; draw();
 };
 input.onkeydown = (e) => {
+  // (⌘↵ on a ticket: it in its tracker, FUN-295)
+  if ((e.metaKey || e.ctrlKey) && e.key === "Enter" && !e.isComposing) {
+    const it = shown[sel];
+    if (it && "k" in it && it.k) { e.preventDefault(); if (it.k.url) goTracker(it.k); else goCard(it.k); }
+    return;
+  }
   if (e.metaKey || e.ctrlKey) return;                     // (⌘K again: main.ts closes it)
   if (e.key === "Backspace" && scope && !input.value && input.selectionStart === 0) { e.preventDefault(); setScope(null); sel = 0; draw(); return; }
   if (e.key === "ArrowDown" || e.key === "ArrowUp") {
@@ -266,7 +306,7 @@ input.onkeydown = (e) => {
     if (shown.length) { sel = (sel + (e.key === "ArrowDown" ? 1 : -1) + shown.length) % shown.length; mark(); }
   } else if (e.key === "Enter" && !e.isComposing) {
     e.preventDefault();
-    const it = shown[sel]; if (it && "p" in it && it.p) goPlay(it.p); else if (it?.t) goTopic(it.t); else if (it?.c) void reopen(it.c); else if (it?.s) go(it.s, e.shiftKey); else if (it?.more) { unfold(it.of); draw(); }
+    const it = shown[sel]; if (it && "k" in it && it.k) goCard(it.k); else if (it && "p" in it && it.p) goPlay(it.p); else if (it?.t) goTopic(it.t); else if (it?.c) void reopen(it.c); else if (it?.s) go(it.s, e.shiftKey); else if (it?.more) { unfold(it.of); draw(); }
   } else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); toggleJump(false); }
 };
 // a click outside it puts it away

@@ -169,7 +169,7 @@ const KEY_GROUPS: [string, KeyRow[]][] = [
   ["Sessions", [
     [["⌥"], "hold: more about everything"],
     [["⌥1–9"], "open a block", "hold ⌥: each block shows its number"],
-    [["⌘K"], "find any session", "tap the tray for just the tray · ⇧↵ to the desk"],
+    [["⌘K"], "find any session, or a ticket on the board", "tap the tray for just the tray · ⇧↵ to the desk · ⌘↵ a ticket in its tracker"],
     [["F"], "the chat, full screen"],
     [["⌃`"], "conversation / terminal", "in a session's window"],
   ]],

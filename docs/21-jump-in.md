@@ -18,3 +18,19 @@ all three, "bra" found bravo-site, Shift+Enter opened it and put it on the desk;
 Esc closed only the list.
 
 Code: `web/src/ui/jump.ts`, `jump.css`; the keys in `web/src/main.ts`.
+
+## Tickets on the board, too (FUN-295, 2026-12-23)
+
+Agreed with the person as the best way into their tickets from the room. As you type, ⌘K also finds the board's tickets,
+under the sessions, in a group "On the board": each with its id, its title and its column, in the board's colours.
+
+- **What finds one:** its number ("293", "#293") or its id ("FUN-293", any case); the exact number before numbers it
+  begins ("29" shows 29, then 293). Or a few of its words, two letters or more, all in its title; a title that begins
+  with them comes first. Not its id's letters: "fun" would find every ticket.
+- **Which:** only the cards the board has; those not done before the done ones, the newest first; six at most.
+- **↵** opens its card over the room, as a tap on the board does (Esc steps back to the board, then to the room).
+  **⌘↵** opens it in its tracker, in a new tab; with no address, its card. The foot says so when a ticket is chosen.
+- **Sessions stay first,** and nothing typed shows no tickets, so nothing done before is slower or moved.
+
+Code: `web/src/findcards.ts` (the matching, `test/find-cards.test.ts`), `web/src/ui/jump.ts`, `openCard` in
+`web/src/ui/board.ts`.

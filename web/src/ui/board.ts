@@ -35,6 +35,10 @@ document.body.append(scrim, card);
 
 export const boardOpen = () => !card.hidden;
 export function openBoard() { card.hidden = scrim.hidden = false; renderBoard(); }
+/** one card up close over the board, as a tap on it there does (FUN-295: ⌘K finds it) */
+export function openCard(c: Card) { openBoard(); showCard(c); }
+/** where the board's cards are from, by name (FUN-295: "⌘↵ opens it in …") */
+export const trackerName = () => whereFrom().name;
 /** O, with the board up: where its cards are from, in a new tab (false: it has no address) */
 export function openTracker(): boolean {
   const u = whereFrom().url;
@@ -54,7 +58,7 @@ big.hidden = true; big.append(paper);
 big.onclick = (e) => { if (e.target === big) showCard(null); };
 card.append(big);
 let openId: string | null = null;
-const colOf = (c: Card) => COLUMNS.find((_, i) => columns([c])[i].length) ?? c.status;
+export const colOf = (c: Card) => COLUMNS.find((_, i) => columns([c])[i].length) ?? c.status;
 const cls = (name: string) => `b-${name.replace(/\s/g, "").toLowerCase()}`;
 /** Linear's own tags in a description, as words: <issue … label="FUN-165" href="…"/> its label, a link; others, their label */
 function linearTags(s: string) {

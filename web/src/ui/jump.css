@@ -52,3 +52,9 @@
 
 /* a thing to try, from the Playground (FUN-262) */
 .jump-play-dot { background: transparent !important; box-shadow: inset 0 0 0 1.5px var(--w-lamp); }
+
+/* a ticket on the board, under the sessions (FUN-295): its id quiet before its title, its column in the board's colour */
+.jump-card-dot { border-radius: 2px; background: #fbefc4; box-shadow: inset 0 0 0 1px rgba(0, 0, 0, 0.14); }
+.jump-card-id { font-weight: 600; font-variant-numeric: tabular-nums; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 60%, transparent)); }
+.jump-st.jump-col { padding: 2px 7px; border-radius: 6px; font-weight: 600; color: rgba(35, 28, 21, 0.82); }
+.jump-st.jump-col.b-todo { background: #f4f0e8; box-shadow: inset 0 0 0 1px rgba(35, 28, 21, 0.1); }
