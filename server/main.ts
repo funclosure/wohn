@@ -941,6 +941,21 @@ setInterval(() => {
   // (noted beside its pid file, so wohn page status says the room closed it, not that it closed by itself)
   if (ids.length) try { writeFileSync(`${tmpdir()}/wohn-page-${port}/closed`, `the room closed it: ${why}\n`); } catch {}
 }, Math.min(60_000, HEADLESS_IDLE_MS));
+// ---------- the built page, sent compressed, and kept by the browser where it can be (FUN-304) ----------
+// Its code is 1.66 MB, 0.49 MB with gzip: compressed once per file and version (kept here), sent to any browser that
+// takes gzip. A file with a hash in its name (assets/index-B2AKHKBr.css) never changes, so it's kept for good; the
+// rest (index.html, the icons) is asked again each time, so a new build is seen at once.
+const zipped = new Map<string, { at: number; bytes: Uint8Array }>();
+const ZIPPABLE = /\.(js|css|html|svg|json|txt|map)$/;
+async function built(f: ReturnType<typeof Bun.file>, path: string, req: Request): Promise<Response> {
+  const hashed = /^\/assets\/.+-[\w-]{8,}\.\w+$/.test(path);
+  const headers: Record<string, string> = { "content-type": f.type, "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" };
+  if (!ZIPPABLE.test(path) || !/\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) return new Response(f, { headers });
+  const at = f.lastModified, kept = zipped.get(path);
+  let bytes = kept?.at === at ? kept.bytes : null;
+  if (!bytes) { bytes = Bun.gzipSync(new Uint8Array(await f.arrayBuffer()), { level: 6 }); zipped.set(path, { at, bytes }); }
+  return new Response(bytes, { headers: { ...headers, "content-encoding": "gzip", vary: "accept-encoding" } });
+}
 const asked = new Map<string, (r: { data: string; view: any }) => void>();
 /** a picture of what the person sees; or, given a part (FUN-210: `wohn see sofa`), that part framed close, by a page
  *  no one's at (wohn page's) when there's one, so the person's own view isn't touched */
@@ -1746,8 +1761,8 @@ const server = Bun.serve<WsData>({
       return (await idx.exists()) ? new Response(idx, { headers: { "cache-control": "no-cache" } }) : new Response("Nothing to try right now.", { status: 404 });
     }
     const file = Bun.file(dist + (p === "/" ? "/index.html" : p));
-    if (!p.includes("..") && (await file.exists())) return new Response(file);
-    return new Response(Bun.file(dist + "/index.html"));
+    if (!p.includes("..") && (await file.exists())) return built(file, p === "/" ? "/index.html" : p, req);
+    return built(Bun.file(dist + "/index.html"), "/index.html", req);
   },
   websocket: {
     open(ws) {

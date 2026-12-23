@@ -27,6 +27,7 @@ import { stepClock } from "./scene/clock.ts";
 import { stepOcclusion } from "./scene/occlude.ts";
 import { render as renderMenu, stepMenu, stillAgain, toggleMenu, menuOpen, toggleKeys, keysOpen } from "./ui/menu.ts";
 import { api, onRoom, type Room } from "./api.ts";
+import { roomArrived, afterFrame, bootSay } from "./ui/still.ts";
 import { stepSight, afterRender } from "./sight.ts";
 import { $, chips, state, toast, typingInField } from "./ui/common.ts";
 import { openSession, closeWindow, refreshWindow, windowOpen } from "./ui/window.ts";
@@ -115,9 +116,12 @@ function showMainNote(r: Room) {
   noteEl.classList.add("on");
 }
 let first = true;
+// (the room's first data brings its city and sky: its light set at once, not eased in, before the cover over the
+// loading page lifts; later changes ease: FUN-304)
+let skyAtOnce = false;
 const problemsSaid = new Set<string>();
 onRoom((r: Room) => {
-  state.room = r;
+  state.room = r; roomArrived();            // (the next frame drawn has the room in it: the cover over it fades, FUN-304)
   // (what went wrong with an agent, as the server found it: a Pi relay left without its Pi…; each said once)
   for (const p of r.problems ?? []) if (!problemsSaid.has(p)) { problemsSaid.add(p); toast(p); }
   sync(r.sessions);
@@ -125,7 +129,7 @@ onRoom((r: Room) => {
   const c = roomCity(r.room.city, r.room.place), m = r.room.sky ?? "now";
   // (a name the hand-picked list hasn't: look among the world's, once)
   if (!c && r.room.city && !askedWorld) { askedWorld = true; loadWorld().then(() => { const w = roomCity(r.room.city, r.room.place); if (w) { city = w; renderCities(); } }, () => {}); }
-  if ((c && c.id !== city.id) || m !== mode) { if (c) city = c; mode = m; renderCities(); }
+  if ((c && c.id !== city.id) || m !== mode) { if (c) city = c; mode = m; renderCities(); if (first) skyAtOnce = true; }
   setDoor(r.room.door !== "closed", first);
   setMotto(r.room.motto);
   if (!lookPending()) { setLook(r.me?.look ?? {}); if (looksOpen()) renderLooks(); }
@@ -152,7 +156,7 @@ onRoom((r: Room) => {
     if (q.get("dress")) toggleDress(true);          // (?dress=1: dressing the room)
   }
 }, (down) => {
-  if (down) { noteEl.textContent = "Wohn's server isn't answering: start it with bun run start, in the wohn folder."; noteEl.classList.add("on"); }
+  if (down) { noteEl.textContent = "Wohn's server isn't answering: start it with bun run start, in the wohn folder."; noteEl.classList.add("on"); bootSay(noteEl.textContent); }
 });
 
 // ---------- pointing: turn the view, move a block, or tap ----------
@@ -403,7 +407,7 @@ function frame(now: number) {
   const dt = Math.min(0.1, Math.max(0, now - last) / 1000); last = now;
   const ms = Date.now() + offsetH * 3600e3;
   const sky = skyLight(mode === "day" ? DAY : mode === "evening" ? EVENING : horizonAt(ms, city));
-  applySky(sky, dt * 1.6);
+  applySky(sky, skyAtOnce ? 0 : dt * 1.6); skyAtOnce = false;
   stepClock(city.name, city.tz, ms);
   if ((sky.night > 0.5) !== night) {
     night = sky.night > 0.5; renderCities();
@@ -414,7 +418,7 @@ function frame(now: number) {
   // (nothing between the camera and you: your head, your chest, what the view looks at; FUN-173)
   headTop(seeHead); seeHead.y -= 0.17; seeChest.copy(seeHead).setY(seeHead.y - 0.32);
   stepOcclusion(dt, view === "second", [seeHead, seeChest, viewAim()]);
-  renderer.render(scene, camera); stepDress(); stepMenu(); stepHistory(); afterRender(); placeTags(); stepSight(now);
+  renderer.render(scene, camera); afterFrame(night); stepDress(); stepMenu(); stepHistory(); afterRender(); placeTags(); stepSight(now);
   // your line over your head, in second person (in first person you're the eye: it stays over where you type)
   if (view === "second") {
     const p = headTop(hv).project(camera);
