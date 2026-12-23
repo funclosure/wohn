@@ -113,6 +113,18 @@ warmer and the hair darker.
   Pictures can be pasted or dropped, and drafts are kept per session.
 - The session's window has the same chat. F or ⤢ switches to full
   screen; Esc closes.
+- On a phone (560 px wide or less, FUN-301), its header takes two rows. The
+  first holds its block, its name and close. The name is cut with … only when
+  it must. "+ Project" shows whole; a project's name shortens with … first,
+  and is never cut through a letter. The second holds the
+  tabs and then stop, the tray and full screen. The open tab shows its word,
+  the others only their icons. Close is 40 px, the other buttons 34 to 36.
+  Full screen on a phone is the window alone, without the sessions list, so
+  neither squeezes the other. There the slips (what's shown, what others ask)
+  never cover the message box: they sit on one line just above it, the newest
+  only, with "+3" to open the rest and "Fewer" to fold them again. A
+  desk-sized window is as it was. Before, the
+  tabs lay over the name and pushed close off the window's edge.
 
 **The `/` talk:**
 - It works as before: the main session by default; tap a block or type

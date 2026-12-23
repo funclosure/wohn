@@ -301,6 +301,44 @@ export function placeSlips() {
   host.hidden = !host.querySelector(".ask:not([hidden]):not(.here)");
 }
 addEventListener("wohn:window", () => placeSlips());
+
+// ---------- full screen on a phone (FUN-301): never over the message box ----------
+// No sessions list there to stand in, so the slips (what's shown, what others ask) would cover the box and the person
+// couldn't type. There they sit on one line just above the box: the newest (nearest the foot) only, and "+3" to open
+// the rest; "Fewer" folds them again.
+const narrow = matchMedia("(max-width: 560px)");
+const tuckB = el("button", "ask-tuck");
+tuckB.type = "button";
+tuckB.onclick = () => { host.classList.toggle("all"); tuck(); };
+host.append(tuckB);
+let footSeen: Element | null = null;
+const footSize = new ResizeObserver(() => tuckSoon());
+function tuck() {
+  const full = !!document.querySelector("#win.w.open.full"), on = narrow.matches && full;
+  const items = [...host.children].filter((n): n is HTMLElement => n instanceof HTMLElement && n.classList.contains("ask")
+    && !n.hidden && !n.classList.contains("here") && !n.classList.contains("going"))
+    .sort((a, b) => Number(a.style.order || 0) - Number(b.style.order || 0));
+  const all = host.classList.contains("all"), folding = on && items.length > 1;
+  items.forEach((n, i) => n.classList.toggle("tucked", folding && !all && i < items.length - 1));
+  host.classList.toggle("tucking", on);
+  host.classList.toggle("folded", folding && !all);
+  if (tuckB.hidden !== !folding) tuckB.hidden = !folding;
+  const label = all ? "Fewer" : `+${items.length - 1}`;
+  if (tuckB.textContent !== label) { tuckB.textContent = label; tuckB.title = all ? "Fold them again" : `${items.length - 1} more`; }
+  // (just above the box, however tall it grows)
+  const foot = on ? document.querySelector("#win.w.open .c-foot") : null;
+  if (foot !== footSeen) { if (footSeen) footSize.unobserve(footSeen); if (foot) footSize.observe(foot); footSeen = foot; }
+  const bottom = foot ? `${Math.round(innerHeight - foot.getBoundingClientRect().top + 6)}px` : "";
+  if (host.style.bottom !== bottom) host.style.bottom = bottom;
+  if (!on && all) host.classList.remove("all");
+}
+// (once a frame at most; it writes only what changed, so what it writes doesn't set it going again)
+let tuckAsked = false;
+const tuckSoon = () => { if (tuckAsked) return; tuckAsked = true; requestAnimationFrame(() => { tuckAsked = false; tuck(); }); };
+new MutationObserver(tuckSoon).observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "style", "class"] });
+narrow.addEventListener("change", tuckSoon);
+addEventListener("resize", tuckSoon);
+addEventListener("wohn:window", tuckSoon);
 // a tap on another session's question in the full-screen sidebar: to its thread, where it's answered
 host.addEventListener("click", (e) => {
   const ws = windowShows();

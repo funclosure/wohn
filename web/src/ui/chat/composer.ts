@@ -238,7 +238,7 @@ export class Composer {
       const x = el("button", "c-readd-x"); x.innerHTML = ICON.close; x.title = "Done"; x.ariaLabel = "Done";
       x.onmousedown = (e) => e.preventDefault();
       x.onclick = () => { if (this.key) inPrompt.delete(this.key); this.drawReadd(); };
-      this.promptEl.replaceChildren(el("span", "c-readd-t", "It's still in the session's own prompt too. Sent unchanged, it goes from there; changed, clear its prompt in its terminal first"), x);
+      this.promptEl.replaceChildren(el("span", "c-readd-t", "These words are also in the session's own typing box. Send them as they are, or clear that box in Terminal first."), x);
     } else this.promptEl.replaceChildren();
     const names = this.key ? readd.get(this.key) : undefined;
     this.readdEl.hidden = !names?.length;

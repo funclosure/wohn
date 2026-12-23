@@ -794,7 +794,7 @@ const stillInPrompt = (why?: string) => /still in its prompt/i.test(why ?? "");
 function takeBackX(why: string | undefined, then: () => void): HTMLButtonElement {
   const x = el("button", "c-out-x");
   x.innerHTML = ICON.close;
-  x.title = stillInPrompt(why) ? "Take it back into the message box (it's still in the session's own prompt too)" : "Take it back into the message box";
+  x.title = stillInPrompt(why) ? "Take it back into the message box (these words are also in the session's own typing box)" : "Take it back into the message box";
   x.ariaLabel = x.title;
   x.onclick = then;
   return x;
