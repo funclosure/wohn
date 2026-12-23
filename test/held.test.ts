@@ -53,7 +53,7 @@ async function serve<T>(sc: Scratch, f: (api: (p: string, body?: unknown) => Pro
   const proc = Bun.spawn(["bun", "run", join(here, "../server/main.ts")], {
     env: { ...process.env, HOME: join(d, "home"), WOHN_HOME: sc.home, WOHN_KEPT: join(d, "kept"), CLAUDE_CONFIG_DIR: join(d, "cc"), CODEX_HOME: join(d, "codex"),
       PI_CODING_AGENT_DIR: join(d, "pi"), PI_OFFLINE: "1", WOHN_CLAUDE: join(d, "claude"), WOHN_REX_BIN: "/usr/bin/false", WOHN_HERDR_BIN: "/usr/bin/false",
-      WOHN_DIST: join(d, "dist"), WOHN_PORT: String(port), USER: "you", WOHN_DRAW_MS: "2500",
+      WOHN_DIST: join(d, "dist"), WOHN_PORT: String(port), USER: "you", WOHN_DRAW_MS: "2500", WOHN_SHOW_MS: "3000", WOHN_TAKE_MS: "3000",
       FAKE_SCREEN: join(here, "fixtures/claude/screens/none.txt"), FAKE_SUBMITTED: join(d, "submitted"), ...sc.env },
     stdout: Bun.file(join(d, "server.log")), stderr: Bun.file(join(d, "server.err")),
   });
@@ -116,7 +116,7 @@ test("it wakes, but the line doesn't go in: not sent, with why, and not typed ag
     const h = await heldWhen(api, (h) => h[0]?.state === "failed", 60_000);
     expect(h[0]).toMatchObject({ id: r.held, text: "after you woke", state: "failed" });
     expect(h[0].why).toMatch(/couldn't reach it/);
-    await Bun.sleep(4000);
+    await Bun.sleep(3500);                                              // (two rounds of the room's loop, every 1.5 s)
     expect((await api("room")).held?.[0]?.state).toBe("failed");      // (still: never tried again by itself)
   });
   expect(sc.submitted()).toEqual([]);
@@ -138,6 +138,6 @@ test("a restart while words are held: they go in once it's up, once; one that wa
   });
   expect(sc.submitted()).toEqual(["still held"]);
   // (and once more: nothing typed twice)
-  await serve(sc, async (api) => { await Bun.sleep(5000); expect((await api("room")).held?.map((x: any) => x.id)).toEqual(["hgoing"]); });
+  await serve(sc, async (api) => { await Bun.sleep(3500); expect((await api("room")).held?.map((x: any) => x.id)).toEqual(["hgoing"]); });
   expect(sc.submitted()).toEqual(["still held"]);
 }, 150_000);

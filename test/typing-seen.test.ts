@@ -9,7 +9,9 @@ const here = import.meta.dir, screens = `${here}/fixtures/claude/screens`;
 function run(args: string[], env: Record<string, string>, screen = "none") {
   const dir = mkdtempSync(`${tmpdir()}/wohn-typing-`), sub = `${dir}/submitted`, ans = `${dir}/answered`;
   const p = Bun.spawnSync(["bun", `${here}/attach-run.ts`, ...args], {
-    env: { ...process.env, WOHN_CLAUDE: `${here}/fake-claude.ts`, FAKE_SCREEN: `${screens}/${screen}.txt`, FAKE_SUBMITTED: sub, FAKE_ANSWERED: ans, ...env },
+    // (the waits for a line to show and to be taken: 4 s, not 10, so a test that waits one out doesn't take long; a line
+    // that does show is seen at once, whatever the wait)
+    env: { ...process.env, WOHN_SHOW_MS: "4000", WOHN_TAKE_MS: "4000", WOHN_CLAUDE: `${here}/fake-claude.ts`, FAKE_SCREEN: `${screens}/${screen}.txt`, FAKE_SUBMITTED: sub, FAKE_ANSWERED: ans, ...env },
     stdout: "pipe", stderr: "pipe",
   });
   const lines = (f: string) => existsSync(f) ? readFileSync(f, "utf8").split("\n").filter(Boolean).map((l) => JSON.parse(l)) : [];
@@ -22,8 +24,8 @@ test("on time: typed, and taken once", () => {
   expect(r.submitted).toEqual(["hello there"]);
 }, 30000);
 
-test("its screen comes up 6 s late: it waits, then types", () => {
-  const r = run(["say", "late hello"], { FAKE_LATE_MS: "6000" });
+test("its screen comes up 2.5 s late (later than the 1.5 s it used to wait): it waits, then types", () => {
+  const r = run(["say", "late hello"], { FAKE_LATE_MS: "2500" });
   expect(r.out).toBe("typed");
   expect(r.submitted).toEqual(["late hello"]);
 }, 40000);

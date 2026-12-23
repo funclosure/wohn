@@ -27,7 +27,8 @@ async function typeOnce(id: string, text: string, pictures: string[]) {
 // A prompt drawn in a way not known here (the next Claude Code, say) doesn't stop every line: once its screen has stopped
 // changing, with no question and no list of choices on it, the line is typed, and goes on only if it shows up on the
 // screen (start and end); Enter, then the screen seen to change. The log says its prompt wasn't recognised.
-export const DRAW_MS = Number(process.env.WOHN_DRAW_MS) || 15_000, SHOW_MS = 10_000, TAKE_MS = 10_000, STILL_MS = 1500;   // (WOHN_DRAW_MS: shorter, for a test)
+export const DRAW_MS = Number(process.env.WOHN_DRAW_MS) || 15_000, SHOW_MS = Number(process.env.WOHN_SHOW_MS) || 10_000,
+  TAKE_MS = Number(process.env.WOHN_TAKE_MS) || 10_000, STILL_MS = 1500;   // (WOHN_DRAW_MS, _SHOW_MS, _TAKE_MS: shorter, for a test)
 const ASKING = "it's asking you something on its screen now: answer it, or skip it and send";
 type AttachPane = ReturnType<typeof openAttach>;
 /** its screen read again and again (every 60 ms) until `f` says something, or `ms` pass (null) */
