@@ -159,6 +159,17 @@ onRoom((r: Room) => {
   if (down) { noteEl.textContent = "Wohn's server isn't answering: start it with bun run start, in the wohn folder."; noteEl.classList.add("on"); bootSay(noteEl.textContent); }
 });
 
+// (installed as an app, FUN-310: a link to another site opens in the browser, not in the app's own window)
+const asApp = matchMedia("(display-mode: standalone)");
+addEventListener("click", (e) => {
+  if (!(asApp.matches || (navigator as { standalone?: boolean }).standalone) || e.defaultPrevented) return;   // (standalone: iOS's own word)
+  const a = (e.target as Element | null)?.closest?.("a[href]") as HTMLAnchorElement | null;
+  if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
+  let u: URL; try { u = new URL(a.href, location.href); } catch { return; }
+  if (u.origin === location.origin || !/^https?:$/.test(u.protocol)) return;
+  e.preventDefault(); window.open(u.href, "_blank", "noopener");
+}, true);
+
 // ---------- pointing: turn the view, move a block, or tap ----------
 const cv = renderer.domElement;
 const ray = new THREE.Raycaster(), ndc = new THREE.Vector2();
@@ -412,6 +423,8 @@ function frame(now: number) {
   if ((sky.night > 0.5) !== night) {
     night = sky.night > 0.5; renderCities();
     document.documentElement.classList.toggle("night", night);   // the cards over the room go dark with it (FUN-196)
+    // (and the window's bar, installed as an app: in the room's light, not the system's: FUN-310)
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", night ? "#1f1b17" : "#efe6d6");
   }
   document.body.classList.toggle("talking", talking);
   stepDoor(dt); stepBlocks(dt); stepParts(); stepShelf(dt); stepMe(dt); stepKeyboard(dt); placeCamera(dt); pinCamera(); stepWhiteboard(dt);

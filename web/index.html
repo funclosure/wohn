@@ -7,6 +7,11 @@
 <!-- Wohn's mark, the o with its dot (FUN-170): the tab's, light or dark as the browser is; a home-screen one -->
 <link rel="icon" type="image/svg+xml" href="/favicon.svg">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<!-- installed as an app (FUN-310): its manifest; the window's bar in the room's own light (the script below and
+     main.ts set it, day or night, as the room is) -->
+<link rel="manifest" href="/manifest.webmanifest">
+<meta name="theme-color" content="#efe6d6">
+<meta name="apple-mobile-web-app-title" content="Wohn">
 <!-- The first paint, before any of the room's code (FUN-304): the room as it was last seen on this device, blurred,
      in the light it has at this hour; or, the first time here, warm paper (dark at night). Wohn's mark only if the
      wait goes past a second; a word and Reload if it takes long or fails. ui/still.ts keeps the picture and lifts this. -->
@@ -55,6 +60,7 @@ html.boot-night #boot .say button { background: #eee4d2; color: #2a241e; }
   var now = new Date(), h = now.getHours(), c = (get("wohn:nights") || "").charAt(Math.floor((h * 60 + now.getMinutes()) / 10)), was = get("wohn:night");
   var night = c === "1" || c === "0" ? c === "1" : was === "1" || was === "0" ? was === "1" : h >= 19 || h < 7;
   d.classList.add("booting"); if (night) d.classList.add("boot-night");
+  if (night) document.querySelector('meta[name="theme-color"]').setAttribute("content", "#1f1b17");
   var st = null;
   try { st = JSON.parse(get(night ? "wohn:still:night" : "wohn:still:day") || "null"); } catch (e) {}
   if (st && st.src && /^data:image\/jpeg;base64,[\w+\/=]+$/.test(st.src) && Date.now() - st.at < 60 * 864e5) {

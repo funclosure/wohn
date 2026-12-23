@@ -57,6 +57,8 @@ bun run start        # builds the page and serves it at http://localhost:5180
 
 Open http://localhost:5180. On first start Wohn makes your room's folder, `~/.wohn`, and starts its main session there in the background. If Claude Code hasn't trusted that folder yet, a slip in the room asks you (Yes or No). Once it's started, the main session says hello and what you can ask it for.
 
+To have it as an app, in its own window with its own icon: in Safari, File › Add to Dock; in Chrome, the install button in the address bar (or ⋮ › Cast, save and share › Install page as app); on an iPhone, Share › Add to Home Screen. It still needs Wohn's server running, so it's the same room as in the browser.
+
 New to it? [docs/first-run.md](docs/first-run.md) walks through the first hour: the room's folder, your first agent, and how to tell the room what you'd change.
 
 ## Agents

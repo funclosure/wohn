@@ -946,10 +946,11 @@ setInterval(() => {
 // takes gzip. A file with a hash in its name (assets/index-B2AKHKBr.css) never changes, so it's kept for good; the
 // rest (index.html, the icons) is asked again each time, so a new build is seen at once.
 const zipped = new Map<string, { at: number; bytes: Uint8Array }>();
-const ZIPPABLE = /\.(js|css|html|svg|json|txt|map)$/;
+const ZIPPABLE = /\.(js|css|html|svg|json|webmanifest|txt|map)$/;
 async function built(f: ReturnType<typeof Bun.file>, path: string, req: Request): Promise<Response> {
   const hashed = /^\/assets\/.+-[\w-]{8,}\.\w+$/.test(path);
-  const headers: Record<string, string> = { "content-type": f.type, "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" };
+  const type = path.endsWith(".webmanifest") ? "application/manifest+json" : f.type;     // (installed as an app: FUN-310)
+  const headers: Record<string, string> = { "content-type": type, "cache-control": hashed ? "public, max-age=31536000, immutable" : "no-cache" };
   if (!ZIPPABLE.test(path) || !/\bgzip\b/.test(req.headers.get("accept-encoding") ?? "")) return new Response(f, { headers });
   const at = f.lastModified, kept = zipped.get(path);
   let bytes = kept?.at === at ? kept.bytes : null;
@@ -1762,6 +1763,9 @@ const server = Bun.serve<WsData>({
     }
     const file = Bun.file(dist + (p === "/" ? "/index.html" : p));
     if (!p.includes("..") && (await file.exists())) return built(file, p === "/" ? "/index.html" : p, req);
+    // (a file that isn't there is said to be missing, not answered with the page: a browser asking for an app's
+    // manifest or icon took the page for one, FUN-310; any other address is the page)
+    if (/\.(png|jpe?g|gif|webp|svg|ico|json|webmanifest|js|css|map|txt)$/i.test(p)) return new Response("Not found", { status: 404 });
     return built(Bun.file(dist + "/index.html"), "/index.html", req);
   },
   websocket: {
