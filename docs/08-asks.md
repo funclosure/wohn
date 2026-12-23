@@ -148,3 +148,24 @@ of the button (`rowWords` in asks.ts, for a dialog, a `wohn ask` and a folder to
 7em, a name too long for the rest shortens with "…" (whole on hover), and in the sidebar the words go to a second line
 when they don't fit beside the name. The same row in the room, 440px at most, stays one line. Measured with names of
 3 to 57 characters and short and long questions, day and night: Answer inside every card.
+
+## A picture or a video shown opens in the room (FUN-289, 2026-12-23)
+
+The person, with a picture slip circled at the foot of the full-screen list: "I should be able to just preview it, would
+be better". Four pictures shown read "Picture · <title cut to nothing> · Open" there, and Open sent each to a
+new tab.
+
+- The slip of a picture or a video shows it small (40 × 30, a video's frame with ▶) where the word "Picture" was, and the
+  title gets the room. Who sent it stands aside in the narrow full-screen list and at phone width.
+- A tap anywhere on the slip (or Enter on its thumbnail) opens it large in the room's viewer (`ui/chat/viewer.ts`),
+  over the room or the full-screen window: its title under it, with Download and Open in a tab. A video plays there.
+  ← → go through the other pictures and videos up. Esc, ×, or a tap outside closes it.
+- The ones seen go once the viewer closes, as on Open before; those not reached stay. The keyboard goes back where it
+  was, or to the nearest slip still up if that one went.
+- The card in the chat for something shown (FUN-260) opens the same way (View). Links and other files keep Open, to a
+  new tab.
+- Found on the way: with a window open on its conversation, Enter anywhere jumped to the message line, even on a
+  focused button, so no slip could be opened by keyboard there. Enter now stays with a focused button or link.
+
+Checked in a scratch room with four pictures, a video and a link: on the desk view, in the full-screen list, and at
+390 px; by mouse, by tap, and by keyboard (Enter, → , Esc).

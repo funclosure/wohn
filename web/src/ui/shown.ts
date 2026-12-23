@@ -5,6 +5,9 @@
 // it, and Open. Open takes it to a new tab and the slip goes; × puts it away unopened. It stays until one or the other
 // (the room keeps the last twelve). A file's slip has ↓, Download. The same slip shows as a card in the chat of the
 // session that showed it (ui/shown-card.ts, FUN-260).
+// A picture or a video (FUN-289: "I should be able to just preview it"): the slip shows it small, in place of the word,
+// and a tap opens it large in the room's viewer, not in a tab; ← → go through the others up. Each one seen goes once
+// the viewer closes, as on Open; the others stay.
 //
 // URL switch for screenshots: ?shown=demo shows three made-up ones.
 import "./shown.css";
@@ -13,7 +16,8 @@ import { el, state } from "./common.ts";
 import { host } from "./asks.ts";
 import { showBell } from "../sound/bell.ts";
 import { renderReload } from "./reload.ts";
-import { sourceOf, downloadLink } from "./shown-card.ts";
+import { sourceOf, downloadLink, isMedia, viewItemOf, thumbOf } from "./shown-card.ts";
+import { openViewer } from "./chat/viewer.ts";
 
 const slips = new Map<string, HTMLElement>();
 const demo = new URLSearchParams(location.search).get("shown") === "demo";
@@ -38,6 +42,26 @@ export function renderShown() {
 }
 let primed = false;
 
+/** the pictures and videos up now, in their order, from this one: large in the viewer; those seen go once it's closed */
+function view(x: Shown) {
+  const list = (demo ? DEMO : state.room?.shown ?? []).filter((y) => isMedia(y.url) && slips.has(y.id));
+  const i = Math.max(0, list.findIndex((y) => y.id === x.id)), seen = new Set<string>();
+  openViewer(list.map(viewItemOf), i, {
+    seen: (k) => seen.add(list[k].id),
+    closed: () => {
+      // (the keyboard was on a slip that now goes: onto the nearest one still up, so it stays where you were)
+      const had = document.activeElement as HTMLElement | null, from = had?.closest<HTMLElement>(".ask.shown");
+      const going = new Set([...seen].map((id) => slips.get(id)).filter(Boolean));
+      for (const id of seen) { const n = slips.get(id); if (n) done(id, n); }
+      if (from && going.has(from)) {
+        const order = [...slips.values()].sort((p, q) => Number(p.style.order) - Number(q.style.order));
+        const next = order.find((n) => Number(n.style.order) > Number(from.style.order)) ?? order.at(-1);
+        next?.querySelector<HTMLElement>(".shown-thumb, a.go, button")?.focus({ preventScroll: true });
+      }
+    },
+  });
+}
+
 function make(x: Shown): HTMLElement {
   const node = el("div", "ask shown");
   node.setAttribute("role", "listitem");
@@ -53,7 +77,16 @@ function make(x: Shown): HTMLElement {
   const put = el("button", "shown-x", "×");
   put.type = "button"; put.title = "Put it away"; put.ariaLabel = "Put it away";
   put.onclick = () => done(x.id, node);
-  row.append(kind, title, from, open);
+  if (isMedia(x.url)) {
+    // (the picture itself, small, where the word was; the title gets the room; a tap anywhere on it opens it large)
+    const thumb = el("button", "shown-thumb");
+    thumb.type = "button"; thumb.ariaLabel = `View ${x.title}`; thumb.title = `View ${x.title}`;
+    thumb.append(thumbOf(x.url, x.title, "shown-thumb-in", true));
+    thumb.onclick = (e) => { e.stopPropagation(); view(x); };
+    node.classList.add("media");
+    row.onclick = (e) => { if (!(e.target as HTMLElement).closest("a, button")) view(x); };
+    row.append(thumb, title, from);
+  } else row.append(kind, title, from, open);
   // (a file: Download too, which leaves the slip up; it stays reachable after the slip goes anyway: FUN-259)
   if (x.url.startsWith("/api/shown/file/")) { const d = downloadLink(x.url, "shown-dl"); d.textContent = "↓"; d.ariaLabel = d.title; row.append(d); }
   row.append(put);

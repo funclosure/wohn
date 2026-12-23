@@ -310,7 +310,8 @@ html.night {
 /* ---------- the picture viewer ---------- */
 .pv { position: fixed; inset: 0; z-index: 100; display: none; place-items: center; background: rgba(22, 20, 18, 0.86); cursor: zoom-out; }
 .pv.on { display: grid; }
-.pv img { max-width: 92vw; max-height: 88vh; border-radius: 6px; box-shadow: 0 10px 60px rgba(0, 0, 0, 0.5); }
+.pv:focus { outline: none; }
+.pv img { max-width: 92vw; max-height: 80vh; border-radius: 6px; box-shadow: 0 10px 60px rgba(0, 0, 0, 0.5); }
 .pv-x { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
   background: color-mix(in srgb, var(--paper-c) 12%, transparent); color: #fff; cursor: pointer; }
 .pv-go { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 64px; padding: 0; border: 0; border-radius: 12px; cursor: pointer;
@@ -318,7 +319,20 @@ html.night {
 .pv-go:hover { background: rgba(255, 255, 255, 0.2); }
 .pv-go[hidden] { display: none; }
 .pv-prev { left: 16px; } .pv-next { right: 16px; }
-.pv-n { position: absolute; bottom: 18px; left: 0; right: 0; text-align: center; color: rgba(255, 255, 255, 0.7); font: 12px var(--w-ui); }
+.pv video { max-width: 92vw; max-height: 80vh; border-radius: 6px; box-shadow: 0 10px 60px rgba(0, 0, 0, 0.5); background: #000; cursor: auto; }
+.pv img[hidden], .pv video[hidden], .pv-act[hidden] { display: none; }
+/* (under it: its title, where it is among them, and for a file shown, Download and Open in a tab: FUN-289) */
+.pv-foot { position: absolute; bottom: 14px; left: 70px; right: 70px; display: flex; flex-wrap: wrap; justify-content: center; align-items: center;
+  gap: 6px 10px; cursor: auto; }
+.pv-n { min-width: 0; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: rgba(255, 255, 255, 0.78); font: 12.5px var(--w-ui); }
+.pv-act { flex: none; padding: 4px 10px; border-radius: 7px; background: rgba(255, 255, 255, 0.12); color: #fff; text-decoration: none; font: 600 12px var(--w-ui); }
+.pv-act:hover, .pv-act:focus-visible { background: rgba(255, 255, 255, 0.24); }
+.pv-x:focus-visible, .pv-go:focus-visible { outline: 2px solid #d9971a; outline-offset: 2px; }
+@media (max-width: 560px) {
+  .pv-foot { left: 12px; right: 12px; bottom: 12px; }
+  .pv-go { top: auto; bottom: 64px; translate: none; width: 40px; height: 48px; }
+  .pv img, .pv video { max-height: 74vh; }
+}
 
 /* ---------- `/`: you talk in your own name tag, as in Wayside (its .tag.typing, .long-open, .pic-open, .long-card) ---------- */
 /* everything hangs off your tag: it holds the tag, and is placed so the middle of your name is over your head (talk.ts) */

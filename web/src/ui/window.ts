@@ -419,7 +419,8 @@ addEventListener("keydown", (e) => {
   if (full && e.altKey && e.key === "ArrowLeft" && cameFrom && !typingInField()) { e.preventDefault(); threadBack(); return; }
   if (typingInField() || e.altKey) return;
   if (e.key === "f" || e.key === "F" || e.code === "KeyF") { e.preventDefault(); setFull(!full); intoLine(); }   // (e.code: with 注音 on, F types ㄑ)
-  else if (e.key === "Enter" && tab === "conversation") { e.preventDefault(); chat.focus(); }
+  // (not from a button or a link that has the keyboard, as a slip's: Enter is theirs, FUN-289)
+  else if (e.key === "Enter" && tab === "conversation" && !(e.target as Element | null)?.closest?.("button, a[href], summary, [role=button]")) { e.preventDefault(); chat.focus(); }
   else if (full && (e.key === "[" || e.key === "]")) { e.preventDefault(); step(e.key === "[" ? -1 : 1); }
 });
 
