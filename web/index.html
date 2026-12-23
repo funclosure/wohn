@@ -18,9 +18,12 @@ html.boot-night, html.boot-night body { background: #1f1b17; }
 #boot { position: fixed; inset: 0; z-index: 2147483000; overflow: hidden; background: #efe6d6; transition: opacity .4s ease; }
 html.boot-night #boot { background: #1f1b17; }
 #boot.gone { opacity: 0; pointer-events: none; }
-/* (a room out of focus, not a small picture made big: the blur grows with the window, so no square of it shows) */
-#boot .still { position: absolute; inset: -10%; background: center / cover no-repeat; filter: blur(max(16px, 2.2vw)); }
-#boot.far .still { filter: blur(max(32px, 4.4vw)); opacity: .85; }
+/* (a room out of focus, not a small picture made big: the blur grows with the window, so no square of it shows. It
+   lies exactly over the real room, at the window's own size, so nothing moves as it sharpens; the same picture,
+   larger and softer, behind it fills the edges the blur leaves) */
+#boot .still { position: absolute; inset: 0; background: center / 100% 100% no-repeat; filter: blur(max(16px, 2.2vw)); }
+#boot .still.edge { inset: -12%; background-size: cover; filter: blur(max(32px, 4.4vw)); }
+#boot.far .still { background-size: cover; filter: blur(max(32px, 4.4vw)); opacity: .85; }
 #boot .mark { position: absolute; left: 50%; top: 50%; width: 52px; height: 52px; margin: -26px 0 0 -26px; opacity: 0;
   animation: boot-in .5s ease 1s forwards; }
 #boot.has-still .mark { width: 30px; height: 30px; margin: -15px 0 0 -15px; filter: drop-shadow(0 1px 6px rgba(0,0,0,.18)); }
@@ -55,8 +58,10 @@ html.boot-night #boot .say button { background: #eee4d2; color: #2a241e; }
   var st = null;
   try { st = JSON.parse(get(night ? "wohn:still:night" : "wohn:still:day") || "null"); } catch (e) {}
   if (st && st.src && /^data:image\/jpeg;base64,[\w+\/=]+$/.test(st.src) && Date.now() - st.at < 60 * 864e5) {
-    var i = document.createElement("div"); i.className = "still"; i.style.backgroundImage = "url(" + st.src + ")";
-    b.appendChild(i); b.classList.add("has-still");
+    ["still edge", "still"].forEach(function (k) {
+      var i = document.createElement("div"); i.className = k; i.style.backgroundImage = "url(" + st.src + ")"; b.appendChild(i);
+    });
+    b.classList.add("has-still");
     // (from another view, or a window of quite another shape: blurred more, as a wrong room is worse than a soft one)
     var view = [q.get("view") || "second", Math.round(+(q.get("yaw") || 0) * 10), Math.round(+(q.get("zoom") || 1) * 10), Math.round(+(q.get("pitch") || 0) * 10)].join(":");
     if (st.view !== view || Math.abs(Math.log((innerWidth / innerHeight) / (st.w / st.h))) > 0.3) b.classList.add("far");

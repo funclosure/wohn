@@ -17,7 +17,9 @@ when there's no picture yet.
   showed it, the room's own sky setting included). The cover takes this ten minutes' note; else the last one; else the
   clock (dark from 19 to 7).
 - **A:** the room's picture, by day or by night, blurred: a room out of focus, not a small picture made big, so the
-  blur grows with the window (2.2vw, at least 16 px; twice that for "far"). `web/src/ui/still.ts` keeps it: 64 px
+  blur grows with the window (2.2vw, at least 16 px; twice that for "far"). It lies exactly over the real room, drawn
+  at the window's own size, so nothing moves as it sharpens (first drawn larger, the room seemed to shrink as it came
+  into focus); the same picture, larger and softer, behind it fills the edges the blur leaves. `web/src/ui/still.ts` keeps it: 64 px
   across (40 across a portrait window), a JPEG at quality 0.85, about 2 KB in localStorage, only on that device; no text can be read in it. It is taken only while the camera is
   where the page landed (so the blurred room is framed as the real one will be), four seconds after the room is drawn,
   then every minute, and as the page is put away. From another view (an address with `?view=` or `?yaw=`) or a window of
