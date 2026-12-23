@@ -39,6 +39,7 @@ import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, l
 import { mdPage } from "./mdpage.ts";
 import { resolve as resolvePath, join as joinPath } from "node:path";
 import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown } from "./world.ts";
+import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
 import { homedir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
 import { cleanSetup, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
@@ -321,8 +322,9 @@ export function cardsOfMarkdown(text: string): Card[] {
 
 // ---------- asleep, and woken (FUN-206: "we need to be able to handle this behavior sophisticately, as it's can
 // be a known behavior") ----------
-// Claude Code retires a background session after about an hour idle. A session on the desk (or the main one) that went
-// that way is asleep, not gone: its block stays, dimmed, and it wakes (is resumed, `claude --bg -n <name> --resume
+// Claude Code retires a background session after about an hour idle. A session in the room that went that way is asleep,
+// not gone (on the desk, the main one, at the tray's edge, asking something, or in the tray for a week: server/sleepers.ts,
+// tray-sleep): its block stays, dimmed, and it wakes (is resumed, `claude --bg -n <name> --resume
 // <its id>`, in its folder) when it's wanted: the main one as soon as the room's page opens or comes to the front, any
 // of them when it's tapped, talked to, opened. Resuming gives it a new id and a new transcript (carrying the
 // conversation on); the block, its place and its doing line go with it, as a session is its name and folder in the
@@ -345,19 +347,23 @@ async function carryOn() {
   // a session woken (by Wohn, or by hand): its block, place and doing line move to its new key
   for (const s of live) {
     const from = renamedFrom.get(lineOf(s));            // (renamed, FUN-218: the session it was, on another line)
-    const olds = ended.filter((e) => (lineOf(e) === lineOf(s) || e.key === from) && e.key !== s.key && (w.placed[e.key] || w.doing?.[e.key] || w.arrivals?.[e.key]))
+    const olds = ended.filter((e) => (lineOf(e) === lineOf(s) || e.key === from) && e.key !== s.key && (w.placed[e.key] || w.doing?.[e.key] || w.arrivals?.[e.key] || posedOf(e.key).length))
       .sort((a, b) => b.startedAt - a.startedAt);
     for (const e of olds) {
       if (w.placed[e.key]) { if (!w.placed[s.key]) w.placed[s.key] = w.placed[e.key]; delete w.placed[e.key]; changed = true; }
       if (w.doing?.[e.key]) { if (!w.doing[s.key]) w.doing[s.key] = w.doing[e.key]; delete w.doing[e.key]; changed = true; }
       // (still waiting to be placed: it waits on under its new key, and never arrives again: FUN-279)
       if (w.arrivals?.[e.key]) { if (!w.arrivals[s.key] && !w.placed[s.key]) w.arrivals[s.key] = w.arrivals[e.key]; delete w.arrivals[e.key]; changed = true; }
+      // (its open questions go with it, still waiting for the person: tray-sleep)
+      for (const q of w.posed ?? []) if (q.key === e.key) { q.key = s.key; changed = true; }
       movedTo.set(e.key, s.key);
       was.set(s.key, [...new Set([...(was.get(s.key) ?? []), e.key])]);
     }
   }
   for (const [k, v] of movedTo) if (!sessions.some((s) => s.key === v) && movedTo.has(v)) movedTo.set(k, movedTo.get(v)!);
-  // asleep: retired, its latest in its line, nothing of its line running now, and on the desk (or the main one)
+  // asleep: retired, its latest in its line, nothing of its line running now, and kept where it was (server/sleepers.ts:
+  // on the desk, the room's agent, waiting at the tray's edge, asking something, or in the tray for a week)
+  if (!Number.isFinite(w.sleepFrom)) { w.sleepFrom = Date.now() - FIRST_LOOK_BACK_MS; changed = true; }
   const newest = new Map<string, Ended>();
   // (a wake that failed doesn't count: the session is still asleep, under the id before it)
   for (const e of ended) { if (e.state === "failed") continue; const n = newest.get(lineOf(e)); if (!n || e.startedAt > n.startedAt) newest.set(lineOf(e), e); }
@@ -366,7 +372,7 @@ async function carryOn() {
     const ret = r.get(e.id);
     if (!ret || live.some((s) => lineOf(s) === lineOf(e))) continue;
     const isMain = inMain(e);
-    if (!w.placed[e.key] && !isMain) continue;
+    if (!keepsAsleep({ placed: !!w.placed[e.key], main: isMain, arriving: !!w.arrivals?.[e.key], asking: posedOf(e.key).length > 0, retiredAt: ret.at, sleepFrom: w.sleepFrom!, now: Date.now() })) continue;
     next.push({ key: e.key, id: e.id, pid: 0, name: e.name, cwd: e.cwd, kind: e.kind ?? "background", status: "asleep" });
     sleep.set(e.key, { since: ret.at, why: ret.why, ...(waking.has(lineOf(e)) ? { waking: true } : {}) });
   }
