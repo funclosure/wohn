@@ -44,6 +44,7 @@ import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
 import { homedir, tmpdir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
 import { hear, keyFile, canHear, MAX_BYTES, speak, readerId, READERS } from "./voice.ts";
+import { lookForFirstLine } from "./agents/claude/firstline.ts";
 import { speakableText, speechLanguage, firstPartEnd, SPOKEN_NOTE, unSpoken, LEAD_PART } from "./speakable.ts";
 /** what's been asked to be read aloud, by id (FUN-333): the last 64 */
 const toRead = new Map<string, { text: string; language: "en" | "zh" }>();
@@ -1476,6 +1477,14 @@ const server = Bun.serve<WsData>({
       } else return bad("retry or drop");
       await saveWorld(); publish();
       return Response.json({ ok: true });
+    }
+    // the first line of a reply to a spoken message, from a background session's screen before the disk has it
+    // (FUN-343): { line, whole }, {} while there's none yet, { none: true } where the screen isn't read
+    if (p === "/api/firstline" && req.method === "POST") {
+      const b = await json(req), s = find(typeof b?.key === "string" ? b.key : null);
+      if (!s || s.kind !== "background" || !s.id) return Response.json({ none: true });   // (a background one is Claude Code's)
+      const f = await lookForFirstLine(s.id, typeof b?.words === "string" ? b.words.slice(0, 400) : "");
+      return Response.json(f ?? {});
     }
     if (p === "/api/said") {
       const s = find(url.searchParams.get("key"));

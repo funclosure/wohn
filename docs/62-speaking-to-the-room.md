@@ -223,3 +223,26 @@ short command after it at most, or none (Wohn's choice, 2026-12-25). Reading the
 considered. Wohn measured it on its own background session (through `claude logs`, without attaching): the line is
 on the screen about 6 s before it's on disk. So it can work there too; it's built only if, with the note, the first
 line still takes more than about 3 s to be heard.
+
+**The first line from the screen (B, 2026-12-25).** With the note alone the first line still took 4.5 s to reach the
+disk, 3.6 s of it after the last command was written (Wohn measured), so the room now also reads it from the
+session's screen, which has it about 6 s sooner:
+
+- Only for background sessions (where most spoken messages go: the room's agent is one), through `claude logs <id>`,
+  which prints the session's recent terminal output without attaching: nothing changes for a terminal the person has
+  open on it. `claude attach` would be one steady stream, but whether attaching resizes the session is unknown, and
+  the daemon's own socket isn't documented: both left alone.
+- Only while a spoken message waits for its first line: the page asks (`POST /api/firstline`), one look at a time in
+  the whole room, a quarter second apart, and stops at a whole line, at the disk's first line, or after 60 s.
+- The look draws the output at the session's size (the furthest row and column it moves to, at least 120 × 40) and
+  finds the latest spoken message (its row starts `❯ [Spoken in Wohn:`, and it holds the words spoken); if that's
+  another message, nothing. The first `⏺` row after it that isn't a command's ("Bash(…)", "Running 1 shell command…")
+  is the line, its wrapped rows joined (CJK without a space), an update's " · summary" left out.
+- It's whole once something is drawn after it (another `⏺` row or a finished command), or once two looks running
+  find the same words; until then it may still be streaming, and isn't read.
+- A line is read once, from whichever has it first. The disk stays the truth: the answer that ends the turn is still
+  taken from it, and the same words aren't read twice however each source wrote them (markdown, spaces).
+
+Measured on the scratch room with a stand-in background session (typed into through the tests' fake Claude; its
+screen shows the first line 1 s after the message, its disk 5 s after): from letting go of right ⌥ to the first sound,
+1.7 to 1.8 s (about 6 s from the disk); five looks, the line read once, the answer after it.

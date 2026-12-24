@@ -504,7 +504,7 @@ export class Chat {
     try {
       const r = await api.say(key, text, pics.map((p) => ({ type: p.type, data: p.data })), skip, this.about?.id, spoken);
       it.state = "sent";
-      if (spoken) voiceHooks.follow(key, r.from);
+      if (spoken) voiceHooks.follow(key, r.from, text);
       if (r.held) { it.held = r.held; this.heldSig = "-"; }   // (its failure can come before this answer: drawn again below)
       this.turnAt = Date.now();
     } catch (e) {

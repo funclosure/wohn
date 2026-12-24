@@ -154,6 +154,8 @@ export const api = {
   /** skip: a background session in a dialog has it put aside first (Esc), so the line isn't taken as its answer */
   say: (key: string, text: string, pictures: { type: string; data: string }[] = [], skip = false, topic?: string, spoken = false) =>
     call<{ from: number; how: "typed" | "message" | "held"; held?: string }>("/say", { key, text, pictures, ...(skip ? { skip: true } : {}), ...(topic ? { topic } : {}), ...(spoken ? { spoken: true } : {}) }),
+  /** a spoken message's first reply line, from a background session's screen before the disk has it (FUN-343) */
+  firstLine: (key: string, words: string) => call<{ line?: string; whole?: boolean; none?: boolean }>("/firstline", { key, words }),
   /** a topic and its log (FUN-228) */
   topic: (id: string) => call<{ topic: Topic; log: string }>(`/topic?id=${encodeURIComponent(id)}`),
   /** every topic, closed ones too (FUN-252: ⌘K finds them) */

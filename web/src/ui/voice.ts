@@ -19,7 +19,7 @@ import { speakClock } from "../speech-model.ts";
  *  line holds a draft, and putting words into it */
 export const voiceHooks = { say: (_w: string) => {}, type: () => {}, draft: () => false, write: (_w: string) => {},
   /** a spoken message went to `key` from somewhere else (a window's box): its turn followed from `from`, its reply read */
-  follow: (_key: string, _from: number) => {} };
+  follow: (_key: string, _from: number, _words: string) => {} };
 
 // ---------- reading replies aloud: on unless turned off (your menu) ----------
 const READ = "wohn.readAloud";
@@ -52,6 +52,8 @@ export function voiceSent(key: string) {
  *  sentence or two, nothing after it (FUN-343) */
 export function voiceLead(key: string, text: string) {
   if (!on || !readAloudOn() || !text.trim() || !answering.has(key)) return;
+  // (once per turn, from the screen or the disk, whichever had it first)
+  if (leads.has(key) || queue.some((q) => q.key === key && q.part === "lead")) return;
   queue.push({ key, text, part: "lead", at: Date.now() });
   paint(); pump();
 }
@@ -61,7 +63,9 @@ export function voiceReply(key: string, text: string) {
   answering.delete(key);
   // (the first line, read or still waiting to be: Codex and Pi only say the turn ended by going idle)
   const lead = leads.get(key) ?? queue.find((q) => q.key === key && q.part === "lead")?.text.trim(); leads.delete(key);
-  if (on && readAloudOn() && text.trim() && text.trim() !== lead) queue.push({ key, text, part: "first", at: Date.now() });
+  // (the same words, as the screen drew them or as written: markdown, spaces and the like left out)
+  const same = (a = "", b = "") => { const f = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""); return !!f(a) && f(a) === f(b); };
+  if (on && readAloudOn() && text.trim() && !same(text, lead)) queue.push({ key, text, part: "first", at: Date.now() });
   paint(); pump();
 }
 /** leave voice mode: nothing more is read, and what's being read stops */

@@ -119,7 +119,7 @@ function putInLine(w: string) {
   if (n && document.activeElement === words) { const rg = document.createRange(); rg.setStart(n, Math.min(r.caret, n.textContent!.length)); rg.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(rg); }
   checkAt(); placeMe();
 }
-const spokenTo = new Set<string>();                      // sessions a spoken message went to: their next reply is read aloud
+const spokenTo = new Map<string, string>();              // sessions a spoken message went to (and its words): their next reply is read aloud
 /** Talk in voice mode: the words go at once to whom Talk is turned to. Never into a question or a permission that waits
  *  for an answer: then they stay in your line, unsent, and a line says why */
 function saySpoken(w: string) {
@@ -127,7 +127,7 @@ function saySpoken(w: string) {
   if (!key || !s) { putInLine(w); toast("The main session isn't running: your words are in your line, unsent"); return; }
   if (s.status === "waiting") { putInLine(w); toast(`${label(key)} is waiting for an answer first: your words are in your line, unsent`); return; }
   mine(w, [], s.main ? null : key);
-  spokenTo.add(key);
+  spokenTo.set(key, w);
   voiceSent(key);
   void deliver(key, w, [], false, aimedTopic, true);
 }
@@ -135,7 +135,7 @@ voiceHooks.say = saySpoken;
 voiceHooks.type = () => { if (!talking) openSay(); };
 voiceHooks.draft = () => talking && (longOpen() ? longText.value : typed()).trim().length > 0;
 voiceHooks.write = putInLine;
-voiceHooks.follow = (key, from) => { spokenTo.add(key); follow(key, from); };
+voiceHooks.follow = (key, from, words) => { spokenTo.set(key, words); follow(key, from); };
 
 // ---------- whom you talk to ----------
 export let talking = false;                             // the tag is open to type in, or the longer card is
@@ -639,6 +639,17 @@ function follow(key: string, from: number) {
   // (a spoken message: its first words read at once, and the answer as soon as its record says the turn ended, not
   // once the session is seen idle; looked at more often meanwhile: FUN-343)
   const spoken = () => spokenTo.has(key);
+  // (and its first line from the session's screen, a background one's, seconds before the disk has it: asked one look
+  // at a time, until a whole line, the disk's first line, or 60 s: FUN-343)
+  const words = spokenTo.get(key);
+  if (words !== undefined) void (async () => {
+    while (following.get(key) === id && spoken() && !got && Date.now() - t0 < 60e3) {
+      const r = await api.firstLine(key, words).catch(() => null);
+      if (r?.none) return;
+      if (r?.line && r.whole) { if (following.get(key) === id && spoken() && !got) voiceLead(key, r.line); return; }
+      await new Promise((ok) => setTimeout(ok, 250));
+    }
+  })();
   const tick = async () => {
     if (following.get(key) !== id) return;
     let wait = spoken() ? 500 : 1500;
