@@ -196,3 +196,19 @@ window's buttons and close 44 × 44, tabs 44 high; a switch, a window's block an
 outside their drawing. ⌘K: rows 58 high, "…" 44 × 44; behind it To the desk 98 × 44, a topic's Talk 55 × 44 and Close
 64 × 44, 195 px apart. The strip: Log 44 high, Close not in its row, "Close this topic" 100 × 44 at the end of the log.
 After a tap on Talk: still touch-only, the tag's button "open" alone. The longer box: Send 12 px from its right edge.
+
+### Every way in is a tap's, and the list by touch (FUN-326, again)
+
+Checked by the room's agent: a row of the list opened a session the desk's way (not full screen, on the Terminal tab
+it used last, the caret in the terminal and the keyboard up), and a topic not full screen either; the list itself had
+no way in but ⌘K; and a few buttons were still small.
+
+- **On a touch screen every way into a session is FUN-321's:** full screen, on its conversation, no keyboard, from a
+  block, a row of the list, a topic, a slip's name or a link (one place: `openSession`, window.ts).
+- **The list by touch:** a row in your menu, above The tray: "Sessions and topics".
+- **Still small, now 44:** the menu's rows, dressing's ×, a window's picture button, the longer box's × and picture
+  button; "To …" in your tag answers a tap round it. (Dressing's × hadn't taken: its own sheet comes after and won.)
+
+**Checked** through CDP at 402 × 812, touch: the menu's "Sessions and topics" 320 × 44, and it opens the list; a
+session's row and a topic's row each opened full screen on the conversation, nothing focused; the menu's rows 44 high;
+a window's picture button, the longer box's × and picture button, dressing's × 44 × 44; "To …" reached 10 px above it.

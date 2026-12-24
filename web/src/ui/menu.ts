@@ -10,7 +10,7 @@ import { api, type Room } from "../api.ts";
 import { view, setView } from "../scene/views.ts";
 import { stillOfMe } from "../scene/me.ts";
 import { toggleLooks, looksOpen } from "./looks.ts";
-import { openTray } from "./jump.ts";
+import { openTray, toggleJump } from "./jump.ts";
 import { wordmarkSvg, DAY } from "../logo.ts";
 import { toggleDress } from "./dress.ts";
 import { toggleZen } from "./zen.ts";
@@ -110,6 +110,8 @@ card.append(top, moreCard, you,
   line("shelf", "The shelf", [], "B", away(() => goShelf(true))),                 // (FUN-192; up close in the room: FUN-214)
   line("door", "Door open", [doorSw]),
   line("claude", "The room's agent", [mainVal, mainBtn]),      // (by its own name beside it: FUN-217)
+  // (the list of sessions and topics, which only ⌘K opened: on a touch screen, its own row: FUN-326)
+  Object.assign(line("tray", "Sessions and topics", [el("span", "m-chev", "›")], "", away(() => toggleJump(true))), { className: "m-row m-link m-touch-line" }),
   line("tray", "The tray", [trayVal, el("span", "m-chev", "›")], "", away(() => openTray())));
 
 // ---------- filling it in ----------

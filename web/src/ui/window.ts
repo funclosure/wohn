@@ -135,6 +135,9 @@ export function openSession(s: Session, o: { full?: boolean; tab?: Tab; back?: (
   back = o.back ?? null;
   cameFrom = o.from ?? null;
   wakeIfAsleep(s.key);                                   // (asleep: opening it wakes it, FUN-206)
+  // (on a touch screen every way in is a tap's: full screen, on its conversation, no keyboard, whether from a block, a
+  // row of the list, a topic, a slip's name or a link: FUN-321, FUN-326)
+  if (coarse()) { o.full ??= true; o.tab ??= "conversation"; }
   if (firstOpen) {
     firstOpen = false;
     if (q.get("full")) o.full = true;
