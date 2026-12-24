@@ -130,6 +130,11 @@ html.night {
   #win.w.full { grid-template-columns: minmax(0, 1fr); }
   #win.w.full .w-side { display: none; }
 }
+/* (with the keyboard up, the window full screen is the part of the screen it leaves: the head with Close on top, the
+   message box just over the keys, the last messages between: ui/keyboard.ts, FUN-321) */
+@media (pointer: coarse) {
+  #win.w.full { top: var(--vv-top, 0px); height: var(--vv-h, 100vh); }
+}
 @media (max-width: 560px) and (pointer: coarse) {
   .w-head .ib { width: 34px; height: 36px; }
   .w-head .w-close { width: 40px; height: 40px; }

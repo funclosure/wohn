@@ -65,7 +65,7 @@ const fullB = el("button", "ib w-fullb"), closeB = el("button", "ib w-close");
 // from here"); the main session has none. Its icon only; its words with ⌥ held (FUN-229)
 const trayB = el("button", "ib w-trayb");
 trayB.onclick = () => { const s = current ? sessionOf(current) : null; if (s) askMove(s, trayB); };
-closeB.innerHTML = ICON.close; closeB.title = "Close (Esc)";
+closeB.innerHTML = ICON.close; closeB.title = "Close (Esc)"; closeB.ariaLabel = "Close";
 // stopped, for one that can be (one Wohn started), asked first in its place as going back to the tray is (FUN-244)
 const stopB = el("button", "ib w-stopb");
 stopB.innerHTML = ICON.stop + `<span class="ib-lbl">Stop</span>`; stopB.title = "Stop it";
@@ -181,6 +181,8 @@ function intoLine() {
   requestAnimationFrame(() => requestAnimationFrame(() => { if (current && tab === "conversation") chat.focus(); }));
 }
 export function closeWindow() {
+  // (the keyboard goes with it: the caret out of the message box, FUN-321)
+  if (win.contains(document.activeElement)) (document.activeElement as HTMLElement | null)?.blur?.();
   closeLookCard();
   closeTerm(); closePlay(); chat.pause();
   current = null; setFull(false); cameFrom = null;

@@ -18,6 +18,7 @@ import { onOut, allOuts, keyNow, noteFor } from "./ui/chat/outbox.ts";
 import { putItThere, leaveIt, renderArrivals } from "./ui/arrivals.ts";
 import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, pinchStart, pinchBy, pinchEnd, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
 import "./ui/nozoom.ts";
+import "./ui/keyboard.ts";
 import { stepMe, setLook, headTop, setSeat, seat, onSeat, setReading, reading, bookHooks } from "./scene/me.ts";
 import { onRead, toggleReadPick, readPickOpen } from "./ui/read.ts";
 import { SOFA_BOXES, sofaThere } from "./scene/sofa.ts";
@@ -27,7 +28,7 @@ import { toggleSky, skyOpen, skyCity } from "./ui/sky.ts";
 import { stepClock } from "./scene/clock.ts";
 import { stepOcclusion } from "./scene/occlude.ts";
 import { render as renderMenu, stepMenu, stillAgain, toggleMenu, menuOpen, toggleKeys, keysOpen } from "./ui/menu.ts";
-import { api, onRoom, type Room } from "./api.ts";
+import { api, onRoom, type Room, type Session } from "./api.ts";
 import { roomArrived, afterFrame, bootSay } from "./ui/still.ts";
 import { stepSight, afterRender } from "./sight.ts";
 import { $, chips, state, toast, typingInField } from "./ui/common.ts";
@@ -218,7 +219,7 @@ function onDesk(x: number, y: number) {
 }
 const clampDesk = (p: THREE.Vector3) => p.set(Math.min(0.78, Math.max(-0.78, p.x)), TOP, Math.min(DZ + 0.35, Math.max(DZ - 0.37, p.z)));
 
-let down: { x: number; y: number; block: Block | null; tray: boolean; me: boolean; board: boolean; ink: boolean; sky: boolean; shelf: string | null; book: string | null; wood: boolean; door: boolean; spike: boolean; sofa: boolean; chair: boolean; moved: boolean; lifted: boolean; grab?: THREE.Vector3 } | null = null;
+let down: { x: number; y: number; block: Block | null; tray: boolean; me: boolean; board: boolean; ink: boolean; sky: boolean; shelf: string | null; book: string | null; wood: boolean; door: boolean; spike: boolean; sofa: boolean; chair: boolean; moved: boolean; lifted: boolean; grab?: THREE.Vector3 ; touch?: boolean} | null = null;
 // A block is picked up by holding it (FUN-195: "long press to pick it up, then drag"): still for HOLD ms, it
 // lifts and follows you; a quick press is a tap (it opens), and a press that moves first turns the view, as a drag on
 // the room does, so neither moves a block by accident
@@ -255,7 +256,7 @@ cv.addEventListener("pointerdown", (e) => {
   lightDoor(false); pointAt(null, 0, 0); pointAtShelf(null); pointAtBookTip(null);
   const h = hitAt(e.clientX, e.clientY);
   const block = (h?.object.userData.block as Block | undefined) ?? null;
-  down = { x: e.clientX, y: e.clientY, block, tray: !!h?.object.userData.tray, me: !!h?.object.userData.me, board: !!h?.object.userData.board, ink: !!h?.object.userData.whiteboard, sky: !!h?.object.userData.skyClock, shelf: (h?.object.userData.shelf as string | undefined) ?? null, book: (h?.object.userData.book as string | undefined) ?? null, wood: !!h?.object.userData.shelfCase, door: !!h?.object.userData.door, spike: !!h?.object.userData.spike, sofa: !!h?.object.userData.sofa, chair: !!h?.object.userData.chair, moved: false, lifted: false };
+  down = { touch: e.pointerType === "touch", x: e.clientX, y: e.clientY, block, tray: !!h?.object.userData.tray, me: !!h?.object.userData.me, board: !!h?.object.userData.board, ink: !!h?.object.userData.whiteboard, sky: !!h?.object.userData.skyClock, shelf: (h?.object.userData.shelf as string | undefined) ?? null, book: (h?.object.userData.book as string | undefined) ?? null, wood: !!h?.object.userData.shelfCase, door: !!h?.object.userData.door, spike: !!h?.object.userData.spike, sofa: !!h?.object.userData.sofa, chair: !!h?.object.userData.chair, moved: false, lifted: false };
   turnStart();
   lastPt = { clientX: e.clientX, clientY: e.clientY };
   clearTimeout(holdTimer);
@@ -326,7 +327,8 @@ async function letGo() {
   // (a block: your tag turned to it, ready to type, in every state; its window only by Tab or ⌘K, FUN-221)
   // (a new one at the tray's edge: to the spot suggested for it, FUN-279)
   if (d.block && isArriving(d.block)) { void putItThere(d.block.s.key); return; }
-  if (d.block) { aimAt(d.block.s.key); return; }
+  // (with a finger, its conversation, full screen, no keyboard till the box is tapped: a phone has no Tab, FUN-321)
+  if (d.block) { if (d.touch) openFromTouch(d.block.s); else aimAt(d.block.s.key); return; }
   if (d.spike) { openSpikeCard(d.x, d.y); return; }       // (what waits on you, a card by it: FUN-228)
   if (talking) { endSay(true); return; }
   if (d.tray) openTray();
@@ -370,7 +372,12 @@ cv.addEventListener("pointercancel", fingerUp);
 cv.addEventListener("wheel", (e) => { e.preventDefault(); wheel(e); }, { passive: false });
 trayTag.onclick = () => openTray();
 // a block's tag does what its block does: a tap aims your talk at it, a pointer over it shows its card
-tagHooks.tap = (b) => { if (holding()) return; if (isArriving(b)) void putItThere(b.s.key); else aimAt(b.s.key); };
+tagHooks.tap = (b) => { if (holding()) return; if (isArriving(b)) void putItThere(b.s.key); else if (lastPointer === "touch") openFromTouch(b.s); else aimAt(b.s.key); };
+// (a tap with a finger on a block or its tag opens its conversation, full screen, on its latest; a mouse's turns your
+// talk tag to it, as before: FUN-321. Talking from the room without opening anything: the Talk button, FUN-320)
+let lastPointer = "mouse";
+addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; }, true);
+function openFromTouch(s: Session) { if (talking) endSay(true); openSession(s, { full: true, tab: "conversation" }); }
 tagHooks.point = (b, x, y) => pointAt(b, x, y);
 
 // dropping: a session dragged from ⌘K's tray onto the desk, or pictures for the talk bar

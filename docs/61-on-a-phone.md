@@ -43,3 +43,28 @@ nearer and the page kept its size. Together, Safari's own pinch to its tabs took
 Safari's, at a page's normal size the old page couldn't go smaller either, and an app from the home screen has no tabs.
 Adding it to the home screen worked (its sheet: "Open as Web App"); the pinch inside the app opened from there wasn't
 driven: the test couldn't reach the web app's own process, and that's still to see on the phone.
+
+## A tap on a session opens its conversation (FUN-321)
+
+"Hard to open chat from iPhone": his tap on a session turned his talk tag to it with the caret in it, so the keyboard came up
+over half the screen; the way on was a small "⇥ open", and its window was behind the keyboard. A tap on a block was
+the talk tag in every state, the window only by Tab or ⌘K (FUN-221), and a phone has no Tab.
+
+- **With a finger,** a tap on a block or its name tag opens its conversation, full screen, on its latest, with no
+  keyboard (on a touch screen the window never puts the caret in the box by itself, FUN-261). A question it's asking is
+  there to answer, as in any window. With a mouse, a click turns the talk tag to it, as before.
+- **A tap in the message box** brings up the keyboard. While it's up, the window is the part of the screen it leaves
+  (`visualViewport`, web/src/ui/keyboard.ts: `--vv-h`, `--vv-top`): the head with × on top, the box just over the
+  keys, the last messages between; the page goes back down when the keyboard goes.
+- **×** goes back to the room as it was, and puts the keyboard away (the caret out of the box). It's called "Close"
+  for a screen reader now, not only its tooltip.
+- Talking from the room without opening anything: the Talk button, FUN-320. Fields of 16 px on touch: FUN-322; until
+  then `maximum-scale=1` (FUN-319) keeps iOS from zooming into a field.
+
+**Checked.** Through CDP touch at 402 × 812: a tap on a name tag and one on a block each opened that session's
+conversation full screen with nothing focused; × closed it; a one-finger drag of the view opened nothing; a mouse click
+on a tag at 1280 × 800 opened no window, as before. In Safari on a simulated iPhone 17 (iOS 27.2, XCUITest): a tap on
+the Wohn tag opened its conversation full screen with no keyboard; a tap in the box brought the keyboard up, the box
+just above it and the head with × still on the screen; typed, ↑ sent it ("Sending…"); × went back to the room, the
+keyboard gone. Two taps from the room to typing. (After ↑ the keyboard goes down, as the tap takes the caret out of the
+box; whether it should stay up for the next line is for the phone round to say.)
