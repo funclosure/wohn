@@ -1,0 +1,154 @@
+// Voice mode (FUN-332, FUN-333; the person, 12-24: "send right away is the fact that making voice mode voice mode").
+// Talk listens: on a touch screen the Talk pill is a microphone (a tap starts and a tap ends, or hold it and let go),
+// with a small keyboard beside it that types instead, as Talk did; on a Mac, hold Space in the room (a quick tap leaves
+// it on until the next). When it ends the words are written down and sent at once to whom Talk is turned to, shown in
+// your line as they go; × while it listens, or while the words are being written down, throws them away. Nothing is
+// sent if nothing was heard, or something failed; and never into a question or a permission that waits for an answer:
+// the words then stay in your line, unsent, and a line says why (talk.ts).
+// The reply to a spoken message is read aloud by itself (Listen's voice): the reply that ends the turn, its first part
+// (about 600 letters to a sentence end), with "Go on" for the rest. One at a time; never over typing, a question being
+// answered, or an open microphone, which is let go before anything is read. A tap on Talk cuts a reading short and
+// listens. The pill says you're in voice mode, and its × leaves it. "Read replies aloud" in your menu turns the reading
+// off. The session is told a message was spoken (the server's note), so it starts with a short, plain answer.
+import { $, el, sessionOf } from "./common.ts";
+import { canSpeak, speech, speaking, onSpeech, pressSpeak, cancelSpeak, micSvg, refreshSpeech, type Speaker } from "./speech.ts";
+import { readAloud, stopListening, voiceReading, onReading, unlockPlayer } from "./listen.ts";
+import { speakClock } from "../speech-model.ts";
+
+/** what talk.ts does for voice mode: send words spoken to whom Talk is turned to; open the line to type */
+export const voiceHooks = { say: (_w: string) => {}, type: () => {} };
+
+// ---------- reading replies aloud: on unless turned off (your menu) ----------
+const READ = "wohn.readAloud";
+export const readAloudOn = () => localStorage.getItem(READ) !== "off";
+export function setReadAloud(on: boolean) {
+  localStorage.setItem(READ, on ? "on" : "off");
+  if (!on) { queue = []; rest = null; if (voiceReading()) stopListening(); }
+  paint();
+}
+
+// ---------- voice mode ----------
+let on = false;
+const answering = new Set<string>();                    // sessions a spoken message went to, whose reply is awaited
+let queue: { key: string; text: string; part: "first" | "rest"; at: number }[] = [];
+let rest: { key: string; text: string } | null = null;  // what's left of the last reply read, for "Go on"
+let readingKey: string | null = null;
+const name = (key: string) => sessionOf(key)?.name ?? "Claude";
+
+/** a spoken message went to `key`: voice mode, and its reply is awaited */
+export function voiceSent(key: string) { on = true; answering.add(key); rest = null; paint(); }
+/** the turn after a spoken message ended: its last reply, read aloud (or nothing, when there was none) */
+export function voiceReply(key: string, text: string) {
+  answering.delete(key);
+  if (on && readAloudOn() && text.trim()) queue.push({ key, text, part: "first", at: Date.now() });
+  paint(); pump();
+}
+/** leave voice mode: nothing more is read, and what's being read stops */
+export function leaveVoice() {
+  on = false; answering.clear(); queue = []; rest = null;
+  if (voiceReading()) stopListening();
+  paint();
+}
+export const voiceOn = () => on;
+
+/** busy with something a reading mustn't talk over: typing (a field with words in it), answering a question */
+function busy() {
+  const a = document.activeElement as HTMLElement | null;
+  if (a?.closest?.(".asks, .c-wait, .ask-card, #chat-dock")) return true;
+  if (!a || !a.matches?.("input, textarea, [contenteditable]")) return false;
+  const v = (a as HTMLInputElement).value ?? a.textContent ?? "";
+  return v.trim().length > 0;
+}
+let pumpT = 0;
+function pump() {
+  clearTimeout(pumpT);
+  queue = queue.filter((q) => Date.now() - q.at < 5 * 60e3);   // (one that waited five minutes isn't read any more)
+  if (!queue.length) return;
+  if (voiceReading() || speaking() || busy()) { pumpT = window.setTimeout(pump, 1000); return; }
+  const q = queue.shift()!;
+  readingKey = q.key;
+  readAloud(q.text, q.part, (how, more) => {
+    readingKey = null;
+    rest = how === "ended" && more ? { key: q.key, text: q.text } : null;
+    paint(); pump();
+  });
+  paint();
+}
+onReading(() => paint());
+
+// ---------- Talk: the pill's microphone, and Space held on a Mac ----------
+const talker: Speaker = { key: "talk", mode: "send", words: (w) => voiceHooks.say(w) };
+const touchOnly = () => document.documentElement.classList.contains("touch-only");
+
+const hint = $("#keyHint");
+const mic = el("button", "kh vt-mic"), micClock = el("span", "vt-clock");
+mic.type = "button"; mic.innerHTML = micSvg(); mic.append(el("span", "vt-label", "Talk"), micClock);
+const stateEl = el("button", "kh vt-state"); stateEl.type = "button";
+const xB = el("button", "kh vt-x"); xB.type = "button"; xB.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
+const kbB = el("button", "kh vt-kb"); kbB.type = "button"; kbB.title = "Type instead"; kbB.setAttribute("aria-label", "Type instead");
+kbB.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5.5" width="15" height="9.5" rx="2"/><path d="M5.5 8.5h.01M8.5 8.5h.01M11.5 8.5h.01M14.5 8.5h.01M6.5 12h7"/></svg>';
+
+mic.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; e.preventDefault(); pressSpeak(talker, "pointer"); });
+// (iOS plays sound only from a tap, and the reply comes long after it: the tap unlocks the player for it: FUN-333)
+mic.addEventListener("pointerup", () => unlockPlayer());
+mic.addEventListener("contextmenu", (e) => e.preventDefault());
+mic.addEventListener("click", (e) => { if (e.detail === 0) { unlockPlayer(); pressSpeak(talker, "pointer"); } });
+kbB.onclick = () => voiceHooks.type();
+xB.onclick = () => { if (speaking() && speech().owner?.mode === "send") cancelSpeak(); else leaveVoice(); };
+stateEl.onclick = () => {
+  if (voiceReading()) { stopListening(); return; }
+  if (rest) { const r = rest; rest = null; readingKey = r.key; readAloud(r.text, "rest", (how, more) => { readingKey = null; rest = how === "ended" && more ? r : null; paint(); }); paint(); }
+};
+
+/** Space held in the room (a Mac, or any keyboard): Talk, as the pill's microphone. True if it was taken */
+export function voiceKey(e: KeyboardEvent): boolean {
+  if (e.code !== "Space" || e.metaKey || e.ctrlKey || e.altKey || !canSpeak()) return false;
+  const a = document.activeElement as HTMLElement | null;
+  if (a && a !== document.body && a.matches?.("button, a, input, textarea, select, [contenteditable], [tabindex]")) return false;
+  e.preventDefault();
+  if (e.repeat) return true;
+  unlockPlayer();
+  pressSpeak(talker, "key");
+  return true;
+}
+
+function paint() {
+  if (!mic.isConnected) hint.prepend(mic, stateEl, xB, kbB);   // (the pill's own buttons are drawn in menu.ts, which may come after)
+  const can = canSpeak();
+  hint.classList.toggle("can-speak", can);
+  const s = speech(), mine = s.owner?.mode === "send" && speaking();
+  const ph = mine ? s.phase : "idle";
+  const listening = ph === "holding" || ph === "latched";
+  mic.hidden = !can || !touchOnly();
+  kbB.hidden = !can || !touchOnly() || mine;
+  mic.classList.toggle("speak-on", listening);
+  mic.dataset.phase = ph;
+  micClock.textContent = listening && s.startedAt ? speakClock(performance.now() - s.startedAt) : "";
+  (mic.querySelector(".vt-label") as HTMLElement).textContent = ph === "hearing" ? "Writing…" : listening ? "" : "Talk";
+  const mtitle = listening ? (ph === "holding" ? "Listening: let go to send" : "Listening: tap to send") : ph === "hearing" ? "Writing it down…" : "Talk: tap to speak, tap again to send · or hold it";
+  if (mic.title !== mtitle) { mic.title = mtitle; mic.setAttribute("aria-label", mtitle); }
+  // (what's going on, beside it: listening, writing it down, answering, reading; or that you're in voice mode)
+  const reading = voiceReading();
+  // (a phone: short, so the pill keeps clear of the buttons in the corners; the microphone itself shows the time)
+  const t = touchOnly();
+  let say = "";
+  if (mine) say = t ? "" : ph === "hearing" ? "Writing it down…" : `Listening ${micClock.textContent} · ${ph === "holding" ? "let go to send" : "Space to send"}`;
+  else if (on && reading) say = reading === "loading" ? (t ? "Getting it…" : `Getting ${name(readingKey ?? "")}'s reply…`) : t ? "Reading" : "Reading · click to stop";
+  else if (on && rest) say = "Go on ›";
+  else if (on && answering.size) say = t ? "Answering…" : `${name([...answering][0])} is answering…`;
+  else if (on) say = t ? "Voice" : "Voice · hold Space to speak";
+  const stitle = reading ? "Stop the reading" : rest ? "Read the rest of the reply" : on ? "Voice mode: what you say with Talk is sent when you end, and the reply is read aloud" : "";
+  if (stateEl.title !== stitle) stateEl.title = stitle;
+  stateEl.hidden = !say;
+  if (stateEl.textContent !== say) stateEl.textContent = say;
+  stateEl.classList.toggle("vt-live", mine && listening);
+  stateEl.disabled = !(on && (reading || rest));
+  xB.hidden = !(mine || on);
+  const xt = mine ? "Throw it away: nothing is sent" : "Leave voice mode";
+  if (xB.title !== xt) { xB.title = xt; xB.setAttribute("aria-label", xt); }
+  hint.classList.toggle("voice", on || mine);
+}
+onSpeech(paint);
+/** the room changed (it may have gained or lost its speech key; names): drawn again */
+export const refreshVoice = () => refreshSpeech();   // (which draws the pill too: onSpeech)
+paint();

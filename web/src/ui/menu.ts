@@ -18,6 +18,8 @@ import { snap } from "./snap.ts";
 import { goShelf } from "./atshelf.ts";
 import { toggleReadPick } from "./read.ts";
 import { toggleMicTest, canTryMic } from "./mictest.ts";
+import { canListen } from "./listen.ts";
+import { readAloudOn, setReadAloud } from "./voice.ts";
 
 const btn = $("#meBtn"), card = $("#menu");
 export const menuOpen = () => card.classList.contains("open");
@@ -85,6 +87,8 @@ const doorSw = sw(() => { const open = state.room?.room.door !== "closed"; api.r
 // your keyboard's clicks (FUN-151) and a bell when a session needs you (FUN-165): on unless you turn them off
 const clickSw = sw(() => { setClicks(!clicksOn()); render(); });
 const bellSw = sw(() => { setBell(!bellOn()); render(); });
+// (voice mode reads replies aloud; this turns it off: FUN-333)
+const readSw = sw(() => { setReadAloud(!readAloudOn()); render(); });
 const mainVal = el("span", "m-val"), mainBtn = el("button", "m-btn", "Start");
 mainBtn.onclick = async () => { mainBtn.disabled = true; mainBtn.textContent = "Starting…"; try { await api.startMain(); } catch {} mainBtn.disabled = false; mainBtn.textContent = "Start"; };
 const trayVal = el("span", "m-val");
@@ -107,6 +111,7 @@ card.append(top, moreCard, you,
   line("zen", "Zen: just the room", [], "⌘.", away(() => toggleZen(true))),        // (FUN-183)
   line("clicks", "Key clicks", [clickSw]),
   line("bell", "Bell", [bellSw]),
+  Object.assign(line("clicks", "Read replies aloud", [readSw]), { className: "m-row m-readaloud" }),
   // (speaking to the room, its first step: try the microphone, where the room can hear, FUN-332)
   Object.assign(line("mic", "Try the microphone", [el("span", "m-chev", "›")], "", away(() => toggleMicTest(true))), { className: "m-row m-link m-mic" }),
   el("div", "m-group", "The room"),
@@ -137,6 +142,8 @@ export function render() {
   mainVal.textContent = m ? `${r!.main.name} · ${m.status === "busy" ? "working" : needsYou(m) ? "needs you" : "idle"}` : `${r?.main.name ?? "Wohn"} · off`;
   mainBtn.hidden = !!m || !r?.main.off;
   const mic = card.querySelector<HTMLElement>(".m-mic"); if (mic) mic.hidden = !canTryMic();
+  const ra = card.querySelector<HTMLElement>(".m-readaloud"); if (ra) ra.hidden = !canListen();
+  readSw.setAttribute("aria-pressed", String(readAloudOn())); readSw.title = readAloudOn() ? "Replies to what you speak are read aloud: on" : "Replies to what you speak are read aloud: off";
   const tray = r?.sessions.filter((s) => !s.place) ?? [];
   const waiting = tray.filter(needsYou).length;
   trayVal.textContent = `${tray.length}${waiting ? ` · ${waiting} waiting` : ""}`;
@@ -157,7 +164,7 @@ export function stepMenu() {
 const keys = $("#keys"), hint = $("#keyHint");
 hint.replaceChildren();
 for (const [k, what, go] of [["/", "talk", () => window.dispatchEvent(new KeyboardEvent("keydown", { key: "/" }))], ["?", "keys", () => toggleKeys()]] as const) {
-  const b = el("button", "kh");
+  const b = el("button", `kh kh-${what}`);
   b.append(el("kbd", "", k), el("span", "", what));
   b.onclick = go;
   hint.append(b);
@@ -172,6 +179,7 @@ const KEY_GROUPS: [string, KeyRow[]][] = [
     [["Tab"], "open its window"],
     [["⇧↵"], "a longer message"],
     [["Esc"], "step back", "out of typing, then back to Claude, then what's open"],
+    [["Space"], "hold: speak, sent when you let go", "voice mode, where the room can hear · the reply is read aloud"],
   ]],
   ["Sessions", [
     [["⌥"], "hold: more about everything"],

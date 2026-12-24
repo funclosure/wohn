@@ -228,10 +228,32 @@ body.talking #keyHint { display: none; }
 /* (a touch screen with no keyboard: no key letters anywhere; "Talk" a plain button a thumb can hit, 44 px; no "keys".
    A keyboard's first key brings them back: ui/touchonly.ts, FUN-320) */
 html.touch-only kbd { display: none !important; }
-html.touch-only #keyHint .kh:not(:first-child), html.touch-only .m-keysline { display: none; }
+html.touch-only #keyHint .kh-keys, html.touch-only .m-keysline { display: none; }
 html.touch-only #keyHint { padding: 0; }
 html.touch-only #keyHint .kh { min-height: 44px; min-width: 88px; padding: 0 22px; align-items: center; justify-content: center;
   font-weight: 600; text-transform: capitalize; color: var(--w-ink); }
+/* (voice mode in the pill, ui/voice.ts: on a touch screen Talk is a microphone, with a small keyboard beside it; what's
+   going on and × beside it, on a Mac too while it's on: FUN-332, FUN-333) */
+#keyHint .kh[hidden] { display: none; }
+#keyHint .vt-mic, #keyHint .vt-x, #keyHint .vt-kb, #keyHint .vt-state { align-items: center; }
+#keyHint .kh svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+#keyHint .vt-x svg { width: 11px; height: 11px; stroke-width: 1.8; }
+#keyHint .vt-state { color: var(--w-ink); font-weight: 550; gap: 7px; white-space: nowrap; }
+#keyHint .vt-state:disabled { cursor: default; background: none; opacity: 1; }
+#keyHint .vt-state.vt-live::before { content: ""; width: 8px; height: 8px; border-radius: 50%; background: #d9482b; animation: vt-blink 1.2s ease-in-out infinite; }
+@keyframes vt-blink { 50% { opacity: 0.35; } }
+#keyHint .vt-mic.speak-on { background: color-mix(in srgb, #d9482b 15%, transparent); color: #b8381e;
+  box-shadow: 0 0 0 calc(1px + var(--level, 0) * 7px) color-mix(in srgb, #d9482b 26%, transparent); transition: box-shadow 0.08s; }
+html.night #keyHint .vt-mic.speak-on { color: #ff8a6b; }
+#keyHint .vt-mic[data-phase="hearing"] svg { animation: vt-blink 1s ease-in-out infinite; }
+#keyHint .vt-clock { font-variant-numeric: tabular-nums; font-weight: 600; }
+#keyHint .vt-clock:empty, #keyHint .vt-label:empty { display: none; }
+#keyHint.voice { box-shadow: var(--w-shadow-s), 0 0 0 1.5px color-mix(in srgb, var(--w-lamp) 55%, transparent); }
+html.touch-only #keyHint.can-speak .kh-talk { display: none; }
+html.touch-only #keyHint .vt-mic { gap: 8px; }
+html.touch-only #keyHint.voice .vt-mic { min-width: 72px; padding: 0 14px; }
+html.touch-only #keyHint .vt-x, html.touch-only #keyHint .vt-kb { min-width: 44px; padding: 0; }
+html.touch-only #keyHint .vt-state { min-width: 0; padding: 0 10px; text-transform: none; }
 html.touch-only .t-key-tab, html.touch-only .t-key-to { display: none; }
 html.touch-only .t-key .t-key-open { max-width: 4em; }
 /* (and every other key hint: the message box's "Enter to send…", the longer box's "⌘⏎ to send", a question's "1–9

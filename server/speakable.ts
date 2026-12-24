@@ -42,3 +42,32 @@ export function speakableText(body: string, max = READ_MAX): string {
   const end = Math.max(...[". ", "? ", "! ", "。", "？", "！", "\n"].map((s) => cut.lastIndexOf(s)));
   return (end > max / 2 ? cut.slice(0, end + 1) : cut.replace(/\s+\S*$/, "")).trim();
 }
+
+/** voice mode reads the first part of a reply by itself (FUN-333): about this many characters, to a sentence end */
+export const FIRST_PART = 600;
+
+/** where the first part of a reading ends: at a sentence end near `max` characters; the whole when little would be
+ *  left over. Listen carries on from there. */
+export function firstPartEnd(prose: string, max = FIRST_PART): number {
+  if (prose.length <= max * 1.3) return prose.length;
+  const ends = /[.?!](?=\s)|[。？！]|\n/g;
+  let best = -1, after = -1;
+  for (let m; (m = ends.exec(prose)); ) {
+    const at = m.index + 1;
+    if (at <= max) best = at;
+    else { after = at; break; }
+  }
+  if (best > max / 3) return best;
+  if (after > 0 && after <= max * 2) return after;
+  const cut = prose.slice(0, max).replace(/\s+\S*$/, "");
+  return cut.length || max;
+}
+
+/** the room's note before a message the person spoke in voice mode (FUN-332/333): the session answers for the ear */
+export const SPOKEN_NOTE = "[Spoken in Wohn: the person said this aloud, and your reply will be read aloud to them. Start with a short, plain answer. Speech recognition can mishear words: check with them before doing anything hard to undo.]";
+/** your line as the chat shows it: the room's note on a spoken message left out, and the line marked spoken */
+export function unSpoken<T extends { items: { who: string; text: string; spoken?: boolean }[]; queue?: { text: string }[] }>(read: T): T {
+  for (const it of read.items) if (it.who === "you" && it.text.startsWith(SPOKEN_NOTE)) { it.text = it.text.slice(SPOKEN_NOTE.length).replace(/^\s*\n/, ""); it.spoken = true; }
+  for (const q of read.queue ?? []) if (q.text.startsWith(SPOKEN_NOTE)) q.text = q.text.slice(SPOKEN_NOTE.length).replace(/^\s*\n/, "");
+  return read;
+}

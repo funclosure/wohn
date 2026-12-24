@@ -11,7 +11,9 @@ const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7.5h3
 
 const player = new Audio();
 player.preload = "auto";
-let cur: { btn: HTMLElement; gen: number } | null = null, gen = 0;
+// (btn null: voice mode reading a reply by itself, ui/voice.ts; `done` hears how it ended)
+type Done = (how: "ended" | "stopped" | "failed", more: boolean) => void;
+let cur: { btn: HTMLElement | null; gen: number; done?: Done; more?: boolean } | null = null, gen = 0;
 
 /** a moment of silence, as a WAV, to unlock the player in the tap (iOS) */
 const silence = (() => {
@@ -24,7 +26,9 @@ const silence = (() => {
 /** whether the room can read aloud (it has a speech key) */
 export const canListen = () => !!(state.room as { voice?: boolean } | null)?.voice;
 
-function paint(btn: HTMLElement, st: "" | "loading" | "playing" | "paused", why = "") {
+function paint(btn: HTMLElement | null, st: "" | "loading" | "playing" | "paused", why = "") {
+  tell();
+  if (!btn) return;
   btn.dataset.st = st;
   const label = st === "playing" ? "Pause" : st === "paused" ? "Go on" : st === "loading" ? "Getting it…" : "Listen";
   btn.querySelector(".l-label")!.textContent = label;
@@ -36,14 +40,57 @@ function paint(btn: HTMLElement, st: "" | "loading" | "playing" | "paused", why 
 export function stopListening() {
   gen++;
   player.pause();
-  if (cur) paint(cur.btn, "");
+  const was = cur;
   cur = null;
+  if (was) { paint(was.btn, ""); was.done?.("stopped", false); }
+}
+/** a reading's end, told to whoever asked for it */
+function ended(how: "ended" | "failed", why = "") {
+  const was = cur;
+  cur = null;
+  if (!was) return;
+  paint(was.btn, "", why);
+  was.done?.(how, how === "ended" && !!was.more);
+}
+// (voice mode watches what's read: ui/voice.ts)
+const watchers = new Set<() => void>();
+export function onReading(fn: () => void) { watchers.add(fn); }
+function tell() { for (const f of watchers) f(); }
+/** voice mode reading a reply by itself (not a Listen button), and whether it's playing or still being fetched */
+export const voiceReading = () => (cur && !cur.btn ? (player.src !== silence && !player.paused ? "playing" : "loading") : null);
+
+/** in a tap that will want sound later (Talk, in voice mode): a moment of silence on the one player, so iOS lets it
+ *  play the reply when it comes, long after the tap. Nothing if something is being read. */
+export function unlockPlayer() {
+  if (cur) return;
+  player.src = silence; void player.play().catch(() => {});
+}
+
+/** voice mode (FUN-333): a reply read by itself, its first part (about 600 letters to a sentence end) or the rest
+ *  after it; `done` hears how it ended, and whether there's more to read */
+export function readAloud(text: string, part: "first" | "rest", done: Done) {
+  stopListening();
+  const mine: NonNullable<typeof cur> = { btn: null, gen: ++gen, done };
+  cur = mine;
+  tell();
+  void (async () => {
+    let id = "";
+    try {
+      const r = await fetch("/api/speak", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ text, part }) });
+      const b = await r.json().catch(() => ({}));
+      if (!r.ok) throw new Error(b.error || `the room answered ${r.status}`);
+      id = b.id; mine.more = !!b.more;
+    } catch { if (cur === mine) ended("failed"); return; }
+    if (cur !== mine || mine.gen !== gen) return;
+    player.src = `/api/speak/${id}`;
+    void player.play().catch(() => { if (cur === mine) ended("failed"); });
+  })();
 }
 
 player.addEventListener("playing", () => { if (cur && player.src !== silence) paint(cur.btn, "playing"); });
 player.addEventListener("pause", () => { if (cur && player.src !== silence && !player.ended) paint(cur.btn, "paused"); });
-player.addEventListener("ended", () => { if (cur && player.src !== silence) { paint(cur.btn, ""); cur = null; } });
-player.addEventListener("error", () => { if (cur && player.src !== silence) { paint(cur.btn, "", "The reading didn't play: try again"); cur = null; } });
+player.addEventListener("ended", () => { if (cur && player.src !== silence) ended("ended"); });
+player.addEventListener("error", () => { if (cur && player.src !== silence) ended("failed", "The reading didn't play: try again"); });
 
 async function toggle(btn: HTMLElement, text: string) {
   if (cur?.btn === btn) {
@@ -63,12 +110,12 @@ async function toggle(btn: HTMLElement, text: string) {
     if (!r.ok) throw new Error(b.error || `the room answered ${r.status}`);
     id = b.id;
   } catch (e) {
-    if (cur === mine) { paint(btn, "", String((e as Error).message || e)); cur = null; }
+    if (cur === mine) ended("failed", String((e as Error).message || e));
     return;
   }
   if (cur !== mine || mine.gen !== gen) return;
   player.src = `/api/speak/${id}`;
-  void player.play().catch(() => { if (cur === mine) { paint(btn, "", "This browser wouldn't play it: tap Listen again"); cur = null; } });
+  void player.play().catch(() => { if (cur === mine) ended("failed", "This browser wouldn't play it: tap Listen again"); });
 }
 
 /** a Listen button for a reply (its text when tapped); icon only for the room's small card */

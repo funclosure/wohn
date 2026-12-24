@@ -44,7 +44,7 @@ import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
 import { homedir, tmpdir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
 import { hear, keyFile, canHear, MAX_BYTES, speak, readerId, READERS } from "./voice.ts";
-import { speakableText, speechLanguage } from "./speakable.ts";
+import { speakableText, speechLanguage, firstPartEnd, SPOKEN_NOTE, unSpoken } from "./speakable.ts";
 /** what's been asked to be read aloud, by id (FUN-333): the last 64 */
 const toRead = new Map<string, { text: string; language: "en" | "zh" }>();
 import { cleanSetup, cleanFrom, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
@@ -1336,7 +1336,9 @@ const server = Bun.serve<WsData>({
       // (# a topic, @ a session, named in it: a block after it, a line each; nothing sent to them: FUN-251)
       const words = withRefs(String(b.text ?? ""), referables());
       const said = from && from.key !== s.key ? `[From ${nameOf(from)}] ${words}` : words;
-      const text = t ? `[Topic: ${t.title} (${t.id})${t.project ? `, ${t.project}` : ""}]\n${said}` : said;
+      const topical = t ? `[Topic: ${t.title} (${t.id})${t.project ? `, ${t.project}` : ""}]\n${said}` : said;
+      // (spoken in voice mode: the room's note first, so the session answers for the ear: FUN-332/333)
+      const text = b.spoken === true && !from ? `${SPOKEN_NOTE}\n${topical}` : topical;
       let r;
       try { r = await sayOrHold(s, text, b.pictures); }
       catch (e) { const m = (e as Error)?.message ?? String(e); return bad(m, /^Too long/.test(m) ? 413 : /asking you something/.test(m) ? 409 : 502); }
@@ -1483,13 +1485,14 @@ const server = Bun.serve<WsData>({
       if (f === "-1") {
         const at = heldFrom.get(s.key);
         if (s.status === "asleep" || at === undefined) return Response.json({ items: [], queue: [], next: -1, errors: [], more: false, status: s.status === "asleep" || heldOf(lineOf(s)).some((h) => h.state !== "failed") ? "busy" : s.status, waitingFor: null, pending: null });
-        const read = withPictures(await readTail(s, at), s);
+        const read = unSpoken(withPictures(await readTail(s, at), s));
         return Response.json({ ...read, status: s.status, waitingFor: s.waitingFor ?? null, pending: await pending(s) });
       }
       try {
         // (pictures a tool step read or a reply named, shown inline: FUN-256)
-        const read = withPictures(f !== null ? await readTail(s, Number(f) || 0)
-          : await readPage(s, b === null ? null : Number(b) || 0, Number(q.get("limit")) || undefined), s);
+        // (a spoken message's note from the room is the session's, not yours to read again: FUN-333)
+        const read = unSpoken(withPictures(f !== null ? await readTail(s, Number(f) || 0)
+          : await readPage(s, b === null ? null : Number(b) || 0, Number(q.get("limit")) || undefined), s));
         return Response.json({ ...read, status: s.status, waitingFor: s.waitingFor ?? null, pending: await pending(s) });
       } catch (e) { if (e instanceof NoTranscript) return bad(e.message, 404); throw e; }
     }
@@ -1688,14 +1691,19 @@ const server = Bun.serve<WsData>({
     // element can only GET, and iOS plays only from a tap, so the page unlocks its player in the tap and plays this)
     if (p === "/api/speak" && req.method === "POST") {
       const b = await json(req);
-      const text = speakableText(typeof b?.text === "string" ? b.text.slice(0, 200_000) : "");
-      if (!text) return bad("nothing in it to read aloud", 400);
+      const whole = speakableText(typeof b?.text === "string" ? b.text.slice(0, 200_000) : "");
+      if (!whole) return bad("nothing in it to read aloud", 400);
+      // (voice mode: the first part by itself, about 600 letters to a sentence end; "rest" is what follows it: FUN-333)
+      const end = b?.part === "first" || b?.part === "rest" ? firstPartEnd(whole) : whole.length;
+      const text = (b?.part === "rest" ? whole.slice(end) : whole.slice(0, end)).trim();
+      if (!text) return bad("nothing more in it to read aloud", 400);
+      const more = b?.part === "first" && end < whole.length;
       if (!canHear(keyFile(setupNow().voice))) return bad("no voice here: the room has no speech key (wohn setup voice <file>)", 404);
       const language = speechLanguage(text), reader = readerId(setupNow().reader);
       const id = new Bun.CryptoHasher("sha256").update(`${reader}\n${language}\n${text}`).digest("hex").slice(0, 32);
       toRead.delete(id); toRead.set(id, { text, language });
       while (toRead.size > 64) toRead.delete(toRead.keys().next().value!);
-      return Response.json({ id, language, chars: text.length });
+      return Response.json({ id, language, chars: text.length, ...(more ? { more: true } : {}) });
     }
     if (p.startsWith("/api/speak/") && req.method === "GET") {
       const r = toRead.get(p.slice("/api/speak/".length));

@@ -305,6 +305,7 @@ html.night {
 @media (pointer: coarse) {
   html .c-compose .c-row { gap: 0; }
   html .c-compose .c-add { width: 36px; height: 44px; justify-items: start; padding-left: 8px; }
+  html .c-compose .c-mic { width: 40px; height: 44px; }
   html .c-compose textarea { height: 44px; min-height: 44px; padding: 12px 6px 12px 4px; }
   html .c-compose .c-send { width: 44px; height: 44px; border-radius: 12px; }
 }
@@ -417,9 +418,19 @@ html.night {
 .t-me.writing .t-tag { cursor: default; }
 
 /* the two small round buttons, just before your tag: ⤢ next to it, the picture before that */
-.t-pic, .t-long { position: absolute; top: 0.5px; display: none; place-items: center; width: 22px; height: 22px; margin: 0; padding: 0; border: 0;
+.t-pic, .t-long, .t-mic { position: absolute; top: 0.5px; display: none; place-items: center; width: 22px; height: 22px; margin: 0; padding: 0; border: 0;
   border-radius: 50%; background: color-mix(in srgb, var(--paper-c) 94%, transparent); color: color-mix(in srgb, var(--ink-c) 62%, transparent); box-shadow: 0 1px 3px rgba(0, 0, 0, 0.14); cursor: pointer; }
-.t-me.typing:not(.writing) .t-pic, .t-me.typing:not(.writing) .t-long { display: grid; }
+.t-me.typing:not(.writing) .t-pic, .t-me.typing:not(.writing) .t-long, .t-me.typing:not(.writing) .t-mic:not([hidden]) { display: grid; }
+/* (a microphone too, where the room can hear: next to ⤢, the picture before it: FUN-332) */
+.t-mic { right: calc(100% + 31px); }
+.t-me.can-speak .t-pic { right: calc(100% + 57px); }
+.t-me.can-speak .t-pics { right: calc(100% + 85px); }
+.t-mic svg { width: 13px; height: 13px; }
+.t-mic.speak-on, .c-compose .c-mic.speak-on { color: #b8381e; background: color-mix(in srgb, #d9482b 15%, var(--paper-c));
+  box-shadow: 0 0 0 calc(1px + var(--level, 0) * 6px) color-mix(in srgb, #d9482b 26%, transparent); }
+html.night .t-mic.speak-on, html.night .c-compose .c-mic.speak-on { color: #ff8a6b; }
+.t-mic[data-phase="hearing"] svg, .c-mic[data-phase="hearing"] svg { animation: vt-blink 1s ease-in-out infinite; }
+.c-mic[hidden] { display: none; }
 .t-long { right: calc(100% + 5px); }
 .t-pic { right: calc(100% + 31px); }
 .t-pic:hover, .t-long:hover { background: var(--paper-c); color: var(--ink-c); }

@@ -14,8 +14,10 @@ read aloud, with an ElevenLabs key the person already has.
   page learns only that the room can hear.
 - **The recording** goes from the page to the room's own server once (`POST /api/hear`, under the guard: sound only, from
   the room's own page), is held in memory for that one request, sent on, and let go. Never written. At most 6 MB.
-- **Nothing is sent by itself.** Words heard go into a line for you to read, change and send. A question that waits is
-  never answered by voice.
+- **Two ways to speak** (the person, 2026-12-24: "send right away is the fact that making voice mode voice mode"). Talk
+  is voice mode: what you say is sent when you end, and the reply is read aloud. The microphone in a message box only
+  writes your words in, for you to read, change and send. A question or a permission that waits is never answered by
+  voice.
 - No key: everything is as before, and nothing about voice shows.
 
 ## Setting it up (anyone)
@@ -50,8 +52,8 @@ becomes 軟件, not 軟體); English among them is left as it was. On the server
 load with the first one (about 30 ms), then each takes well under a millisecond. MIT for the code, Apache-2.0 for
 OpenCC's tables.
 
-Not yet: Talk listening, the microphone in a window's message box, and a key to hold on a Mac come once the
-microphone is known to work on the phone.
+The person asked for the real thing before trying the card on the phone (2026-12-24): steps 3 and 4 below. The card
+stays until a try on the iPhone shows the microphone holds after closing, reopening and a lock.
 
 ## Step 2: hearing the reply (FUN-333)
 
@@ -85,5 +87,45 @@ sentences, English and Mandarin, were made for the choice (Matilda, Sarah, Georg
 
 `server/voice.ts` (`speak`), `server/speakable.ts`, `web/src/ui/listen.ts`; tests on a stand-in (`test/speak.test.ts`).
 
-Not yet: reading the first part of a reply by itself when you spoke rather than typed, and the switch "Read replies
-aloud" beside Bell: they come with Talk listening, after the microphone is known to work on the phone.
+## Step 3: speaking (FUN-332)
+
+- **Where:** Talk (below), and a microphone in each message box: a window's, and your line while you type in it.
+  44 px on touch, beside the picture button, only where the room can hear. A tap starts and a tap ends; held for more
+  than 0.3 s, it ends when let go. The words go in at the caret and wait for Send.
+- **While it listens:** the button goes red, with a ring that follows your voice, and a clock. Two minutes at most;
+  shorter than half a second is thrown away. × or Esc throws it away, while it listens or while it's being written
+  down: nothing is sent. Opening the microphone stops anything being read aloud.
+- **What goes:** the recording, as the browser makes it (mp4 on Safari, webm on Chrome), in one POST to `/api/hear`;
+  the words come back in Traditional where they're Chinese (step 1).
+- **When it fails,** one plain line says why (the microphone not allowed, no network, nothing heard, the service's
+  answer), and what you'd typed stays as it was.
+- **The first time,** one line: what you say goes to ElevenLabs to be written down.
+
+`web/src/speech-model.ts` (the presses and what they mean, with no page: `test/speech.test.ts`), `web/src/ui/speech.ts`
+(the recorder).
+
+## Step 4: voice mode (FUN-333)
+
+- **Talk is the microphone.** On touch, the Talk pill is a microphone with a small keyboard beside it, which opens
+  your line to type instead. On a Mac, **hold Space** in the room (not in a field, not on a button) and let go to
+  send; the pill says "hold Space to speak". The person's line shows the words as they go.
+- **Sent at once,** with a note before them for the session, which the chat doesn't show: it was said aloud, the reply
+  will be read aloud, so start with a short plain answer, and speech can be misheard, so check before anything hard to
+  undo. Nothing is sent when nothing was heard or something failed.
+- **A session that's waiting** on a question or a permission gets nothing: the words stay in your line, unsent, and a
+  line says why. So does a room whose main session isn't running.
+- **The reply read aloud:** the reply that ends its turn, not its working lines or tools; the first part only, about
+  600 letters to a sentence end; "Go on ›" reads the rest. Then it's your turn: the microphone doesn't open by itself.
+  A tap on Talk stops the reading and listens. One reading at a time, and never over your typing or over a question
+  being answered: it waits for that (up to five minutes, then it's dropped).
+- **Your menu › Read replies aloud**, beside Bell: on unless turned off. Off, voice mode still sends at once, and
+  nothing is read.
+- **On an iPhone** each tap on Talk plays a moment of silence on the page's one player (step 2), so a reply that comes
+  later can still be read. Checked on the simulated iPhone 17 with a page doing the same: tapped, the reading set on
+  the player 60 s later played to its end, while a player the tap hadn't touched was refused. With the phone locked
+  or Wohn in the background, iOS may stop or hold the reading: nothing is promised either way.
+- **Not checked on an iPhone:** the microphone itself. The simulator's permission sheet hangs Safari, and its
+  microphone never opens, on Wohn's page and on a bare one alike. The whole round (speak, sent, answered, read, Go on)
+  was checked in Chrome with a recorded voice for a microphone, on a phone's size and a Mac's.
+
+`web/src/ui/voice.ts` (voice mode, the pill), `server/speakable.ts` (`firstPartEnd`, `SPOKEN_NOTE`, `unSpoken`).

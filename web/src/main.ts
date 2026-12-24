@@ -34,6 +34,7 @@ import { roomArrived, afterFrame, bootSay } from "./ui/still.ts";
 import { stepSight, afterRender } from "./sight.ts";
 import { $, chips, state, toast, typingInField } from "./ui/common.ts";
 import { openSession, closeWindow, refreshWindow, windowOpen } from "./ui/window.ts";
+import { voiceKey, refreshVoice } from "./ui/voice.ts";
 import { talking, openSay, endSay, escTalk, setTarget, aimAt, refreshTalk, dropPictures, dragOverPictures, mineOver, openFullChat } from "./ui/talk.ts";
 import { renderAsks } from "./ui/asks.ts";
 import { renderShown } from "./ui/shown.ts";
@@ -139,7 +140,7 @@ onRoom((r: Room) => {
   if (!lookPending()) { setLook(r.me?.look ?? {}); if (looksOpen()) renderLooks(); }
   renderMenu();
   renderDoor(); refreshWindow(); syncParts(r.parts); shapeChanged(r.interior);
-  refreshTalk(); renderAsks(); renderShown(); renderArrivals(r.sessions); renderTrusts(); renderDress(); renderZen();
+  refreshTalk(); refreshVoice(); renderAsks(); renderShown(); renderArrivals(r.sessions); renderTrusts(); renderDress(); renderZen();
   setBoard(state.room?.board?.cards ?? null); renderBoard(); showBoard((state.room?.setup as Setup | undefined)?.board?.source !== "none");
   // (the Playground's things to try, a row of their own: FUN-262)
   setShelf(r.shelf, r.books, (r.playground?.entries ?? []).map((e) => ({ id: "play:" + e.id, name: e.name, folder: e.path ?? e.id, about: e.about, icon: false, tried: e.tried })));
@@ -432,6 +433,8 @@ addEventListener("keydown", (e) => {
   // into a session quickly (FUN-197): ⌘K a list of them all, even while you type; hold ⌥ for numbers on the blocks
   if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && (e.key === "k" || e.key === "K" || e.code === "KeyK")) { e.preventDefault(); showNumbers(false); toggleJump(); return; }
   if (typingInField()) return;
+  // (Space held in the room: Talk in voice mode, where the room can hear: FUN-332)
+  if (e.code === "Space" && voiceKey(e)) return;
   if (e.key === "Alt") { if (!e.repeat && !e.metaKey && !e.ctrlKey) showNumbers(true); return; }
   if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code)) { e.preventDefault(); if (!numbersOn()) showNumbers(true); jumpTo(Number(e.code.slice(5))); return; }
   if (inkOpen()) { if (e.key === "Escape") closeInk(); return; }       // (the whiteboard up close keeps the keys: ui/ink.ts)

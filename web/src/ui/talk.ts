@@ -41,6 +41,9 @@ import { pictures } from "./chat/chat.ts";
 import { said, type Item } from "./chat/data.ts";
 import { sending, sendingDone } from "./history.ts";
 import { screenFoot } from "../edges.ts";
+import { voiceHooks, voiceSent, voiceReply } from "./voice.ts";
+import { micButton, canSpeak } from "./speech.ts";
+import { insertWords } from "../speech-model.ts";
 
 const PIC_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="4.6" width="13.6" height="10.8" rx="2.2"/><circle cx="7.6" cy="8.6" r="1.3"/><path d="M3.6 13.9l3.9-3.3 2.9 2.4 2.2-1.8 3.8 3.1"/></svg>`;
 const LONG_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.8 3.5h4.7v4.7M16.5 3.5l-5 5M8.2 16.5H3.5v-4.7M3.5 16.5l5-5"/></svg>`;
@@ -74,7 +77,9 @@ function announceKey() {
 }
 tag.replaceChildren(nm, toEl, words, keyB);
 above.append(saidEl);
-meEl.append(above, atEl, picsEl, picB, longB, tag, openHint);
+// (while you type in your line, a microphone there too: its words go in where the caret is, to read and send: FUN-332)
+const micB = micButton({ key: "tag", mode: "write", words: (w) => putInLine(w) }, "t-mic");
+meEl.append(above, atEl, picsEl, micB, picB, longB, tag, openHint);
 document.body.append(meEl);
 try { words.contentEditable = "plaintext-only"; } catch { words.contentEditable = "true"; }
 words.spellcheck = false;
@@ -98,6 +103,36 @@ card.hidden = true;
 document.body.append(card);
 // our own buttons never take the focus from where you type
 for (const b of [picB, longB, toEl, openHint, keyB, longPic, longX, go]) b.addEventListener("mousedown", (e) => e.preventDefault());
+
+// ---------- spoken (FUN-332, FUN-333) ----------
+/** words heard for your line: in where the caret is (at the end when it's away), as if typed there */
+function putInLine(w: string) {
+  if (longOpen()) {
+    const r = insertWords(longText.value, longText.selectionStart, longText.selectionEnd, w);
+    longText.value = r.value; longText.setSelectionRange(r.caret, r.caret); longDraft = longText.value; renderLong(); return;
+  }
+  if (!talking) openSay();
+  const before = beforeCaret(), at = before === null ? typed().length : before.length;
+  const r = insertWords(typed(), at, at, w);
+  words.textContent = r.value; draft = typed();
+  const n = words.firstChild;
+  if (n && document.activeElement === words) { const rg = document.createRange(); rg.setStart(n, Math.min(r.caret, n.textContent!.length)); rg.collapse(true); const sel = getSelection()!; sel.removeAllRanges(); sel.addRange(rg); }
+  checkAt(); placeMe();
+}
+const spokenTo = new Set<string>();                      // sessions a spoken message went to: their next reply is read aloud
+/** Talk in voice mode: the words go at once to whom Talk is turned to. Never into a question or a permission that waits
+ *  for an answer: then they stay in your line, unsent, and a line says why */
+function saySpoken(w: string) {
+  const key = targetKey(), s = sessionOf(key);
+  if (!key || !s) { putInLine(w); toast("The main session isn't running: your words are in your line, unsent"); return; }
+  if (s.status === "waiting") { putInLine(w); toast(`${label(key)} is waiting for an answer first: your words are in your line, unsent`); return; }
+  mine(w, [], s.main ? null : key);
+  spokenTo.add(key);
+  voiceSent(key);
+  void deliver(key, w, [], false, aimedTopic, true);
+}
+voiceHooks.say = saySpoken;
+voiceHooks.type = () => { if (!talking) openSay(); };
 
 // ---------- whom you talk to ----------
 export let talking = false;                             // the tag is open to type in, or the longer card is
@@ -202,6 +237,7 @@ toEl.onclick = () => { if (target) setTarget(null); else focusHere(); };
 // (the one you talk to waiting for you: the "Answer ›" note that was over your tag gave way to the slips, ui/asks.ts)
 // the room changed: names, states, and whether the one you talk to is still there
 export function refreshTalk() {
+  meEl.classList.toggle("can-speak", canSpeak());
   // (woken, a session has a new key: the one you talk to is still it)
   if (target && !sessionOf(target)) target = state.room?.sessions.find((s) => s.was?.includes(target!))?.key ?? null;
   drawTag();
@@ -531,7 +567,7 @@ function placeMe() {
   let y = over && !docked ? Math.min(over.y, foot - 14) : docked && withTag ? foot - 14 : foot - 64;
   // the middle of your name is over you; the words grow to its right, so nothing moves as you type
   const lead = withTag ? nm.offsetLeft + nm.offsetWidth / 2 : 0;
-  const side = withTag && !longOpen() ? 58 + (picsEl.childElementCount ? picsEl.offsetWidth + 6 : 0) : 8;
+  const side = withTag && !longOpen() ? (micB.hidden ? 58 : 84) + (picsEl.childElementCount ? picsEl.offsetWidth + 6 : 0) : 8;
   let left = Math.max(side, x - lead);
   const room = Math.round(Math.max(150, Math.min(340, innerWidth - 10 - left)));
   if (tag.style.maxWidth !== room + "px") tag.style.maxWidth = room + "px";
@@ -575,13 +611,14 @@ async function send(text: string, skip = false, topic = aimedTopic) {
   await deliver(key, text, images, skip, topic);
 }
 /** to the session, shown in the history card at once (FUN-194); Try again there sends it again */
-async function deliver(key: string, text: string, images: typeof pics, skip = false, topic: string | null = null) {
+async function deliver(key: string, text: string, images: typeof pics, skip = false, topic: string | null = null, spoken = false) {
   const out = sending(key, text, images.map((p) => p.url));
   bubbleWorking(key, true);
   let from: number, how: string;
-  try { ({ from, how } = await api.say(key, text, images.map((p) => ({ type: p.type, data: p.data })), skip, topic ?? undefined)); }
+  try { ({ from, how } = await api.say(key, text, images.map((p) => ({ type: p.type, data: p.data })), skip, topic ?? undefined, spoken)); }
   catch (e) {
     toast(`Couldn't reach ${label(key)}: ${(e as Error).message}`); bubbleWorking(key, false);
+    if (spokenTo.delete(key)) voiceReply(key, "");
     sendingDone(out, false, () => void deliver(key, text, images, skip, topic));
     return;
   }
@@ -595,7 +632,7 @@ function follow(key: string, from: number) {
   const id = (following.get(key) ?? 0) + 1;
   following.set(key, id);
   const t0 = Date.now();
-  let seenBusy = false, got = 0;
+  let seenBusy = false, got = 0, last = "";
   const tick = async () => {
     if (following.get(key) !== id) return;
     let wait = 1500;
@@ -604,7 +641,7 @@ function follow(key: string, from: number) {
       from = r.next;
       for (const x of r.items) {
         if (x.who !== "agent") continue;
-        got++;
+        got++; last = x.text;
         bubbleSay(key, x.text);
       }
       if (r.status === "busy") seenBusy = true;
@@ -614,7 +651,11 @@ function follow(key: string, from: number) {
         wait = 3000;
       } else bubbleWorking(key, r.status === "busy" || (!got && !seenBusy && Date.now() - t0 < 8000));
       const quiet = r.status === "idle" && (seenBusy || got > 0 || Date.now() - t0 > 8000);
-      if (quiet || Date.now() - t0 > 15 * 60e3) { following.delete(key); bubbleWorking(key, false); if (!got) bubbleClear(key); return; }
+      if (quiet || Date.now() - t0 > 15 * 60e3) {
+        following.delete(key); bubbleWorking(key, false); if (!got) bubbleClear(key);
+        if (spokenTo.delete(key)) voiceReply(key, last);   // (spoken to: the reply that ends its turn, read aloud: FUN-333)
+        return;
+      }
     } catch {}
     setTimeout(tick, wait);
   };

@@ -12,6 +12,9 @@ import { SAY_MAX, tooLong } from "../../say.ts";
 import { VIDEO_TYPES, MAX_VIDEO, MAX_VIDEO_WORDS, newVid, forget, onVid, anyGoing, videoLine, videoThumb, type Vid } from "./videos.ts";
 import { Drafts, type Draft } from "./drafts.ts";
 import { anyOut, allOuts, keyNow } from "./outbox.ts";
+import { micButton } from "../speech.ts";
+import { insertWords } from "../../speech-model.ts";
+let boxN = 0;
 
 // (what's written and not sent, per session: it follows the session to a new key, and is kept across a reload. FUN-278)
 const drafts = new Drafts<Pic, Vid>();
@@ -127,6 +130,7 @@ export class Composer {
   set vids(v: Vid[]) { this.d.vids = v; }
   private key: string | null = null;
   private blocked: string | null = null;
+  private mic: HTMLButtonElement;
   private placeholder = "";
   // (its session is in a dialog on its screen, so a line would land in it: Enter asks first, Answer it or Skip the
   // question and send)
@@ -151,7 +155,9 @@ export class Composer {
     this.sendB.onclick = () => this.send();
     this.input.rows = 1;
     this.input.spellcheck = true;
-    row.append(add, this.input, this.sendB);
+    // (a microphone beside the picture: its words go into the box where the caret is, and wait for Send: FUN-332)
+    this.mic = micButton({ key: `box${++boxN}`, mode: "write", words: (w) => this.putWords(w) }, "c-mic ib");
+    row.append(add, this.mic, this.input, this.sendB);
     this.askEl.hidden = true;
     const answerB = el("button", "c-ask-b", "Answer it"), skipB = el("button", "c-ask-b skip", "Skip the question and send");
     answerB.type = skipB.type = "button";
@@ -288,9 +294,18 @@ export class Composer {
     // (a video still going up: Send works, and the message goes once it's up, FUN-293)
     const going = this.vids.some((v) => !v.path);
     this.sendB.disabled = !!this.blocked || (!this.input.value.trim() && !this.pics.length && !this.vids.length);
+    this.mic.disabled = !!this.blocked;
     this.sendB.title = going ? "Send (Enter): it goes once the videos are up" : "Send (Enter)";
   }
   private saveDraft() { this.d.text = this.input.value; }
+  /** words heard: in at the caret, as if typed (its draft kept, the box grown, Send ready); never sent by themselves */
+  private putWords(w: string) {
+    if (this.blocked) { this.d.text = insertWords(this.d.text, null, null, w).value; this.input.value = this.d.text; this.refresh(); return; }
+    const r = insertWords(this.input.value, this.input.selectionStart, this.input.selectionEnd, w);
+    this.input.value = r.value;
+    this.input.setSelectionRange(r.caret, r.caret);
+    this.input.dispatchEvent(new Event("input", { bubbles: true }));
+  }
   private send(skip = false) {
     if (this.blocked) return;
     const words = this.input.value.replace(/\s+$/, ""), vids = this.vids;
