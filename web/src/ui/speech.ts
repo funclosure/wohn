@@ -8,7 +8,7 @@
 // Offered only where the room has a speech key and the page may record (a secure context). Opening the microphone stops
 // a reading (Listen), and the microphone is let go before anything is read again.
 import { state, toast } from "./common.ts";
-import { stopListening } from "./listen.ts";
+import { stopListening, anyReading } from "./listen.ts";
 import { speakStep, pickAudioType, SPEAK_BITS, SPEAK_SECONDS_MAX, TOO_SHORT_MS, type Phase, type SpeakEvent } from "../speech-model.ts";
 
 /** who a recording is for: `send` (Talk, voice mode) or `write` (a message box); `words` takes what was heard */
@@ -81,14 +81,17 @@ function step(event: SpeakEvent, who: Speaker | null = owner) {
   if (next.act === "start" && who) start(who);
   else if (next.act === "stop") stop();
   else if (next.act === "discard") discard();
-  if (next.short) toast("Hold to speak: hold, say it, let go");
+  // (a quick tap that stopped a reading did what was meant: no note then, FUN-346)
+  if (next.short && !stoppedReading) toast("Hold to speak: hold, say it, let go");
   if (st.phase === "idle" || st.phase === "hearing") letGo?.();
   tell();
 }
 
 const TOLD = "wohn.speech.told";
+let stoppedReading = false;
 async function start(who: Speaker) {
   owner = who;
+  stoppedReading = !!anyReading();
   stopListening();                                       // (a reading stops as the microphone opens: FUN-333)
   if (!localStorage.getItem(TOLD)) { localStorage.setItem(TOLD, "1"); toast("What you say goes to ElevenLabs to be written down."); }
   const g = ++gen;

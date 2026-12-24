@@ -246,3 +246,28 @@ session's screen, which has it about 6 s sooner:
 Measured on the scratch room with a stand-in background session (typed into through the tests' fake Claude; its
 screen shows the first line 1 s after the message, its disk 5 s after): from letting go of right ⌥ to the first sound,
 1.7 to 1.8 s (about 6 s from the disk); five looks, the line read once, the answer after it.
+
+## Step 7: stopping the voice (FUN-346)
+
+The person, right after voice mode worked for them: "when using voice mode, I need to have a way to stop the voice if
+I want". In a full-screen chat nothing on the screen stopped it (the voice line with its × is in the room's pill, which
+the window covers), and Esc closed the chat while the voice read on.
+
+- **Stop, where the eyes are.** While something is read, or on its way, or an answer is still to be read after its
+  first line, a small line shows who is reading and a **Stop** button (with "esc" beside it, not on a phone, where it
+  is 44 px high). It is laid over the page, so it takes no room and moves nothing: just over an open window's message
+  box (over the cards shown above the box on a phone), or just under Talk's line in the room (over that line are the
+  messages sent from it). In the room with neither open, the pill says the same and a click on it stops.
+- **Esc stops the voice first**, in a window, the room and Talk's line; only the next Esc does what it did before.
+  Not while something nearer has Esc: a recording, a menu or card (they hear Esc on the window, before), the picture
+  viewer, ⌘K, a snapshot, the whiteboard up close, or a list of names in a box. main.ts tells voice.ts which of those
+  are open, as importing them from voice.ts turns the page's modules round (it stopped the page from starting).
+- **Stop means this reply:** the first line stopped, the answer still to come isn't read; stopped between the two,
+  the answer isn't read either. Voice mode stays on, the next spoken message is read again, and the reply keeps its
+  Listen. A reading started with Listen stops the same way.
+- **A quick tap of right ⌥** goes on stopping it, now without the "Hold to speak" note when it stopped something.
+
+Checked on the scratch room in Chrome at 1374 × 759 (full screen, a smaller window, the room with Talk's line) and at
+402 × 812 as a phone: Esc stops and the window stays, the answer written 20 s later isn't fetched, the next Esc closes
+the window; Stop between the two keeps the answer silent; a quick tap stops a Listen without the note; the next
+spoken message is read.

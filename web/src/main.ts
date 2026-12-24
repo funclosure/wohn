@@ -34,7 +34,7 @@ import { roomArrived, afterFrame, bootSay } from "./ui/still.ts";
 import { stepSight, afterRender } from "./sight.ts";
 import { $, chips, state, toast, typingInField } from "./ui/common.ts";
 import { openSession, closeWindow, refreshWindow, windowOpen } from "./ui/window.ts";
-import { voiceKey, refreshVoice } from "./ui/voice.ts";
+import { voiceKey, refreshVoice, escFirstFor } from "./ui/voice.ts";
 import { speakAlt } from "./ui/speech.ts";
 import { talking, openSay, endSay, escTalk, setTarget, aimAt, refreshTalk, dropPictures, dragOverPictures, mineOver, openFullChat } from "./ui/talk.ts";
 import { renderAsks } from "./ui/asks.ts";
@@ -55,6 +55,9 @@ import { setShelf, pointAtBook, pointAtPlate, stepShelf, holdBook, heldBook, boo
 import { pointAtBookTip, openBook, closeBook, bookOpen, toggleUp, escUp, renderBooks } from "./ui/books.ts";
 import { pointAtShelf, openShelf, closeShelf, shelfOpen, renderShelf } from "./ui/shelf.ts";
 import { showNumbers, numbersOn, jumpTo, toggleJump, jumpOpen, renderJump, openTray, DRAG_TYPE } from "./ui/jump.ts";
+import { viewerOpen } from "./ui/chat/viewer.ts";
+// (Esc stops the voice first, but not while one of these has it: FUN-346)
+escFirstFor(() => viewerOpen() || jumpOpen() || snapOpen() || inkOpen());
 import "./ui/rich.ts";
 import "./ui/panels.ts";
 import { stripUnder } from "./edges.ts";

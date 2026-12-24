@@ -56,6 +56,8 @@ function ended(how: "ended" | "failed", why = "") {
 const watchers = new Set<() => void>();
 export function onReading(fn: () => void) { watchers.add(fn); }
 function tell() { for (const f of watchers) f(); }
+/** anything being read: voice mode's reading or a Listen's, and whether it plays yet (FUN-346: Stop, Esc) */
+export const anyReading = () => (cur ? { voice: !cur.btn, playing: player.src !== silence && !player.paused } : null);
 /** voice mode reading a reply by itself (not a Listen button), and whether it's playing or still being fetched */
 export const voiceReading = () => (cur && !cur.btn ? (player.src !== silence && !player.paused ? "playing" : "loading") : null);
 

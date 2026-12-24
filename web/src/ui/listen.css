@@ -20,3 +20,18 @@
   .listen { min-height: 44px; padding: 0 12px 0 10px; margin-top: 2px; font-size: 13px; }
   .listen.small { min-height: 0; padding: 0; width: 32px; height: 32px; justify-content: center; vertical-align: middle; }
 }
+
+/* Stop (FUN-346): over the open window's message box, or over Talk's line, while the voice reads or will */
+.vstop { position: fixed; z-index: 45; transform: translateX(-50%); display: flex; align-items: center; gap: 10px;
+  padding: 3px 3px 3px 12px; border-radius: 999px; font: 500 12.5px/1.2 var(--w-ui); white-space: nowrap;
+  background: var(--w-card); color: var(--w-ink); border: 1px solid color-mix(in srgb, var(--w-ink) 16%, transparent);
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.1), 0 4px 14px rgba(0, 0, 0, 0.14); }
+html.night .vstop { background: color-mix(in srgb, var(--w-card) 86%, #fff); }
+.vstop[hidden] { display: none; }
+.vs-who { color: var(--w-quiet); }
+.vs-stop { display: inline-flex; align-items: center; gap: 6px; border: 0; border-radius: 999px; padding: 5px 11px;
+  font: 600 12.5px/1 var(--w-ui); background: var(--w-ink); color: var(--w-paper); cursor: pointer; }
+.vs-esc { font: 500 10.5px/1 var(--w-ui); opacity: 0.6; }
+html.touch-only .vs-esc { display: none; }
+html.touch-only .vstop { padding: 0 0 0 14px; font-size: 14px; }
+html.touch-only .vs-stop { min-height: 44px; min-width: 72px; justify-content: center; font-size: 15px; }

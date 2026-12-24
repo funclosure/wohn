@@ -12,7 +12,7 @@
 // off. The session is told a message was spoken (the server's note), so it starts with a short, plain answer.
 import { $, el, sessionOf } from "./common.ts";
 import { canSpeak, speech, speaking, onSpeech, pressSpeak, tapSpeak, cancelSpeak, micSvg, refreshSpeech, speakBoxes, speakAlt, type Speaker } from "./speech.ts";
-import { readAloud, stopListening, voiceReading, onReading, unlockPlayer, soundRefused, hearRefused } from "./listen.ts";
+import { readAloud, stopListening, voiceReading, onReading, unlockPlayer, soundRefused, hearRefused, anyReading } from "./listen.ts";
 import { speakClock } from "../speech-model.ts";
 
 /** what talk.ts does for voice mode: send words spoken to whom Talk is turned to; open the line to type; whether your
@@ -40,18 +40,27 @@ const LEAD_KEEP_MS = 6000;
 let rest: { key: string; text: string } | null = null;  // what's left of the last reply read, for "Go on"
 let readingKey: string | null = null;
 const name = (key: string) => sessionOf(key)?.name ?? "Claude";
+// (stopped: the rest of that reply isn't read, its answer still to come included; voice mode stays on, and the next
+// spoken message to it is read again: FUN-346)
+const silenced = new Set<string>();
+function silence(key: string) {
+  silenced.add(key);
+  queue = queue.filter((q) => q.key !== key);
+  if (rest?.key === key) rest = null;
+}
 
 /** a spoken message went to `key`: voice mode, and its reply is awaited; what was still to be read from before is
  *  dropped, and a reading stops (a new message makes the old answer old: FUN-343) */
 export function voiceSent(key: string) {
   on = true; answering.add(key); rest = null; queue = []; leads.delete(key);
   if (voiceReading()) stopListening();
+  silenced.delete(key);                                  // (after the stop above, which silences what it stopped)
   paint();
 }
 /** the session's first words after a spoken message, read at once while it goes on working: short, its first
  *  sentence or two, nothing after it (FUN-343) */
 export function voiceLead(key: string, text: string) {
-  if (!on || !readAloudOn() || !text.trim() || !answering.has(key)) return;
+  if (!on || !readAloudOn() || !text.trim() || !answering.has(key) || silenced.has(key)) return;
   // (once per turn, from the screen or the disk, whichever had it first)
   if (leads.has(key) || queue.some((q) => q.key === key && q.part === "lead")) return;
   queue.push({ key, text, part: "lead", at: Date.now() });
@@ -65,7 +74,8 @@ export function voiceReply(key: string, text: string) {
   const lead = leads.get(key) ?? queue.find((q) => q.key === key && q.part === "lead")?.text.trim(); leads.delete(key);
   // (the same words, as the screen drew them or as written: markdown, spaces and the like left out)
   const same = (a = "", b = "") => { const f = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ""); return !!f(a) && f(a) === f(b); };
-  if (on && readAloudOn() && text.trim() && !same(text, lead)) queue.push({ key, text, part: "first", at: Date.now() });
+  const stopped = silenced.delete(key);
+  if (on && readAloudOn() && text.trim() && !same(text, lead) && !stopped) queue.push({ key, text, part: "first", at: Date.now() });
   paint(); pump();
 }
 /** leave voice mode: nothing more is read, and what's being read stops */
@@ -96,12 +106,83 @@ function pump() {
   if (q.part === "lead") leads.set(q.key, q.text.trim());
   readAloud(q.text, q.part, (how, more) => {
     readingKey = null;
+    if (how === "stopped") silence(q.key);
     rest = how === "ended" && more && q.part !== "lead" ? { key: q.key, text: q.text } : null;
     paint(); pump();
   });
   paint();
 }
 onReading(() => paint());
+
+// ---------- Stop (FUN-346): over the message box, or over Talk's line; Esc stops the voice first ----------
+/** the session whose answer is still to be read after its first line was (the voice will speak again) */
+const comingFrom = () => (on ? [...answering].find((k) => leads.has(k) && !silenced.has(k)) ?? null : null);
+/** whether there's a voice to stop: a reading playing or on its way, or an answer to come after a first line */
+export const voiceToStop = () => !!anyReading() || !!comingFrom() || queue.length > 0;
+/** stop it: this reply, the answer still to come included; a Listen's reading too */
+export function stopVoice() {
+  const k = readingKey ?? comingFrom() ?? queue[0]?.key;
+  if (k) silence(k);
+  queue = [];
+  stopListening();
+  paint();
+}
+// (the bar: where the eyes are while a window is open or Talk's line is, both of which cover the room's pill. Laid over
+// the page, just over the message box or the line, so it takes no room and moves nothing)
+const bar = el("div", "vstop"); bar.hidden = true;
+const barWho = el("span", "vs-who"), barStop = el("button", "vs-stop");
+barStop.type = "button"; barStop.innerHTML = 'Stop<kbd class="vs-esc">esc</kbd>'; barStop.title = "Stop the voice (Esc)";
+barStop.onclick = () => stopVoice();
+bar.append(barWho, barStop);
+document.body.append(bar);
+let barRaf = 0;
+/** where the bar goes: just over the open window's message box (and over the cards shown just above it, on the
+ *  phone), or just under Talk's line (over it are the messages sent from it) */
+function barPlace(): { x: number; top?: number; bottom?: number } | null {
+  const box = document.querySelector<HTMLElement>("#win.open .c-compose");
+  if (box && box.offsetParent !== null) {
+    const r = box.getBoundingClientRect();
+    let top = r.top;
+    const asks = document.querySelector<HTMLElement>("#asks");
+    const a = asks?.getBoundingClientRect();              // (fixed, so no offsetParent: its size says it shows)
+    const x = r.left + r.width / 2, half = bar.offsetWidth / 2 + 8;
+    if (a && a.height > 0 && a.bottom > top - 40 && a.top < top && a.right > x - half && a.left < x + half) top = a.top;
+    return { x, bottom: innerHeight - top + 8 };
+  }
+  const tag = document.querySelector<HTMLElement>("#say.open");
+  if (!document.body.classList.contains("talking") || !tag) return null;
+  const r = tag.getBoundingClientRect();
+  return { x: r.left + r.width / 2, top: r.bottom + 8 };
+}
+function placeBar() {
+  const at = bar.hidden ? null : barPlace();
+  if (!at) { barRaf = 0; bar.style.visibility = "hidden"; return; }
+  bar.style.visibility = "";
+  bar.style.left = `${Math.round(at.x)}px`;
+  bar.style.top = at.top !== undefined ? `${Math.round(at.top)}px` : "";
+  bar.style.bottom = at.bottom !== undefined ? `${Math.round(at.bottom)}px` : "";
+  barRaf = requestAnimationFrame(placeBar);             // (it follows the box as it grows, or the line as it moves)
+}
+function paintBar() {
+  const r = anyReading(), from = r?.voice ? readingKey : null, coming = comingFrom();
+  const show = !!(r || coming);
+  const who = r ? (r.voice ? (r.playing ? `Reading ${name(from ?? "")}'s reply` : `Getting ${name(from ?? "")}'s reply…`) : "Reading aloud")
+    : coming ? `${name(coming)}'s answer will be read` : "";
+  if (barWho.textContent !== who) barWho.textContent = who;
+  if (bar.hidden === show) bar.hidden = !show;
+  if (show && !barRaf) placeBar();
+}
+// (something nearer that Esc belongs to first: a recording, a list of names in a box, and what main.ts says is open
+// (the picture viewer, ⌘K, a snapshot, the whiteboard up close: told from there, as importing them here would turn
+// the page's modules round). Menus and cards hear Esc on the window, before this)
+let open: () => boolean = () => false;
+export const escFirstFor = (f: () => boolean) => { open = f; };
+const nearer = () => speaking() || open() || !!document.querySelector(".mn-box.on, .t-at.on");
+document.addEventListener("keydown", (e) => {
+  if (e.key !== "Escape" || e.isComposing || !voiceToStop() || nearer()) return;
+  e.preventDefault(); e.stopImmediatePropagation();
+  stopVoice();
+}, true);
 
 // ---------- Talk: the pill's microphone, and Space or right ⌥ held on a Mac ----------
 // (a draft in your line: the words join it and wait for Send, so a half-written message never goes by itself: FUN-339)
@@ -126,7 +207,7 @@ kbB.onclick = () => voiceHooks.type();
 xB.onclick = () => { if (speaking() && speech().owner === talker) cancelSpeak(); else leaveVoice(); };
 stateEl.onclick = () => {
   if (soundRefused()) { hearRefused(); return; }
-  if (voiceReading()) { stopListening(); return; }
+  if (voiceReading() || comingFrom()) { stopVoice(); return; }
   if (rest) { const r = rest; rest = null; readingKey = r.key; readAloud(r.text, "rest", (how, more) => { readingKey = null; rest = how === "ended" && more ? r : null; paint(); }); paint(); }
 };
 
@@ -183,6 +264,7 @@ function paint() {
   // (the browser refused sound: the reading is kept for the next click or key, FUN-343)
   else if (on && soundRefused() && (reading || answering.size)) say = t ? "Tap to hear it" : reading ? "Click anywhere to hear it" : `${name([...answering][0])} is answering · click anywhere to hear it`;
   else if (on && reading) say = reading === "loading" ? (t ? "Getting it…" : `Getting ${name(readingKey ?? "")}'s reply…`) : t ? "Reading" : "Reading · click to stop";
+  else if (on && comingFrom()) say = t ? "Stop" : `${name(comingFrom()!)}'s answer will be read · click to stop`;
   else if (on && rest) say = "Go on ›";
   else if (on && answering.size) say = t ? "Answering…" : `${name([...answering][0])} is answering…`;
   else if (on) say = t ? "Voice" : "Voice · hold right ⌥ to speak";
@@ -191,7 +273,8 @@ function paint() {
   stateEl.hidden = !say;
   if (stateEl.textContent !== say) stateEl.textContent = say;
   stateEl.classList.toggle("vt-live", mine && listening);
-  stateEl.disabled = !(on && (reading || rest || soundRefused()));
+  stateEl.disabled = !(on && (reading || rest || soundRefused() || comingFrom()));
+  paintBar();
   xB.hidden = !(mine || on);
   const xt = mine ? "Throw it away: nothing is sent" : "Leave voice mode";
   if (xB.title !== xt) { xB.title = xt; xB.setAttribute("aria-label", xt); }
