@@ -61,7 +61,7 @@ import { onBadFile } from "./store.ts";
 import { guessFrom, seenIn } from "./workproject.ts";
 import { playOpen, playMessage, playClose, type PlayWs } from "./play.ts";
 import { withPictures, pictureAt } from "./inline.ts";
-import { playgroundNow, refreshPlayground, cloneDir, cloneUrl, gameDir, freePort, PLAYGROUND_DEFAULT } from "./playground.ts";
+import { playgroundNow, refreshPlayground, cloneDir, cloneUrl, gameDir, freePort, git, PLAYGROUND_DEFAULT, type PlayEntry } from "./playground.ts";
 import { topicsNow, topicShow, topicNew, topicChange, knownProjects, TOPICS_DIR, type TopicOp } from "./topics.ts";
 import { withRefs, type Referable } from "./refs.ts";
 import { shelfNow, shelfIcon, folderIcon, iconFile, shelfAdd, shelfRemove, shelfFolders, shelfRoot, keepShelf } from "./shelf.ts";
@@ -897,6 +897,71 @@ const find = (key: unknown) => {
 const json = async (req: Request): Promise<any> => { try { return await req.json(); } catch { return {}; } };
 const bad = (msg: string, status = 400) => Response.json({ error: msg }, { status });
 
+// Try, from step 2 on (FUN-262): where things tried go, its copy, its run, a session, a slip. Two presses of Try on the
+// same thing while the first is still at it share it, and its answer (FUN-308).
+const trying = new Map<string, Promise<Response>>();
+async function tryEntry(known: PlayEntry, b: any, src: string): Promise<Response> {
+  // 2. where things tried go: asked the first time (~/Wohn/playground ready), each in a folder of its own there
+  const w = getWorld();
+  let base = w.playground?.dir ?? null;
+  if (!base) {
+    base = cloneDir(typeof b.dir === "string" ? b.dir : "");
+    mkdirSync(base, { recursive: true });
+    w.playground = { dir: base };
+    await saveWorld();
+  }
+  // 3. its repo, cloned there once; after that brought up to date, only forward, and only when nothing in it was changed
+  const dir = gameDir(base, known.id);
+  let pulled: string | undefined;
+  // (git awaited, with a time limit, so the room goes on answering everyone meanwhile: FUN-308)
+  if (existsSync(joinPath(dir, ".git"))) {
+    const st = await git(["-C", dir, "status", "--porcelain"], 20_000);
+    if (st.code === 0 && !st.out.trim()) {
+      const g = await git(["-C", dir, "pull", "--ff-only", "-q"]);
+      if (g.code !== 0) pulled = `not brought up to date: ${g.err.trim().split("\n").pop()}`;
+    } else if (st.code === 0) pulled = `not brought up to date: it has changes of its own in ${dir}`;
+  } else if (existsSync(dir) && readdirSync(dir).length) {
+    return bad(`${dir} is there already and isn't ${known.name}'s copy: move it, then Try again`, 409);
+  } else {
+    const g = await git(["clone", "--depth", "1", cloneUrl(known.repo), dir]);
+    if (g.code !== 0) return bad(`couldn't get ${known.name} from ${known.repo}: ${g.err.trim().split("\n").pop()}`, g.late ? 504 : 502);
+  }
+  await refreshPlayground(src, base, () => {});
+  const e = playgroundNow().entries.find((x) => x.id === b.id);
+  if (!e?.path) return bad("there's no such thing in the Playground", 404);
+  if (!existsSync(e.path)) return bad(`${e.path} isn't in ${e.name}'s copy (an older one?)`, 409);
+  // 3. it runs in its session's Play tab (FUN-241); a page on a free port, PORT set to it (its own may be taken)
+  const fp = e.kind === "web" && e.url ? await freePort(e.url) : null;
+  if (e.kind === "web" && e.url && !fp) return bad(`no free port near ${e.url} for its page`, 409);
+  w.runs = { ...(w.runs ?? {}), [e.path]: fp ? `PORT=${fp.port} ${e.run}` : e.run };
+  await saveWorld();
+  // 4. a session in its folder, to keep the person company (its folder trusted first, in the room): it arrives at the
+  // tray's edge for them to place, or goes on the desk with arrivals auto (FUN-279)
+  const there = [...sessions, ...asleep].find((x) => x.cwd === e.path);
+  const out: Record<string, unknown> = { ok: true, path: e.path, kind: e.kind, name: there?.name ?? null, ...(fp ? { url: fp.url } : {}), ...(pulled ? { pulled } : {}) };
+  if (!there) {
+    const taken = new Set([...sessions, ...asleep].map((x) => x.name));
+    let name = e.id; for (let n = 2; taken.has(name); n++) name = `${e.id}-${n}`;
+    const prompt = `[Room] The person is trying ${e.name}, from the room's Playground, in this folder. It runs in the Play tab of your window (\`${fp ? `PORT=${fp.port} ` : ""}${e.run}\`${fp ? `; its page: ${fp.url}` : ""}). Read its README, then say hello in two or three short lines: what it is and how to start. Then wait for them.`;
+    const r = await startBackground(name, e.path, prompt);
+    if (r.ok) { await poll(); await onDesk(name); out.where = whereNew(); }
+    else if (untrusted(r.out)) {
+      const t = await askTrust(name, e.path, prompt, () => publish(true));
+      if (!t.ok) return Response.json({ ok: false, out: t.out }, { status: 502 });
+      out.trust = t.id;
+    } else return Response.json(r, { status: 502 });
+    out.name = name;
+  }
+  // 5. a page: a slip to open it
+  if (fp) {
+    const id = crypto.randomUUID().slice(0, 8), x: Shown = { id, url: fp.url, title: `${e.name}: its page, once it's running`, from: "Playground", at: Date.now() };
+    w.shown = [...(w.shown ?? []), x].slice(-12); w.shownLog = [...(w.shownLog ?? []), x].slice(-300);
+    await saveWorld();
+  }
+  publish(true);
+  return Response.json(out);
+}
+
 type WsData = { kind: "events"; seen?: Seen; used?: number } | { kind: "ink" } | { kind: "pty"; id: string; cols: number; rows: number; proc?: any } | PlayWs;
 
 // ---------- what you see: each open page tells where its camera is; the one you're at is the one that counts ----------
@@ -1551,63 +1616,11 @@ const server = Bun.serve<WsData>({
       if (!known) return bad("there's no such thing in the Playground", 404);
       const lacking = known.needs.filter((n) => n.ok === false && !n.optional);   // (one not checked doesn't hold it back)
       if (lacking.length) return Response.json({ ok: false, missing: lacking.map((n) => ({ what: n.what, ...(n.how ? { how: n.how } : {}) })) }, { status: 409 });
-      // 2. where things tried go: asked the first time (~/Wohn/playground ready), each in a folder of its own there
-      let base = w.playground?.dir ?? null;
-      if (!base) {
-        base = cloneDir(typeof b.dir === "string" ? b.dir : "");
-        mkdirSync(base, { recursive: true });
-        w.playground = { dir: base };
-        await saveWorld();
-      }
-      // 3. its repo, cloned there once; after that brought up to date, only forward, and only when nothing in it was changed
-      const dir = gameDir(base, known.id);
-      let pulled: string | undefined;
-      if (existsSync(joinPath(dir, ".git"))) {
-        const st = Bun.spawnSync(["git", "-C", dir, "status", "--porcelain"], { stdout: "pipe", stderr: "pipe" });
-        if (st.exitCode === 0 && !st.stdout.toString().trim()) {
-          const g = Bun.spawnSync(["git", "-C", dir, "pull", "--ff-only", "-q"], { stdout: "pipe", stderr: "pipe" });
-          if (g.exitCode !== 0) pulled = `not brought up to date: ${g.stderr.toString().trim().split("\n").pop()}`;
-        } else if (st.exitCode === 0) pulled = `not brought up to date: it has changes of its own in ${dir}`;
-      } else if (existsSync(dir) && readdirSync(dir).length) {
-        return bad(`${dir} is there already and isn't ${known.name}'s copy: move it, then Try again`, 409);
-      } else {
-        const g = Bun.spawnSync(["git", "clone", "--depth", "1", cloneUrl(known.repo), dir], { stdout: "pipe", stderr: "pipe" });
-        if (g.exitCode !== 0) return bad(`couldn't get ${known.name} from ${known.repo}: ${g.stderr.toString().trim().split("\n").pop()}`, 502);
-      }
-      await refreshPlayground(src, base, () => {});
-      const e = playgroundNow().entries.find((x) => x.id === b.id);
-      if (!e?.path) return bad("there's no such thing in the Playground", 404);
-      if (!existsSync(e.path)) return bad(`${e.path} isn't in ${e.name}'s copy (an older one?)`, 409);
-      // 3. it runs in its session's Play tab (FUN-241); a page on a free port, PORT set to it (its own may be taken)
-      const fp = e.kind === "web" && e.url ? await freePort(e.url) : null;
-      if (e.kind === "web" && e.url && !fp) return bad(`no free port near ${e.url} for its page`, 409);
-      w.runs = { ...(w.runs ?? {}), [e.path]: fp ? `PORT=${fp.port} ${e.run}` : e.run };
-      await saveWorld();
-      // 4. a session in its folder, to keep the person company (its folder trusted first, in the room): it arrives at the
-      // tray's edge for them to place, or goes on the desk with arrivals auto (FUN-279)
-      const there = [...sessions, ...asleep].find((x) => x.cwd === e.path);
-      const out: Record<string, unknown> = { ok: true, path: e.path, kind: e.kind, name: there?.name ?? null, ...(fp ? { url: fp.url } : {}), ...(pulled ? { pulled } : {}) };
-      if (!there) {
-        const taken = new Set([...sessions, ...asleep].map((x) => x.name));
-        let name = e.id; for (let n = 2; taken.has(name); n++) name = `${e.id}-${n}`;
-        const prompt = `[Room] The person is trying ${e.name}, from the room's Playground, in this folder. It runs in the Play tab of your window (\`${fp ? `PORT=${fp.port} ` : ""}${e.run}\`${fp ? `; its page: ${fp.url}` : ""}). Read its README, then say hello in two or three short lines: what it is and how to start. Then wait for them.`;
-        const r = await startBackground(name, e.path, prompt);
-        if (r.ok) { await poll(); await onDesk(name); out.where = whereNew(); }
-        else if (untrusted(r.out)) {
-          const t = await askTrust(name, e.path, prompt, () => publish(true));
-          if (!t.ok) return Response.json({ ok: false, out: t.out }, { status: 502 });
-          out.trust = t.id;
-        } else return Response.json(r, { status: 502 });
-        out.name = name;
-      }
-      // 5. a page: a slip to open it
-      if (fp) {
-        const id = crypto.randomUUID().slice(0, 8), x: Shown = { id, url: fp.url, title: `${e.name}: its page, once it's running`, from: "Playground", at: Date.now() };
-        w.shown = [...(w.shown ?? []), x].slice(-12); w.shownLog = [...(w.shownLog ?? []), x].slice(-300);
-        await saveWorld();
-      }
-      publish(true);
-      return Response.json(out);
+      // 2 to 5, once for both when Try is pressed twice on the same thing: one copy, one session (FUN-308)
+      const once: Promise<Response> = trying.get(known.id) ?? tryEntry(known, b, src).finally(() => trying.delete(known.id));
+      trying.set(known.id, once);
+      const answer: Response = await once;
+      return answer.clone() as Response;               // (each press its own copy of the one answer)
     }
     // ---------- the kanban on the wall (FUN-159): `wohn board`, Linear's issues as its list_issues gives them ----------
     if (p === "/api/board" && req.method === "POST") {

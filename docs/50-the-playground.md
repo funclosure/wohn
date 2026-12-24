@@ -56,3 +56,26 @@ folder is read straight from disk, which is how it's tested before anything is o
 5. **A session there,** to keep the person company: it's told what's being tried and where it runs, reads its README,
    and says hello. If Claude Code hasn't trusted the folder yet, the question comes up in the room first.
 6. **Its window opens on Play** once the session is in the room.
+
+## Try doesn't hold up the room (FUN-308, 2026-12-24)
+
+Found in a code review: Try ran `git status`, `git pull` and `git clone` with `Bun.spawnSync`. The server answered
+no one until git was done: no messages and no updates, for everyone with the room open, for as long as the copy took on
+a slow connection.
+
+- **Awaited now:** `git()` in `server/playground.ts` runs git with `Bun.spawn` and waits for it without blocking, so the
+  room goes on answering meanwhile.
+- **A time limit:** `WOHN_GIT_MS`, 2 minutes by default (20 s for `git status`). After it, git is stopped and Try says
+  it "took longer than … s" (a 504). `git clone`, stopped, takes its half-made copy away itself, so the next Try starts
+  clean. What a stopped git wrote isn't waited for, since a helper of its own may hold its output a while longer.
+- **No password prompts:** git is run with `GIT_TERMINAL_PROMPT=0`, so a repo that wants a password fails at once
+  instead of waiting for an answer no one can give.
+- **Two presses share one run:** pressing Try again on the same thing while the first is still at it waits for the
+  first and gets the same answer. That means one copy and one session, not two.
+
+`test/try-waits.test.ts`:
+- On a scratch server, with a stand-in git that never finishes a clone, the room answers each time at once (under 1 s;
+  the old server answered nothing until the 60 s clone was over). Two presses get one answer and run one clone, given up
+  after its limit.
+- The real git, stopped at its limit against a port that never answers, leaves no copy behind.
+- With the real git and a local repo, Try copies it, and the next Try brings the copy up to date.

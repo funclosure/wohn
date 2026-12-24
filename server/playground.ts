@@ -33,6 +33,24 @@ export function cleanPlaygroundSource(v: unknown): string | undefined {
 }
 const isFolder = (s: string) => /^(~|\/)/.test(s);
 /** where to clone it from */
+/** git, awaited, not blocking the server while it fetches (FUN-308: Try ran it with spawnSync, and the room answered
+ *  no one until a clone was done), and given up after a time (WOHN_GIT_MS, 2 minutes; git clone takes its half-made
+ *  copy away when it's stopped). It never asks for a password: a repo that wants one fails at once. */
+export const GIT_MS = Number(process.env.WOHN_GIT_MS) || 120_000;
+export async function git(args: string[], ms = GIT_MS): Promise<{ code: number; out: string; err: string; late: boolean }> {
+  const p = Bun.spawn(["git", ...args], { stdout: "pipe", stderr: "pipe", stdin: "ignore", env: { ...process.env, GIT_TERMINAL_PROMPT: "0" } });
+  let late = false, hard: ReturnType<typeof setTimeout> | undefined;
+  const limit = setTimeout(() => { late = true; p.kill("SIGTERM"); hard = setTimeout(() => p.kill("SIGKILL"), 5000); }, ms);
+  const all = Promise.all([new Response(p.stdout).text(), new Response(p.stderr).text(), p.exited]);
+  // (once stopped, what it wrote is not waited for: a helper of its own may hold the pipes a while longer)
+  const r = await Promise.race([all, p.exited.then(() => (late ? null : all))]);
+  clearTimeout(limit);
+  if (!r) { await p.exited; clearTimeout(hard); return { code: p.exitCode ?? 1, out: "", err: `took longer than ${Math.round(ms / 1000)} s, so it was stopped`, late }; }
+  clearTimeout(hard);
+  const [out, err, code] = r;
+  return { code, out, err, late };
+}
+
 export const cloneUrl = (s: string) => (/^[\w.-]+\/[\w.-]+$/.test(s) ? `https://github.com/${s}.git` : expand(s));
 
 // ---------- the list ----------
