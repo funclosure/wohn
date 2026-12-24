@@ -32,7 +32,9 @@ export function toast(text: string) {
   // (over the windows, and clear of an open window's header and its buttons when that sits at the top: a full window,
   // or the phone's; FUN-343)
   const head = document.querySelector("#win.open .w-head")?.getBoundingClientRect();
-  toastEl.style.top = head && head.height && head.top < 40 ? `${Math.round(head.bottom + 8)}px` : "";
+  const strip = document.querySelector<HTMLElement>("#win.open .tp-strip:not([hidden])")?.getBoundingClientRect();
+  const under = Math.max(head?.bottom ?? 0, strip?.height ? strip.bottom : 0);   // (under its topic strip too)
+  toastEl.style.top = head && head.height && head.top < 40 ? `${Math.round(under + 8)}px` : "";
   toastEl.classList.add("on");
   clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("on"), 2800);
 }
