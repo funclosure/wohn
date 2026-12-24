@@ -52,7 +52,10 @@ const sayEl = el("p", "ink-say"); sayEl.hidden = true;
 const wipedEl = el("div", "ink-wiped"); wipedEl.hidden = true;
 const unwipe = el("button", "ink-textbtn", "Undo"); unwipe.type = "button";
 wipedEl.append(el("span", "", "Wiped"), el("span", "", "·"), unwipe);
-boardEl.append(canvas, notesEl, sayEl, wipedEl);
+// (what two fingers bring nearer on a phone, FUN-325: the drawing, its notes and the note being written, together)
+const viewEl = el("div", "ink-view");
+viewEl.append(canvas, notesEl);
+boardEl.append(viewEl, sayEl, wipedEl);
 
 const tray = el("div", "ink-tray"); tray.setAttribute("role", "toolbar"); tray.setAttribute("aria-label", "Markers");
 const pens = el("div", "ink-group"); pens.setAttribute("role", "radiogroup"); pens.setAttribute("aria-label", "Markers");
@@ -75,6 +78,10 @@ const widths = [0, 1].map((w) => {
   widthsEl.append(b);
   return b;
 });
+// (on a narrow screen, FUN-325: one button for the two widths, a tap goes to the other)
+const wTog = el("button", "ink-w ink-wtog"); wTog.type = "button"; wTog.append(el("i"));
+wTog.onclick = () => { wide = wide ? 0 : 1; noting = false; if (tool === INK_ERASER) tool = lastMarker; keepPen(); renderTray(); };
+widthsEl.append(wTog);
 // the Note tool (FUN-167), and its papers while it's the one in hand
 const notesGroup = el("div", "ink-group ink-notetool");
 const noteBtn = el("button", "ink-c ink-pad"); noteBtn.type = "button"; noteBtn.setAttribute("role", "radio");
@@ -94,7 +101,13 @@ notesGroup.append(noteBtn, papersEl);
 const undoBtn = el("button", "ink-tool"); undoBtn.type = "button"; undoBtn.title = "Undo (⌘Z)"; undoBtn.setAttribute("aria-label", "Undo");
 undoBtn.innerHTML = svg(`<path d="M7.5 4.5L4 8l3.5 3.5"/><path d="M4.5 8h7.2a4.2 4.2 0 0 1 0 8.4H9"/>`);
 const wipeBtn = el("button", "ink-textbtn", "Wipe"); wipeBtn.type = "button"; wipeBtn.title = "Wipe it clean (you can undo it for a few seconds)";
-tray.append(pens, widthsEl, notesGroup, el("span", "ink-gap"), undoBtn, wipeBtn);
+const ends = el("div", "ink-ends");
+ends.append(undoBtn, wipeBtn);
+tray.append(pens, widthsEl, notesGroup, el("span", "ink-gap"), ends);
+// (upright on a narrow screen, FUN-325: Undo and Wipe go up into the head, so the tools fit one row)
+const narrowInk = matchMedia("(max-width: 620px) and (orientation: portrait)");
+const placeEnds = () => { if (narrowInk.matches) head.insertBefore(ends, x); else tray.append(ends); };
+narrowInk.addEventListener("change", placeEnds); placeEnds();
 card.append(head, boardEl, tray);
 document.body.append(scrim, card);
 
@@ -118,6 +131,9 @@ function renderTray() {
   papers.forEach((b, c) => b.setAttribute("aria-checked", String(c === (editing?.c ?? paper))));
   card.classList.toggle("noting", noting || !!editing);
   widths.forEach((b, w) => { b.setAttribute("aria-checked", String(!noting && tool !== INK_ERASER && w === wide)); b.style.setProperty("--ink", INK_COLOURS[lastMarker]); });
+  wTog.dataset.w = String(wide); wTog.style.setProperty("--ink", INK_COLOURS[lastMarker]);
+  wTog.title = wide ? "Thick: a tap for thin" : "Thin: a tap for thick"; wTog.setAttribute("aria-label", wTog.title);
+  wTog.setAttribute("aria-pressed", String(!noting && tool !== INK_ERASER));
   prune();
   undoBtn.disabled = !undos.length || !!pen;
   wipeBtn.disabled = inkStore.empty();
@@ -139,7 +155,9 @@ const boardPx = () => (innerWidth <= 620 ? innerWidth - 48 : Math.min(innerWidth
 function fit() {
   const r = boardEl.getBoundingClientRect();
   if (!r.width) return;
-  const dpr = Math.min(3, devicePixelRatio || 1), w = Math.round(r.width * dpr), h = Math.round((r.width * dpr * INK_H) / INK_W);
+  // (brought nearer: as sharp as the zoom needs, up to ~8 million pixels)
+  const dpr = Math.min(3, devicePixelRatio || 1), k = Math.min(dpr * zoom.s, Math.sqrt(8e6 / (r.width * r.width * INK_H / INK_W)));
+  const w = Math.round(r.width * k), h = Math.round((r.width * k * INK_H) / INK_W);
   if (canvas.width !== w || canvas.height !== h) layer.size(w, h, w / INK_W);
   kick();
 }
@@ -152,6 +170,7 @@ function toBoard(e: { clientX: number; clientY: number }): [number, number] {
   return [((e.clientX - r.left) / r.width) * INK_W, ((e.clientY - r.top) / r.height) * INK_H];
 }
 function begin(x: number, y: number, pid: number) {
+  penAt = performance.now();
   pen = { pid, line: { id: newInkId(), c: tool, w: penW(), abs: [x, y] }, sx: x, sy: y, lx: x, ly: y };
   kick();
 }
@@ -179,6 +198,7 @@ function feed(rx: number, ry: number, last = false) {
 canvas.addEventListener("pointerdown", (e) => {
   if (!open || pen || e.button > 0) return;
   e.preventDefault();
+  pick("");
   if (editing) { void commitEdit(); return; }             // (a tap away from the note you're writing: pin it)
   if (noting) { const [x, y] = toBoard(e); startEdit(null, x, y); return; }
   if (inkStore.marks.length >= INK_MARKS) return say("The whiteboard is full: wipe it first");
@@ -201,9 +221,60 @@ canvas.addEventListener("pointerup", lift);
 canvas.addEventListener("pointercancel", lift);
 canvas.addEventListener("contextmenu", (e) => e.preventDefault());
 
+// ---------- two fingers bring it nearer (FUN-325) ----------
+// On a touch screen a second finger down turns what the first began into a pinch: a line just begun is let go (one
+// begun longer ago is kept), and while the two are down they zoom (1 to 4 times) and move the board about; nothing
+// draws again until every finger is up. Zoomed out to 1, it sits as before. Closing the board puts it back to 1.
+const zoom = { s: 1, x: 0, y: 0 };
+const touches = new Map<number, { x: number; y: number }>();
+let pinch: { d0: number; s0: number; mx: number; my: number; x0: number; y0: number } | null = null, pinched = false, penAt = 0;
+function setZoom(s: number, x: number, y: number) {
+  const r = boardEl.getBoundingClientRect();
+  zoom.s = Math.min(4, Math.max(1, s));
+  zoom.x = Math.min(0, Math.max(r.width * (1 - zoom.s), x)); zoom.y = Math.min(0, Math.max(r.height * (1 - zoom.s), y));
+  if (zoom.s === 1) zoom.x = zoom.y = 0;
+  viewEl.style.transform = zoom.s === 1 ? "" : `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})`;
+  boardEl.classList.toggle("zoomed", zoom.s > 1);
+}
+const spread = () => { const [a, b] = [...touches.values()]; return { d: Math.hypot(a.x - b.x, a.y - b.y), mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2 }; };
+boardEl.addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch") return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pinched && touches.size === 1) { pinched = false; }
+  if (touches.size === 2 && !editing) {
+    e.stopPropagation(); e.preventDefault();
+    if (pen) { if (performance.now() - penAt < 300) { pen = null; kick(); } else finish(); }
+    if (moving) { moving = null; kick(); }
+    const r = boardEl.getBoundingClientRect(), p = spread();
+    pinch = { d0: Math.max(20, p.d), s0: zoom.s, mx: p.mx - r.left, my: p.my - r.top, x0: zoom.x, y0: zoom.y }; pinched = true;
+  } else if (touches.size > 2 || pinched) { e.stopPropagation(); e.preventDefault(); }
+}, true);
+boardEl.addEventListener("pointermove", (e) => {
+  if (e.pointerType !== "touch" || !touches.has(e.pointerId)) return;
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (!pinched) return;
+  e.stopPropagation();
+  if (!pinch || touches.size !== 2) return;
+  const r = boardEl.getBoundingClientRect(), p = spread(), s = Math.min(4, Math.max(1, pinch.s0 * p.d / pinch.d0));
+  // (the point of the board under the fingers' middle stays under it)
+  const bx = (pinch.mx - pinch.x0) / pinch.s0, by = (pinch.my - pinch.y0) / pinch.s0;
+  setZoom(s, p.mx - r.left - bx * s, p.my - r.top - by * s);
+}, true);
+const touchUp = (e: PointerEvent) => {
+  if (e.pointerType !== "touch" || !touches.delete(e.pointerId)) return;
+  if (pinch && touches.size < 2) { pinch = null; fit(); }
+  if (!touches.size) pinched = false;
+};
+boardEl.addEventListener("pointerup", touchUp, true);
+boardEl.addEventListener("pointercancel", touchUp, true);
+
 // ---------- notes: drag to move, × to take off (both undoable) ----------
 const handles = new Map<string, HTMLElement>();
 let lastTap = { id: "", at: 0 };
+// (on a touch screen a note shows its × once it's tapped, not all the time: FUN-325)
+// (the tap that shows it isn't a tap on it: the click that follows lands where × now is, so it waits a moment)
+let pickedAt = 0;
+const pick = (id: string) => { pickedAt = performance.now(); for (const [k, h] of handles) h.classList.toggle("picked", k === id); };
 let moving: { id: string; x: number; y: number } | null = null;
 function renderNotes() {
   const seen = new Set<string>();
@@ -228,6 +299,7 @@ function noteHandle(id: string) {
   rm.innerHTML = `<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>`;
   rm.onpointerdown = (e) => e.stopPropagation();
   rm.onclick = () => {
+    if (performance.now() - pickedAt < 400) return;
     const n = inkStore.note(id);
     if (!n) return;
     const kept = { ...n };
@@ -265,7 +337,7 @@ function noteHandle(id: string) {
       // a tap: with the Note tool in hand, or a second tap soon after the first, write on it
       const now = performance.now();
       if (noting || (lastTap.id === id && now - lastTap.at < 400)) { lastTap = { id: "", at: 0 }; editNote(id); }
-      else lastTap = { id, at: now };
+      else { lastTap = { id, at: now }; pick(id); }
       return;
     }
     const to = moving; moving = null;
@@ -362,6 +434,7 @@ export function closeInk() {
   if (moving) { moving = null; }
   if (editing) void commitEdit();
   open = false;
+  touches.clear(); pinch = null; pinched = false; setZoom(1, 0, 0);
   card.hidden = scrim.hidden = true;
   sayEl.hidden = true;
   if (card.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
@@ -388,7 +461,7 @@ editText.style.fontFamily = NOTE_FONT;
 const editHint = el("div", "ink-edit-hint", "Enter pins it · Shift+Enter a new line · Esc");
 editWrap.append(editText, editHint);
 editWrap.addEventListener("pointerdown", (e) => e.stopPropagation());
-boardEl.append(editWrap);
+viewEl.append(editWrap);
 function startEdit(id: string | null, x: number, y: number, text = "", c = paper) {
   editing = { id, x: noteX(x), y: noteY(y), c, ...(id ? { was: { text, c } } : {}) };
   editText.value = text;
@@ -407,7 +480,7 @@ function drawEditor() {
   editWrap.style.left = `${(editing.x / INK_W) * 100}%`; editWrap.style.top = `${(editing.y / INK_H) * 100}%`;
   editWrap.style.width = `${(NOTE_SIZE / INK_W) * 100}%`;
   editText.style.background = NOTE_COLOURS[editing.c];
-  editText.style.fontSize = `${Math.max(13, ((editWrap.getBoundingClientRect().width || 120) * 0.11))}px`;
+  editText.style.fontSize = `${Math.max(13, ((editWrap.offsetWidth || 120) * 0.11))}px`;
 }
 function endEdit() {
   if (editing?.id) handles.get(editing.id)?.classList.remove("editing");

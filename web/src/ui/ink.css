@@ -34,7 +34,12 @@
   cursor: pointer; opacity: 0; transition: opacity 0.12s; }
 .ink-note:hover .ink-note-x, .ink-note-x:focus-visible { opacity: 1; }
 .ink-note-x:hover { color: #a3402c; }
-@media (hover: none) { .ink-note-x { opacity: 0.85; } }
+/* (on a touch screen, FUN-325: a note's × once it's tapped, a finger's size round it) */
+@media (hover: none) {
+  .ink-note-x { pointer-events: none; }
+  .ink-note.picked .ink-note-x { opacity: 0.95; pointer-events: auto; }
+  .ink-note-x::before { content: ""; position: absolute; inset: -11px -11px -3px -3px; }   /* (outward, off the note's middle) */
+}
 /* the board full, a change not taken: a quiet word at its foot */
 .ink-say { position: absolute; left: 50%; bottom: 12px; transform: translateX(-50%); margin: 0; padding: 6px 12px; border-radius: 999px;
   background: color-mix(in srgb, var(--ink-c) 78%, transparent); color: var(--paper-c); font-size: 12.5px; white-space: nowrap; pointer-events: none; }
@@ -62,6 +67,46 @@
 @media (max-width: 620px) {
   .ink-card { --bw: calc(100vw - 48px); padding: 12px; gap: 12px; }
   .ink-sub { display: none; }
+}
+/* what two fingers bring nearer (FUN-325): inside the board's frame, cut at it */
+.ink-view { position: absolute; inset: 0; transform-origin: 0 0; }
+.ink-board.zoomed { overflow: hidden; }
+.ink-ends { display: contents; }
+.ink-wtog { display: none; }
+.ink-wtog[data-w="1"] i { width: 11px; height: 11px; }
+.ink-wtog[aria-pressed="true"] { background: color-mix(in srgb, var(--ink-c) 8%, transparent); box-shadow: inset 0 0 0 1.5px color-mix(in srgb, var(--ink-c) 32%, transparent); }
+/* upright on a phone (FUN-325): 16 px at the sides, as elsewhere; the tools one row, 44 px each (the two widths one
+   button, the markers away while a note's paper is chosen); Undo and Wipe in the head, by × */
+@media (max-width: 620px) and (orientation: portrait) {
+  .ink-card { box-sizing: border-box; width: calc(100vw - 16px); --bw: calc(100vw - 62px); padding: 10px 16px 12px; }
+  .ink-head { align-items: center; gap: 4px; }
+  .ink-head b { margin-right: auto; }
+  .ink-head .ink-x { margin-left: 0; }
+  .ink-head .ink-tool, .ink-head .ink-x { width: 44px; height: 44px; }
+  .ink-head .ink-textbtn { min-height: 44px; padding: 0 10px; font-size: 14px; }
+  .ink-tray { flex-wrap: nowrap; gap: 0; justify-content: space-between; }
+  .ink-c, .ink-w, .ink-tool { width: 44px; height: 44px; }
+  .ink-widths .ink-w:not(.ink-wtog) { display: none; }
+  .ink-wtog { display: grid; }
+  .ink-card.noting .ink-group:not(.ink-notetool) { display: none; }
+  .ink-gap { display: none; }
+}
+/* sideways on a phone (FUN-325): the board fills the screen, the tools down its right side */
+@media (orientation: landscape) and (max-height: 500px) {
+  .ink-card { box-sizing: border-box; left: 0; top: 0; transform: none; width: 100vw; height: 100vh; height: 100dvh; border-radius: 0;
+    animation-name: ink-fade; grid-template-columns: 1fr auto; grid-template-rows: auto 1fr; gap: 8px 12px; align-items: start;
+    padding: 8px max(10px, env(safe-area-inset-right)) max(8px, env(safe-area-inset-bottom)) max(14px, env(safe-area-inset-left));
+    --bw: min(calc(100vw - max(14px, env(safe-area-inset-left)) - max(10px, env(safe-area-inset-right)) - 14px - 12px - 92px),
+      calc((100dvh - 16px - 14px - max(8px, env(safe-area-inset-bottom)) + 8px) * 1.5)); }
+  .ink-board { grid-row: 1 / 3; grid-column: 1; margin: 7px auto 0; }
+  .ink-head { grid-column: 2; justify-content: flex-end; }
+  .ink-head b, .ink-sub { display: none; }
+  .ink-x { width: 44px; height: 44px; }
+  .ink-tray { grid-column: 2; width: 92px; flex-wrap: wrap; gap: 2px 4px; justify-content: flex-start; }
+  .ink-group { flex-wrap: wrap; gap: 2px 4px; }
+  .ink-c, .ink-w, .ink-tool { width: 44px; height: 44px; }
+  .ink-gap { display: none; }
+  .ink-textbtn { min-height: 44px; padding: 0 8px; font-size: 14px; }
 }
 /* your own notes (FUN-167): the Note tool and its papers, and the note you're writing */
 .ink-pad svg { width: 19px; height: 19px; }

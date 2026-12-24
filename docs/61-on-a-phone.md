@@ -310,3 +310,23 @@ Done: Add opens the three ways to add below it (a book, a project, all of it), 4
 isn't shown. A screen wider than tall: as before.
 Checked through CDP at 402 × 812 (the whole shelf with its books in the picture, Add's three) and 1280 × 800 (the same
 framing and bar as before).
+
+## The whiteboard on a phone (FUN-325)
+
+At 402 × 812 the title and tools touched the left edge, Wipe fell onto a row of its own, and every note carried its ×
+over its words. Now:
+- **Upright:** the card has 16 px inside at the sides, as elsewhere. The tools are one row, 44 px each: the four
+  markers, the eraser, one button for the two widths (a tap goes to the other), the note. While a note's paper is being
+  chosen, the papers take the markers' place (the note button again brings them back). Undo and Wipe go up into the
+  head, by ×, 44 px.
+- **A note's ×** shows once the note is tapped, on a touch screen; a tap elsewhere on the board hides it. The click that
+  follows the tap that shows it lands where × now is, so × ignores it for 0.4 s, and its finger-sized area reaches
+  outward, off the note's middle. (Seen in testing: without that, the tap that picked a note took it off.)
+- **Two fingers bring it nearer**, 1 to 4 times, about the point between them, and move it about; one finger draws, in
+  the zoomed board too (the canvas is drawn sharper as it's zoomed, up to ~8 million pixels). A second finger down soon
+  after the first lets go the line just begun; nothing draws again till every finger is up. Closing puts it back to 1.
+- **Sideways** (a screen wider than tall and under 500 px high) the board fills the screen, the tools in two columns
+  down its right side, × above them.
+- A Mac: as before.
+Checked through CDP at 402 × 812 (one row, 44 px; a tap shows one ×, a second tap on it takes the note off; a pinch to
+4×, then a line drawn), 812 × 402, and 1280 × 800.
