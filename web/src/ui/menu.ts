@@ -92,7 +92,7 @@ const top = el("div", "m-top"), more = el("button", "m-more"), moreCard = el("di
 more.type = "button"; more.title = "More"; more.setAttribute("aria-label", "More"); more.append(ico("more"));
 more.onclick = (e) => { e.stopPropagation(); moreCard.hidden = !moreCard.hidden; };
 moreCard.hidden = true;
-const keysLine = el("button", "m-moreline"); keysLine.type = "button";
+const keysLine = el("button", "m-moreline m-keysline"); keysLine.type = "button";
 keysLine.append(el("span", "", "Keys"), el("kbd", "m-key", "?")); keysLine.onclick = away(() => toggleKeys(true));
 moreCard.append(motto, keysLine);
 top.append(title, el("span", "m-sp"), more);

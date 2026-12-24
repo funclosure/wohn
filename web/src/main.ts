@@ -19,6 +19,7 @@ import { putItThere, leaveIt, renderArrivals } from "./ui/arrivals.ts";
 import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, pinchStart, pinchBy, pinchEnd, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
 import "./ui/nozoom.ts";
 import "./ui/keyboard.ts";
+import "./ui/touchonly.ts";
 import { stepMe, setLook, headTop, setSeat, seat, onSeat, setReading, reading, bookHooks, figureOn } from "./scene/me.ts";
 import { onRead, toggleReadPick, readPickOpen } from "./ui/read.ts";
 import { SOFA_BOXES, sofaThere } from "./scene/sofa.ts";

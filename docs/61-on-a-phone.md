@@ -151,3 +151,24 @@ side by side as on a wide screen.
 line of yours three lines long): a short reply over your line over your tag, none over another; a long reply, the
 column at the foot, the reply whole, none over another; the long one at 402 × 430 (as with the keyboard up), the
 column fits, none over another. (The demo shows your newest line only, so the older lines going first wasn't seen.)
+
+## Buttons, not key hints, on a touch screen (FUN-320)
+
+On his iPhone the pill said "/ talk" and "? keys", a reply's card "Read all F": without a keyboard those letters mean
+nothing.
+
+- **A touch screen with no keyboard** is marked `touch-only` (ui/touchonly.ts): no key letters anywhere (every
+  `<kbd>`: the menu's letters, Read all's, a question's numbers, the shelf's Esc, the talk tag's Tab ⇥), no "keys" and
+  no Keys row in the menu; "Talk" a plain button 44 px tall; the message box keeps what it says without "Enter to send ·
+  Shift+Enter for a new line"; the longer box's "⌘⏎ to send" and a question's "1–9 picks · Esc closes" go; dressing
+  says "Tap anything", not "Point at".
+- **A keyboard brought to it** (an iPad's) brings them back at its first key: one pressed outside a field (the
+  on-screen keyboard only types into one) or one it hasn't got (⌘, Ctrl, ⌥, Tab, Esc, the arrows).
+- **While you talk on a narrow screen,** the history's pill and the light's button step aside too, with the slips (they
+  lay under the column at the foot, FUN-322), and come back as you stop.
+
+**Checked** through CDP at 402 × 812 with touch: touch-only; the pill one "Talk" 44 px tall; no key letter showing; a
+letter typed in a field kept it so; Tab outside a field brought "/ talk", "? keys" and the letters back. While talking:
+the slips, the history's pill and the light's button aside. Dressing: "Tap anything". A window's box: "it runs in a
+terminal, so this arrives as a message from Wohn". At 1280 × 800 with a mouse: none of it (never touch-only; the hints
+as before). On a simulated iPhone 17 in Safari: "Talk" alone in the pill.

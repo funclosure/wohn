@@ -224,7 +224,20 @@ button.m-row:hover .m-label { color: var(--w-ink); }
 body.talking #keyHint { display: none; }
 /* (a narrow screen while you talk: the slips step aside, back as you stop; your tag, your lines and the reply take the
    column, down to the foot when a reply is long: FUN-322) */
-@media (max-width: 560px) { body.talking .asks { visibility: hidden; } }
+@media (max-width: 560px) { body.talking :is(.asks, #history, .sky-corner) { visibility: hidden; } }   /* (the history's pill and the light's button too: FUN-320) */
+/* (a touch screen with no keyboard: no key letters anywhere; "Talk" a plain button a thumb can hit, 44 px; no "keys".
+   A keyboard's first key brings them back: ui/touchonly.ts, FUN-320) */
+html.touch-only kbd { display: none !important; }
+html.touch-only #keyHint .kh:not(:first-child), html.touch-only .m-keysline { display: none; }
+html.touch-only #keyHint { padding: 0; }
+html.touch-only #keyHint .kh { min-height: 44px; min-width: 88px; padding: 0 22px; align-items: center; justify-content: center;
+  font-weight: 600; text-transform: capitalize; color: var(--w-ink); }
+html.touch-only .t-key-tab, html.touch-only .t-key-to { display: none; }
+html.touch-only .t-key .t-key-open { max-width: 4em; }
+/* (and every other key hint: the message box's "Enter to send…", the longer box's "⌘⏎ to send", a question's "1–9
+   picks · Esc closes"; "point" is "tap" there) */
+html.touch-only :is(.keys-only, .t-long-hint, .ask-keys, .say-mouse) { display: none; }
+html:not(.touch-only) .say-touch { display: none; }
 #keys { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 28px); padding: 16px 18px 14px;
   display: none; flex-direction: column; gap: 6px; background: color-mix(in srgb, var(--paper-c) 92%, transparent); border-radius: 18px; box-shadow: var(--w-shadow);
   font: 13.5px/1.4 var(--w-ui); color: var(--w-ink); z-index: 8; cursor: pointer; }

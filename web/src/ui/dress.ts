@@ -17,7 +17,9 @@ document.body.append(layer, card, foot);
 const looks = el("div", "dress-looks"), hint = el("div", "dress-hint");
 const close = el("button", "dress-x", "×"); close.type = "button"; close.title = "Done (D or Esc)"; close.ariaLabel = "Done";
 close.onclick = () => toggleDress(false);
-hint.append(el("span", "", "Point at anything to change it."), el("span", "dress-cli", "Or ask Claude: wohn dress"), close);
+const how = el("span", "");
+how.append(el("span", "say-mouse", "Point at"), el("span", "say-touch", "Tap"), " anything to change it.");   // (FUN-320)
+hint.append(how, el("span", "dress-cli", "Or ask Claude: wohn dress"), close);
 foot.append(looks, hint);
 
 let open = false, slot: Marked | null = null, frame = 0;

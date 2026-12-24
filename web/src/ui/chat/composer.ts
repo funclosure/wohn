@@ -203,7 +203,9 @@ export class Composer {
     }
     this.placeholder = placeholder;
     this.input.placeholder = this.blocked ?? (this.asking ? "It's asking you something above: answer it there, or type here" : placeholder);
-    this.hintEl.textContent = hint;
+    // (its keys, a part of its own: a touch screen with no keyboard leaves them out, FUN-320)
+    const keys = "Enter to send · Shift+Enter for a new line · ";
+    if (hint.startsWith(keys)) this.hintEl.replaceChildren(el("span", "keys-only", keys), hint.slice(keys.length)); else this.hintEl.textContent = hint;
     this.refresh();
   }
   /** While a session can't take a line (it waits on a question), say why and hold the line. */
