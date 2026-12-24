@@ -135,6 +135,17 @@ function topicScore(t: Topic, q: string) {
   const a = t.title.toLowerCase(), all = `${a} ${t.project.toLowerCase()} ${(t.session ?? "").toLowerCase()}`;
   return a.startsWith(q) ? 4 : a.includes(q) ? 3 : all.includes(q) ? 2 : 0;
 }
+// (on a touch screen a row's own buttons are behind one "…": the row itself opens, its name gets the width, and Close,
+// which ends a topic, isn't a finger's width from Talk: FUN-326)
+const coarse = () => matchMedia("(pointer: coarse)").matches;
+function withActs(r: HTMLElement, acts: HTMLElement[]) {
+  if (!coarse()) { r.append(...acts); return; }
+  const dots = el("button", "jump-dots", "…"); dots.type = "button"; dots.ariaLabel = "More"; dots.title = "More";
+  const box = el("div", "jump-acts"); box.append(...acts);
+  dots.onclick = (e) => { e.stopPropagation(); r.classList.toggle("acts-open"); };
+  box.onclick = (e) => e.stopPropagation();
+  r.append(dots, box);
+}
 function topicRowEl(t: Topic, i: number) {
   const r = el("div", "jump-row jump-topic" + (i === sel ? " on" : "")); r.setAttribute("role", "option"); r.setAttribute("aria-selected", String(i === sel));
   const words = el("span", "jump-words");
@@ -142,7 +153,8 @@ function topicRowEl(t: Topic, i: number) {
   const talk = el("button", "jump-up", "Talk"); talk.type = "button"; talk.title = "Aim your talk bar at it";
   talk.onclick = (e) => { e.stopPropagation(); toggleJump(false); topicHooks.aim(t); };
   const close = closeTopicB(t, "jump-up jump-close", "Close", () => input.focus());
-  r.append(projIcon(projectOfTopic(t), "pj-ic jump-ic"), words, whoChip(t), talk, close);
+  r.append(projIcon(projectOfTopic(t), "pj-ic jump-ic"), words, whoChip(t));
+  withActs(r, [talk, close]);
   r.onmouseenter = () => { if (sel !== i) { sel = i; mark(); } };
   r.onclick = () => goTopic(t);
   return r;
@@ -218,7 +230,7 @@ function draw() {
     if (!s.place) {
       const up = el("button", "jump-up", "To the desk"); up.type = "button";
       up.onclick = (e) => { e.stopPropagation(); go(s, true); };
-      r.append(up);
+      withActs(r, [up]);
     }
     r.onmouseenter = () => { if (sel !== i) { sel = i; mark(); } };
     r.onclick = () => go(s, false);

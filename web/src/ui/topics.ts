@@ -140,13 +140,16 @@ export function topicStrip(s: Session | null, host: HTMLElement) {
     if (logOpen) { try { logs.set(t.id, (await api.topic(t.id)).log); } catch {} }
     topicStrip(sessionOf2(s), host);
   };
-  row.append(lb, closeTopicB(t, "tp-logb tp-closeb"));
+  // (on a touch screen Close, which ends the topic, is at the end of its log, not beside Log at the window's edge: FUN-326)
+  const touch = matchMedia("(pointer: coarse)").matches;
+  row.append(lb); if (!touch) row.append(closeTopicB(t, "tp-logb tp-closeb"));
   const parts: HTMLElement[] = [row];
   if (logOpen === t.id) {
     const lines = (logs.get(t.id) ?? "").split("\n").filter(Boolean).slice(-12);
     const l = el("div", "tp-log");
     for (const x of lines) l.append(el("div", "", x.replace(/^- /, "")));
     if (!lines.length) l.append(el("div", "", "…"));
+    if (touch) l.append(closeTopicB(t, "tp-logb tp-closeb tp-close-end", "Close this topic"));
     parts.push(l);
   }
   host.replaceChildren(...parts);

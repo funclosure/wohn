@@ -172,3 +172,27 @@ letter typed in a field kept it so; Tab outside a field brought "/ talk", "? key
 the slips, the history's pill and the light's button aside. Dressing: "Tap anything". A window's box: "it runs in a
 terminal, so this arrives as a message from Wohn". At 1280 × 800 with a mouse: none of it (never touch-only; the hints
 as before). On a simulated iPhone 17 in Safari: "Talk" alone in the pill.
+
+## Large enough for a thumb (FUN-326)
+
+Measured at 402 × 812 by the room's agent: ⌘K's and the tray's Talk 39 × 20, Close 48 × 20 beside it (Close ends a
+topic, a finger's width from Talk), To the desk 82 × 20, topic names cut to a word or two; a window's block 30 × 24, its
+project 67 × 22, its buttons 34 × 36, the tabs 34 high; your menu's button 80 × 31, More 30 × 30, its switches 24 high,
+the light's button 34; dressing's dots 18 and its × 26; the topic strip's Log 40 × 23, Close beside it off the window's
+edge.
+
+- **On a touch screen, 44 px to hit.** Buttons that are only an icon grow to 44; a switch, a dot, a chip and a window's
+  block keep their drawing, and an invisible margin round them takes the tap.
+- **In ⌘K and the tray, the row opens what it names,** 44 px or more high; its other buttons (Talk and Close for a
+  topic, To the desk for a session) are behind one "…" at its end, on a line of their own, 44 px each, Close at that
+  line's far end. So the name gets the width, and Close isn't beside Talk.
+- **The topic strip in a window:** Close is at the end of its log ("Close this topic"), not beside Log at the edge.
+- Two leftovers from FUN-320: Talk is pressed as a "/" the page sends itself, and that was taken for a keyboard, so the
+  letters came back after a tap on Talk; a key the page sends isn't a keyboard now. And Send in the longer box keeps
+  its place at the right without the hint that pushed it there.
+
+**Checked** through CDP at 402 × 812 with touch: your menu's button 64 × 44, More 44 × 44, the light's button 44 × 44; a
+window's buttons and close 44 × 44, tabs 44 high; a switch, a window's block and its project reached by a tap 8 px
+outside their drawing. ⌘K: rows 58 high, "…" 44 × 44; behind it To the desk 98 × 44, a topic's Talk 55 × 44 and Close
+64 × 44, 195 px apart. The strip: Log 44 high, Close not in its row, "Close this topic" 100 × 44 at the end of the log.
+After a tap on Talk: still touch-only, the tag's button "open" alone. The longer box: Send 12 px from its right edge.
