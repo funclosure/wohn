@@ -441,6 +441,7 @@ html.night {
 .t-me:not(.typing) .t-above { bottom: 0; transform: translateX(-50%); align-items: center; }
 .t-said { display: flex; flex-direction: column; align-items: inherit; gap: 4px; }
 .t-said:empty { display: none; }
+.t-said.squeeze .tm:not(:last-child) { display: none; }   /* (short of height on a phone: your newest line only, FUN-322) */
 .t-said .tm { max-width: min(280px, calc(100vw - 24px)); padding: 5px 11px 5.5px; border-radius: 12px; background: color-mix(in srgb, var(--paper-c) 94%, transparent); color: var(--ink-c);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); font: 450 13px/1.35 var(--w-ui); overflow-wrap: anywhere; pointer-events: auto;
   animation: t-said-in 0.22s ease-out; transition: opacity 0.35s, transform 0.35s; }

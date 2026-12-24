@@ -222,6 +222,9 @@ button.m-row:hover .m-label { color: var(--w-ink); }
 #keyHint .kh:hover { background: var(--w-wash); color: var(--w-ink); }
 #keyHint kbd { font: 650 13px/1 var(--w-ui); color: var(--w-ink); }
 body.talking #keyHint { display: none; }
+/* (a narrow screen while you talk: the slips step aside, back as you stop; your tag, your lines and the reply take the
+   column, down to the foot when a reply is long: FUN-322) */
+@media (max-width: 560px) { body.talking .asks { visibility: hidden; } }
 #keys { left: 50%; top: 50%; transform: translate(-50%, -50%); width: 440px; max-width: calc(100vw - 28px); padding: 16px 18px 14px;
   display: none; flex-direction: column; gap: 6px; background: color-mix(in srgb, var(--paper-c) 92%, transparent); border-radius: 18px; box-shadow: var(--w-shadow);
   font: 13.5px/1.4 var(--w-ui); color: var(--w-ink); z-index: 8; cursor: pointer; }

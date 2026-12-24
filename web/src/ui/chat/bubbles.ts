@@ -18,7 +18,8 @@ layer.append(lines);
 document.body.append(layer);
 
 interface Bubble { key: string; el: HTMLElement; body: HTMLElement; dots: HTMLElement; more: HTMLButtonElement; line: SVGGElement;
-  pos: { x: number; y: number } | null; hide?: ReturnType<typeof setTimeout>; hover: boolean; text: string; working: boolean; ms: number }
+  pos: { x: number; y: number } | null; hide?: ReturnType<typeof setTimeout>; hover: boolean; text: string; working: boolean; ms: number;
+  gistMore?: boolean; cut?: boolean }
 const all = new Map<string, Bubble>();
 let onOpen: (key: string) => void = () => {};
 export function onBubbleOpen(f: (key: string) => void) { onOpen = f; }
@@ -78,7 +79,7 @@ export function bubbleSay(key: string, text: string) {
   b.text = text;
   b.body.innerHTML = g.html;
   drawBars(b.body);
-  b.more.hidden = !g.more; readAll(b.more);
+  b.gistMore = g.more; b.more.hidden = !g.more && !b.cut; readAll(b.more);
   b.el.classList.remove("note");
   b.ms = Math.min(60000, 20000 + text.length * 50);          // time to read it; hovering holds it
   if (!b.working) later(b); else clearTimeout(b.hide);
@@ -101,7 +102,10 @@ const rectOf = (e: Element, pad = 0): R | null => {
   const r = e.getBoundingClientRect();
   return r.width ? { l: r.left - pad, t: r.top - pad, r: r.right + pad, b: r.bottom + pad } : null;
 };
-let running = false;
+let running = false, columnNeed = 0;
+/** how tall the replies over your lines are, in the column on a narrow screen while you talk (0 otherwise): your tag
+ *  goes to the foot of the screen when they won't fit over your head (talk.ts, FUN-322) */
+export const replyHeight = () => columnNeed;
 function loop() {
   if (running) return;
   running = true;
@@ -124,6 +128,38 @@ function layout() {
   const placed: R[] = [];
   // (above a phone's keyboard: the last reply is seen over it, FUN-322)
   const W = innerWidth, H = visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
+  // a narrow screen while you talk: one column over your head, the reply, under it your lines, under them your tag,
+  // none over another (they're each near the screen's width: side by side they lay over each other, FUN-322). Short of
+  // height (the keyboard up), your older lines go first, then the reply is cut to the room left, with Read all
+  const me = W <= 560 ? document.querySelector<HTMLElement>(".t-me.on") : null;
+  const saidEl = document.querySelector<HTMLElement>(".t-said");
+  let colTop = 0, ceiling = 8;
+  if (me) {
+    const parts = [me.querySelector(".t-tag"), me.querySelector(".t-above")].map((e) => (e && (e as HTMLElement).offsetHeight ? rectOf(e) : null)).filter((r): r is R => !!r);
+    colTop = parts.length ? Math.min(...parts.map((r) => r.t)) : H - 60;
+    const shown = [...all.values()].filter((b) => tags.some((t) => t.key === b.key));
+    // (each one's whole height, cut or not: measured cut, it would seem to fit and come uncut again, frame by frame)
+    const whole = (b: Bubble) => b.el.offsetHeight - b.body.offsetHeight + b.body.scrollHeight;
+    // (its ceiling: under your name's button at the top, if that's there, else the screen's top)
+    const you = document.getElementById("meBtn"), youR = you && you.offsetHeight ? rectOf(you) : null;
+    ceiling = Math.max(8 + (visualViewport?.offsetTop ?? 0), youR ? youR.b + 6 : 0);
+    const need = shown.reduce((n, b) => n + whole(b) + 6, 0), room = colTop - 6 - ceiling;
+    columnNeed = need;
+    if (need > room && saidEl && saidEl.querySelectorAll(".tm").length > 1) saidEl.classList.add("squeeze");
+    else if (need + 60 < room) saidEl?.classList.remove("squeeze");
+    // (still too tall: each reply cut to its share of the room, Read all shown)
+    const share = shown.length ? room / shown.length - 6 : room;
+    for (const b of shown) {
+      const extra = b.el.offsetHeight - b.body.offsetHeight, fit = Math.max(40, Math.floor(share - extra));
+      const cut = need > room && b.body.scrollHeight > fit;
+      if (cut !== !!b.cut) { b.cut = cut; b.body.style.maxHeight = cut ? `${fit}px` : ""; b.body.style.overflow = cut ? "hidden" : ""; b.more.hidden = !cut && !b.gistMore; }
+      else if (cut) b.body.style.maxHeight = `${fit}px`;
+    }
+  } else {
+    columnNeed = 0;
+    saidEl?.classList.remove("squeeze");
+    for (const b of all.values()) if (b.cut) { b.cut = false; b.body.style.maxHeight = ""; b.body.style.overflow = ""; b.more.hidden = !b.gistMore; }
+  }
   for (const b of all.values()) {
     const own = tags.find((t) => t.key === b.key);
     if (!own) { b.el.style.visibility = "hidden"; b.line.setAttribute("visibility", "hidden"); continue; }
@@ -141,7 +177,13 @@ function layout() {
       { x: cx + 30, y: top - h - 40 },
     ];
     let best = cands[0], bestScore = Infinity;
-    cands.forEach((c, i) => {
+    if (me) {
+      // (in the column: straight over what's under it, newest nearest your lines)
+      const y = colTop - 6 - h - placed.reduce((n, r) => n + (r.b - r.t) + 6, 0);
+      best = { x: Math.min(Math.max(12, W / 2 - w / 2), W - w - 12), y: Math.max(ceiling, y) };
+      bestScore = -Infinity;
+    }
+    if (!me) cands.forEach((c, i) => {
       const x = Math.min(Math.max(8, c.x), W - w - 8), y = Math.min(Math.max(8, c.y), H - h - 8);
       const r = { l: x, t: y, r: x + w, b: y + h };
       let score = i * 400 + Math.abs(x - c.x) * 20 + Math.abs(y - c.y) * 20;

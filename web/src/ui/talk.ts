@@ -36,7 +36,7 @@ import { heldOut } from "./history.ts";
 import { openSession, chatShown, chat, windowOpen, closeWindow, windowShows, goToThread, switchToChat } from "./window.ts";
 import { readPicture, picThumbs, grow, PIC_TYPES, MAX_PICS, type Pic } from "./chat/composer.ts";
 import { miniBlock, drawMini } from "./miniblock.ts";
-import { bubbleSay, bubbleWorking, bubbleNote, bubbleClear, onBubbleOpen } from "./chat/bubbles.ts";
+import { bubbleSay, bubbleWorking, bubbleNote, bubbleClear, onBubbleOpen, replyHeight } from "./chat/bubbles.ts";
 import { pictures } from "./chat/chat.ts";
 import { said, type Item } from "./chat/data.ts";
 import { sending, sendingDone } from "./history.ts";
@@ -516,7 +516,11 @@ function placeMe() {
   // (the top of it all, over your head: the tag, and what's over the tag, your lines said)
   if (over) {
     const top = over.y - (withTag ? tag.offsetHeight : 0) - (above.offsetHeight ? above.offsetHeight + 5 : 0);
-    dock(top < innerHeight * (docked ? UNDOCK_AT : DOCK_AT));
+    // (a narrow screen: the replies over your lines count too, and it docks when they won't fit under your name's
+    // button, so the column has the screen's height: FUN-322)
+    const reply = innerWidth <= 560 ? replyHeight() : 0;
+    const at = reply ? 56 / innerHeight : DOCK_AT;
+    dock(top - (reply ? reply + 6 : 0) < innerHeight * (docked ? at + 0.06 : at));
   } else dock(false);
   // (Wayside: typing while your figure is out of view, the tag comes to the foot of the screen, its foot 64 px up;
   // docked, where the keys' hint is, which hides while you type. The foot is above a phone's keyboard: FUN-322)

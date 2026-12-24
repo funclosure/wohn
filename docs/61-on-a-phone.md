@@ -131,3 +131,23 @@ field under 16 px and leaves it so, which is why the page in FUN-321's picture w
 On a simulated iPhone 17 in Safari: "talk" tapped, the keyboard up, a long line typed: your tag over your head, above
 the keyboard, wrapping inside the screen; the page not zoomed. (A reply from a session wasn't drawn there: the scratch
 room's sessions don't answer, so a reply next to your line is checked by its rule, not on the screen.)
+
+### One column over your head (FUN-322, again)
+
+Seen by the room's agent on the live room with `?talk=`: everything was inside the screen, but your line and your tag
+lay over the session's reply, one or two words of it to be read. Both are near the screen's width now, so they can't sit
+side by side as on a wide screen.
+
+- **A narrow screen while you talk:** one column over your head: the reply, under it your lines, under them your tag,
+  none over another (bubbles.ts places each reply straight over what's under it, newest nearest; its ceiling is under
+  your name's button).
+- **A reply too tall for that:** your tag goes to the foot of the screen, as it does when your figure is out of view,
+  and the column has the screen's height (talk.ts counts the replies' height, `replyHeight()`, before it docks). The
+  slips at the foot step aside while you type, and are back as you stop.
+- **Still short of height** (the keyboard up): your older lines go first, then each reply is cut to the room left, with
+  Read all.
+
+**Checked** through CDP touch at 402 × 812, `?talk=` with the session's last line and reply answered in the browser (a
+line of yours three lines long): a short reply over your line over your tag, none over another; a long reply, the
+column at the foot, the reply whole, none over another; the long one at 402 × 430 (as with the keyboard up), the
+column fits, none over another. (The demo shows your newest line only, so the older lines going first wasn't seen.)
