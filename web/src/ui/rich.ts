@@ -5,6 +5,8 @@
 // ⌥ is also how you type some characters (⌥e é, ⌥- –): in a text field, only a bare ⌥ held a moment shows it, and any
 // key pressed with it, or a composition (注音, 日本語), puts it away. Out of a field ⌥ shows it at once, with the numbers
 // on the blocks (⌥1 to ⌥9, ui/jump.ts).
+import { speakAlt } from "./speech.ts";
+
 let on = false, timer: ReturnType<typeof setTimeout> | undefined;
 export const richOn = () => on;
 export function setRich(v: boolean) {
@@ -18,6 +20,7 @@ const inField = (e: KeyboardEvent) => {
   return !!t && (t.isContentEditable || t.tagName === "INPUT" || t.tagName === "TEXTAREA");
 };
 addEventListener("keydown", (e) => {
+  if (speakAlt(e)) return;                               // (right ⌥ held is speaking, where the room can hear: FUN-339)
   if (e.key === "Alt") {
     if (e.repeat || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing) return;
     if (inField(e)) { clearTimeout(timer); timer = setTimeout(() => setRich(true), 180); }
@@ -27,6 +30,6 @@ addEventListener("keydown", (e) => {
   // (⌥ with another key: a character, or ⌥1 to jump; in a field, the layer goes)
   if (inField(e) || e.isComposing) setRich(false);
 }, true);
-addEventListener("keyup", (e) => { if (e.key === "Alt") setRich(false); }, true);
+addEventListener("keyup", (e) => { if (e.key === "Alt" && !speakAlt(e)) setRich(false); }, true);
 addEventListener("blur", () => setRich(false));
 addEventListener("compositionstart", () => setRich(false), true);

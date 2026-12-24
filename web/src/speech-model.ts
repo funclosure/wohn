@@ -5,7 +5,7 @@
 export const SPEAK_SECONDS_MAX = 120;
 /** the bit rate speech is recorded at */
 export const SPEAK_BITS = 48_000;
-/** a press let go sooner than this is a tap: the recording goes on until the next press */
+/** a press let go sooner than this was no hold: nothing is recorded, and it says to hold (FUN-339) */
 export const HOLD_MS = 300;
 /** a recording shorter than this holds nothing to hear, and is dropped without asking the server */
 export const TOO_SHORT_MS = 500;
@@ -15,13 +15,15 @@ const AUDIO_TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=op
 export const pickAudioType = (supports: (t: string) => boolean) => AUDIO_TYPES.find((t) => supports(t)) ?? "";
 
 export type Phase = "idle" | "holding" | "latched" | "hearing";
-export type Step = { state: { phase: Phase; since: number }; act: "start" | "stop" | "discard" | null };
+export type Step = { state: { phase: Phase; since: number }; act: "start" | "stop" | "discard" | null; short?: true };
 export type SpeakEvent = "press" | "release" | "tap" | "cancel" | "limit" | "heard";
 
 /**
- * One step of a recording. `holding`: pressed and still held; `latched`: a tap started it and the next press stops it;
- * `hearing`: the words are on their way. Events: `press` and `release` (a finger, or the key), `tap` (a keyboard's click
- * on the button), `cancel` (×, Esc), `limit` (the time ran out), `heard` (the words came back, or failed to).
+ * One step of a recording. `holding`: pressed and still held; `latched`: started by a keyboard's click on the button
+ * (or VoiceOver's), which can't hold, so the next one stops it; `hearing`: the words are on their way. Events: `press`
+ * and `release` (a finger, or a key held), `tap` (a keyboard's click on the button), `cancel` (×, Esc, a finger slid
+ * off, the window left), `limit` (the time ran out), `heard` (the words came back, or failed to). A press let go
+ * within HOLD_MS was no hold (FUN-339: "tapping again to stop felt weird"): dropped, and `short` says so.
  */
 export function speakStep(state: { phase: Phase; since: number }, event: SpeakEvent, now: number): Step {
   const { phase } = state;
@@ -29,7 +31,7 @@ export function speakStep(state: { phase: Phase; since: number }, event: SpeakEv
   if (event === "cancel") return phase === "idle" ? to("idle") : to("idle", "discard");
   if (phase === "idle") return event === "press" ? to("holding", "start") : event === "tap" ? to("latched", "start") : to("idle");
   if (phase === "holding") {
-    if (event === "release") return now - state.since < HOLD_MS ? to("latched") : to("hearing", "stop");
+    if (event === "release") return now - state.since < HOLD_MS ? { ...to("idle", "discard"), short: true } : to("hearing", "stop");
     if (event === "tap" || event === "limit") return to("hearing", "stop");
     return to("holding");
   }

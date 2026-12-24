@@ -1,6 +1,8 @@
-// Speaking to the room (FUN-332): one recording at a time, for whoever asked: Talk in voice mode (its words are sent
-// when it ends: ui/voice.ts), or the microphone in a message box (its words go into the box and wait for Send). A press
-// held is a hold, let go to end; a quick tap starts it and the next tap ends it; × (or Esc) drops it; it stops by itself
+// Speaking to the room (FUN-332, FUN-339): one recording at a time, for whoever asked: Talk in voice mode (its words are
+// sent when it ends: ui/voice.ts), or the microphone in a message box (its words go into the box and wait for Send).
+// Hold, speak, let go: a press let go at once records nothing and says to hold. A keyboard's click on the button (or
+// VoiceOver's), which can't hold, starts it and the next one ends it. Thrown away: ×, Esc, a finger slid off the
+// button, another key pressed with ⌥, the window losing focus (so a key-up lost never leaves it open). It stops by itself
 // at two minutes. The recording goes once to the room's server (/api/hear), which has it written down by the person's
 // speech service and gives the words back; it's held in memory for that one request and kept nowhere.
 // Offered only where the room has a speech key and the page may record (a secure context). Opening the microphone stops
@@ -11,6 +13,10 @@ import { speakStep, pickAudioType, SPEAK_BITS, SPEAK_SECONDS_MAX, TOO_SHORT_MS, 
 
 /** who a recording is for: `send` (Talk, voice mode) or `write` (a message box); `words` takes what was heard */
 export interface Speaker { key: string; mode: "send" | "write"; words(w: string): void }
+/** a message box right ⌥ can speak into (ui/chat/composer.ts, FUN-339): empty, its words are sent at once (voice mode);
+ *  with a draft, they join it and wait for Send. `key` is its microphone's, which shows it listening */
+export interface SpeakBox { el: HTMLElement; key: string; hasDraft(): boolean; write(w: string): void; send(w: string): void }
+export const speakBoxes = new Set<SpeakBox>();
 
 let st: { phase: Phase; since: number } = { phase: "idle", since: 0 };
 let owner: Speaker | null = null;
@@ -20,12 +26,16 @@ let rec: { stream: MediaStream; recorder: MediaRecorder; chunks: Blob[]; type: s
 let hearing: AbortController | null = null;
 let timers: number[] = [];
 let letGo: (() => void) | null = null;
+let askedAt = 0;                                         // when the microphone was asked for
+let lateFor = -1;                                        // a recording that ended while its microphone was still being asked for
 let level = 0;
 const watchers = new Set<() => void>();
 
 /** whether the room can hear here: it has a speech key, and this page may record */
 export const canSpeak = () => !!(state.room as { voice?: boolean } | null)?.voice && globalThis.isSecureContext === true
   && typeof navigator.mediaDevices?.getUserMedia === "function" && typeof MediaRecorder !== "undefined";
+/** whether a key is right ⌥ held to speak (FUN-339): where the room can hear; the left ⌥ shows the names as before */
+export const speakAlt = (e: KeyboardEvent) => e.code === "AltRight" && canSpeak();
 /** where a recording is: its phase, for whom, since when it records, how loud */
 export const speech = () => ({ phase: st.phase, owner, startedAt: rec?.t0 ?? 0, level, opening });
 /** whether the microphone is open (held, or running after a tap) or its words are on their way */
@@ -38,23 +48,29 @@ export const refreshSpeech = () => tell();
 // (Esc while the microphone is open, or its words are on their way: dropped, before anything else hears the key)
 addEventListener("keydown", (e) => { if (e.key === "Escape" && st.phase !== "idle") { e.preventDefault(); e.stopImmediatePropagation(); step("cancel"); } }, true);
 
-/** a press on a microphone (a finger, or the key held): held, it ends when let go; a quick one leaves it on until the next */
-export function pressSpeak(who: Speaker, via: "pointer" | "key") {
+/** a press on a microphone, held: a finger on `on` (the button), or the key `code` (Space, right ⌥). Let go, it's heard;
+ *  slid off the button, or the window left, it's thrown away; with ⌥, so is another key pressed with it */
+export function pressSpeak(who: Speaker, via: { on: HTMLElement } | { code: string }) {
   const before = st.phase;
   step("press", who);
   if (before !== "idle" || st.phase !== "holding") return;
-  const end = (e: Event) => {
-    if (e.type === "keyup" && (e as KeyboardEvent).code !== "Space") return;
-    if (e.type === "keyup") e.preventDefault();
-    letGo?.();
-    step("release");
-  };
-  const types = via === "key" ? ["keyup"] : ["pointerup", "pointercancel"];
-  for (const t of types) addEventListener(t, end, true);
-  addEventListener("blur", end);
-  letGo = () => { for (const t of types) removeEventListener(t, end, true); removeEventListener("blur", end); letGo = null; };
+  const ends: [string, (e: Event) => void, boolean][] = [];
+  const release = () => { letGo?.(); step("release"); }, drop = () => { letGo?.(); step("cancel"); };
+  if ("code" in via) {
+    ends.push(["keyup", (e) => { if ((e as KeyboardEvent).code === via.code) { e.preventDefault(); release(); } }, true]);
+    // (⌥ held with another key: a special letter being typed, not speech)
+    if (via.code.startsWith("Alt")) ends.push(["keydown", (e) => { const k = e as KeyboardEvent; if (k.code !== via.code && k.key !== "Escape") drop(); }, true]);
+  } else {
+    // (off the button by more than a finger's width: thrown away; a touch is held by the button, so where it is is asked)
+    const r = via.on.getBoundingClientRect(), M = 24;
+    ends.push(["pointerup", () => release(), true], ["pointercancel", () => drop(), true],
+      ["pointermove", (e) => { const p = e as PointerEvent; if (p.clientX < r.left - M || p.clientX > r.right + M || p.clientY < r.top - M || p.clientY > r.bottom + M) drop(); }, true]);
+  }
+  ends.push(["blur", () => drop(), false]);
+  for (const [t, f, c] of ends) addEventListener(t, f, c);
+  letGo = () => { for (const [t, f, c] of ends) removeEventListener(t, f, c); letGo = null; };
 }
-/** a keyboard's click on a microphone button: it starts, and the next one ends */
+/** a keyboard's click on a microphone button (or VoiceOver's), which can't hold: it starts, and the next one ends */
 export const tapSpeak = (who: Speaker) => step("tap", who);
 /** ×, or Esc: what was recorded goes unheard, and words already on their way aren't waited for */
 export const cancelSpeak = () => step("cancel");
@@ -65,6 +81,7 @@ function step(event: SpeakEvent, who: Speaker | null = owner) {
   if (next.act === "start" && who) start(who);
   else if (next.act === "stop") stop();
   else if (next.act === "discard") discard();
+  if (next.short) toast("Hold to speak: hold, say it, let go");
   if (st.phase === "idle" || st.phase === "hearing") letGo?.();
   tell();
 }
@@ -75,20 +92,25 @@ async function start(who: Speaker) {
   stopListening();                                       // (a reading stops as the microphone opens: FUN-333)
   if (!localStorage.getItem(TOLD)) { localStorage.setItem(TOLD, "1"); toast("What you say goes to ElevenLabs to be written down."); }
   const g = ++gen;
-  opening = true; tell();
+  opening = true; askedAt = performance.now(); tell();
   let stream: MediaStream;
   try { stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true } }); }
   catch (e) {
     opening = false;
-    if (g !== gen) return;
-    st = { phase: "idle", since: 0 }; owner = null; letGo?.(); tell();
+    if (g !== gen && lateFor !== g) return;
+    if (g === gen) { st = { phase: "idle", since: 0 }; owner = null; letGo?.(); tell(); }
     const n = (e as Error).name;
     toast(n === "NotAllowedError" || n === "SecurityError" ? "The microphone isn't allowed: allow it for this page in the browser's settings, and try again"
       : n === "NotFoundError" ? "No microphone found" : `The microphone didn't open (${n || (e as Error).message})`);
     return;
   }
   opening = false;
-  if (g !== gen || (st.phase !== "holding" && st.phase !== "latched")) { for (const t of stream.getTracks()) t.stop(); tell(); return; }
+  if (g !== gen || (st.phase !== "holding" && st.phase !== "latched")) {
+    for (const t of stream.getTracks()) t.stop(); tell();
+    // (it ended while the browser asked whether it may listen, the first time: nothing was recorded; now it may)
+    if (lateFor === g && performance.now() - askedAt > 1000) toast("The microphone is on now: hold again, say it, let go");
+    return;
+  }
   const type = pickAudioType((x) => MediaRecorder.isTypeSupported?.(x) ?? false);
   let recorder: MediaRecorder;
   try { recorder = new MediaRecorder(stream, { ...(type ? { mimeType: type } : {}), audioBitsPerSecond: SPEAK_BITS }); }
@@ -108,9 +130,9 @@ function stop() {
   clearTimers();
   const r = rec; rec = null;
   if (!r) {
-    // (a hold that ended while the microphone was still being asked for runs on as a tap: the next press ends it)
-    if (opening) st = { phase: "latched", since: performance.now() };
-    else { st = { phase: "idle", since: 0 }; owner = null; }
+    // (let go while the microphone was still being asked for: nothing was recorded; what it says comes once it answers)
+    if (opening) { lateFor = gen; gen++; }
+    st = { phase: "idle", since: 0 }; owner = null;
     return;
   }
   const took = performance.now() - r.t0, who = owner, g = gen;
@@ -125,6 +147,7 @@ function stop() {
 }
 function discard() {
   clearTimers();
+  if (opening) lateFor = gen;
   gen++;
   const r = rec; rec = null;
   if (r) { r.recorder.addEventListener("stop", () => close(r), { once: true }); try { r.recorder.stop(); } catch { close(r); } }
@@ -177,7 +200,7 @@ export function micButton(who: Speaker, cls: string): HTMLButtonElement {
   const b = document.createElement("button");
   b.type = "button"; b.className = cls + " speak-mic";
   b.innerHTML = MIC;
-  b.addEventListener("pointerdown", (e) => { if (e.button !== 0 || b.disabled) return; e.preventDefault(); pressSpeak(who, "pointer"); });
+  b.addEventListener("pointerdown", (e) => { if (e.button !== 0 || b.disabled) return; e.preventDefault(); pressSpeak(who, { on: b }); });
   b.addEventListener("mousedown", (e) => e.preventDefault());               // (the caret stays in the words)
   b.addEventListener("contextmenu", (e) => e.preventDefault());             // (a long press is the hold, not a menu)
   b.addEventListener("click", (e) => { if (e.detail === 0) tapSpeak(who); }); // (Enter or Space on it: a tap)
@@ -187,7 +210,7 @@ export function micButton(who: Speaker, cls: string): HTMLButtonElement {
     b.dataset.phase = ph;
     b.classList.toggle("speak-on", ph === "holding" || ph === "latched");
     b.hidden = !canSpeak();
-    const label = ph === "hearing" ? "Writing it down…" : ph === "idle" ? "Speak: your words go into the box" : st.phase === "holding" ? "Listening: let go to end" : "Listening: tap to end";
+    const label = ph === "hearing" ? "Writing it down…" : ph === "idle" ? "Hold to speak: your words go into the box" : st.phase === "holding" ? "Listening: let go to end" : "Listening: press again to end";
     if (b.title !== label) { b.title = label; b.setAttribute("aria-label", label); }
     b.setAttribute("aria-pressed", String(ph === "holding" || ph === "latched"));
   };

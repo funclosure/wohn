@@ -90,8 +90,8 @@ sentences, English and Mandarin, were made for the choice (Matilda, Sarah, Georg
 ## Step 3: speaking (FUN-332)
 
 - **Where:** Talk (below), and a microphone in each message box: a window's, and your line while you type in it.
-  44 px on touch, beside the picture button, only where the room can hear. A tap starts and a tap ends; held for more
-  than 0.3 s, it ends when let go. The words go in at the caret and wait for Send.
+  44 px on touch, beside the picture button, only where the room can hear. Held: hold, speak, let go (step 5). The
+  words go in at the caret and wait for Send.
 - **While it listens:** the button goes red, with a ring that follows your voice, and a clock. Two minutes at most;
   shorter than half a second is thrown away. × or Esc throws it away, while it listens or while it's being written
   down: nothing is sent. Opening the microphone stops anything being read aloud.
@@ -107,8 +107,8 @@ sentences, English and Mandarin, were made for the choice (Matilda, Sarah, Georg
 ## Step 4: voice mode (FUN-333)
 
 - **Talk is the microphone.** On touch, the Talk pill is a microphone with a small keyboard beside it, which opens
-  your line to type instead. On a Mac, **hold Space** in the room (not in a field, not on a button) and let go to
-  send; the pill says "hold Space to speak". The person's line shows the words as they go.
+  your line to type instead. On a Mac, hold right ⌥ anywhere, or Space in the room (step 5), and let go to send. The
+  person's line shows the words as they go.
 - **Sent at once,** with a note before them for the session, which the chat doesn't show: it was said aloud, the reply
   will be read aloud, so start with a short plain answer, and speech can be misheard, so check before anything hard to
   undo. Nothing is sent when nothing was heard or something failed.
@@ -116,11 +116,11 @@ sentences, English and Mandarin, were made for the choice (Matilda, Sarah, Georg
   line says why. So does a room whose main session isn't running.
 - **The reply read aloud:** the reply that ends its turn, not its working lines or tools; the first part only, about
   600 letters to a sentence end; "Go on ›" reads the rest. Then it's your turn: the microphone doesn't open by itself.
-  A tap on Talk stops the reading and listens. One reading at a time, and never over your typing or over a question
+  Pressing Talk stops the reading and listens. One reading at a time, and never over your typing or over a question
   being answered: it waits for that (up to five minutes, then it's dropped).
 - **Your menu › Read replies aloud**, beside Bell: on unless turned off. Off, voice mode still sends at once, and
   nothing is read.
-- **On an iPhone** each tap on Talk plays a moment of silence on the page's one player (step 2), so a reply that comes
+- **On an iPhone** each time Talk is let go, it plays a moment of silence on the page's one player (step 2), so a reply that comes
   later can still be read. Checked on the simulated iPhone 17 with a page doing the same: tapped, the reading set on
   the player 60 s later played to its end, while a player the tap hadn't touched was refused. With the phone locked
   or Wohn in the background, iOS may stop or hold the reading: nothing is promised either way.
@@ -129,3 +129,32 @@ sentences, English and Mandarin, were made for the choice (Matilda, Sarah, Georg
   was checked in Chrome with a recorded voice for a microphone, on a phone's size and a Mac's.
 
 `web/src/ui/voice.ts` (voice mode, the pill), `server/speakable.ts` (`firstPartEnd`, `SPOKEN_NOTE`, `unSpoken`).
+
+## Step 5: hold to speak, let go to send (FUN-339)
+
+The person, trying it on the Mac (2026-12-24): "how about using hold Space to speak" · "tapping again to stop felt
+weird" · "or holding other key". In a window, holding Space typed spaces into its box and heard nothing.
+
+- **Right ⌥ held, anywhere on a Mac:** in the room, in a window with the caret in its box, in Talk's line. It types
+  nothing by itself, so it works while writing. In a window it goes to that session through its box; in the room, to
+  whom Talk is turned to. Space held in the room still works. The left ⌥ shows the names as before; the right one no
+  longer does, where the room can hear (without a speech key it's as before).
+- **An empty box: voice mode** (step 4), sent at once and the reply read aloud, even once the window is closed (Talk's
+  follower watches the turn). **A draft** (words, a picture, a video, or a box that can't take a line now): the words
+  join it at the caret and wait for Send, so a half-written message never goes by itself. Talk's line the same.
+- **Hold only.** Talk on the phone and the microphone in a box: hold, speak, let go. A press let go within 0.3 s records
+  nothing and says "Hold to speak". A keyboard's click on the button, or VoiceOver's, can't hold: it starts, and the
+  next one ends it.
+- **Thrown away:** ×, Esc, a finger slid off the button (more than 24 px), another key pressed with right ⌥ (a special
+  letter being typed), the window losing focus (so a key-up lost never leaves the microphone open).
+- **On a phone** a long press on the microphone selects no text and opens no menu. The first time, iOS asks whether
+  the page may listen while the finger is down: nothing is recorded then, and once it may, a line says to hold again.
+- **Seen:** under a window's box, "hold right ⌥ to speak"; the ? list has right ⌥ and Space.
+- **Not a setting:** the room's own keys (`wohn setup key`) are single letters, and a letter can't be held to speak
+  while typing; right ⌥ stays fixed for now.
+
+Checked in Chrome with a recorded voice: at 402 × 812 a held Talk sent and was read, a quick tap sent nothing and said
+"Hold to speak", a finger slid off sent nothing, a press while reading stopped it and listened; at 1280 × 800 right ⌥
+in the room sent and was read with no names shown, ⌥E sent nothing, the left ⌥ showed the names; in a window, an empty
+box sent at once and was read, a draft took the words and sent nothing, the box's microphone held wrote them in, a
+quick click said "Hold to speak".

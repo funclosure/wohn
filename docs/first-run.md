@@ -63,9 +63,9 @@ blinking when it needs you.
 - Start new ones by asking the room's agent ("start a session in ~/code/my-app to fix the tests"), or with
   `wohn new <name> [folder]`.
 - To speak instead of typing, give the room your own ElevenLabs key's file: `wohn setup voice <file>`
-  (`docs/62-speaking-to-the-room.md`). The key stays on the server. With it, Talk listens: tap it on a phone, or hold
-  Space in the room on a Mac, and what you say is sent when you end, its reply read aloud. A microphone in each
-  message box writes your words in for you to send. Listen on a reply reads it aloud (`wohn setup reader <voice>`
+  (`docs/62-speaking-to-the-room.md`). The key stays on the server. With it, hold Talk on a phone, or right ⌥
+  anywhere on a Mac, and what you say is sent when you let go, its reply read aloud (with a draft in the box, your
+  words join it instead). A microphone in each message box writes your words in for you to send. Listen on a reply reads it aloud (`wohn setup reader <voice>`
   picks who reads).
 
 Codex and Pi work too, once their CLIs are installed and signed in: `wohn new <name> [folder] --agent codex`. You can

@@ -12,7 +12,7 @@ import { SAY_MAX, tooLong } from "../../say.ts";
 import { VIDEO_TYPES, MAX_VIDEO, MAX_VIDEO_WORDS, newVid, forget, onVid, anyGoing, videoLine, videoThumb, type Vid } from "./videos.ts";
 import { Drafts, type Draft } from "./drafts.ts";
 import { anyOut, allOuts, keyNow } from "./outbox.ts";
-import { micButton } from "../speech.ts";
+import { micButton, speakBoxes, canSpeak, onSpeech } from "../speech.ts";
 import { insertWords } from "../../speech-model.ts";
 let boxN = 0;
 
@@ -138,11 +138,15 @@ export class Composer {
   private askEl = el("div", "c-asking");
   private mentions: TextMentions;
   private readdEl = el("div", "c-readd");
+  // (where the room can hear, on a keyboard: FUN-339)
+  private speakHint = (() => { const h = el("span", "keys-only c-speak-hint", "hold right ⌥ to speak · "); const p = () => { h.hidden = !canSpeak(); }; onSpeech(p); p(); return h; })();
   private promptEl = el("div", "c-readd");
   onSend: (text: string, pics: Pic[], skip?: boolean) => void = () => {};
   /** sent while a video is still going up: it waits in the conversation (outbox.ts) */
   onPost: (text: string, pics: Pic[], vids: Vid[], skip: boolean) => void = () => {};
   onAnswerIt: () => void = () => {};
+  /** words spoken with right ⌥ into this box while it's empty: sent at once, as voice mode (chat.ts); by default, in */
+  onSpeak: (w: string) => void = (w) => this.putWords(w);
   onEscape: () => void = () => {};
 
   constructor() {
@@ -156,7 +160,12 @@ export class Composer {
     this.input.rows = 1;
     this.input.spellcheck = true;
     // (a microphone beside the picture: its words go into the box where the caret is, and wait for Send: FUN-332)
-    this.mic = micButton({ key: `box${++boxN}`, mode: "write", words: (w) => this.putWords(w) }, "c-mic ib");
+    const micKey = `box${++boxN}`;
+    this.mic = micButton({ key: micKey, mode: "write", words: (w) => this.putWords(w) }, "c-mic ib");
+    // (right ⌥ held speaks here too: empty, sent at once; with a draft (words, a picture, a video) or while it can't take
+    // a line, the words join it and wait for Send: FUN-339)
+    const drafted = () => !!this.blocked || !!this.input.value.trim() || this.pics.length > 0 || this.vids.length > 0;
+    speakBoxes.add({ el: this.el, key: micKey, hasDraft: drafted, write: (w) => this.putWords(w), send: (w) => this.onSpeak(w) });
     row.append(add, this.mic, this.input, this.sendB);
     this.askEl.hidden = true;
     const answerB = el("button", "c-ask-b", "Answer it"), skipB = el("button", "c-ask-b skip", "Skip the question and send");
@@ -216,7 +225,7 @@ export class Composer {
     this.input.placeholder = this.blocked ?? (this.asking ? "It's asking you something above: answer it there, or type here" : placeholder);
     // (its keys, a part of its own: a touch screen with no keyboard leaves them out, FUN-320)
     const keys = "Enter to send · Shift+Enter for a new line · ";
-    if (hint.startsWith(keys)) this.hintEl.replaceChildren(el("span", "keys-only", keys), hint.slice(keys.length)); else this.hintEl.textContent = hint;
+    if (hint.startsWith(keys)) this.hintEl.replaceChildren(el("span", "keys-only", keys), this.speakHint, hint.slice(keys.length)); else this.hintEl.textContent = hint;
     this.refresh();
   }
   /** While a session can't take a line (it waits on a question), say why and hold the line. */
@@ -299,7 +308,7 @@ export class Composer {
   }
   private saveDraft() { this.d.text = this.input.value; }
   /** words heard: in at the caret, as if typed (its draft kept, the box grown, Send ready); never sent by themselves */
-  private putWords(w: string) {
+  putWords(w: string) {
     if (this.blocked) { this.d.text = insertWords(this.d.text, null, null, w).value; this.input.value = this.d.text; this.refresh(); return; }
     const r = insertWords(this.input.value, this.input.selectionStart, this.input.selectionEnd, w);
     this.input.value = r.value;

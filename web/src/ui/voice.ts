@@ -11,12 +11,15 @@
 // listens. The pill says you're in voice mode, and its × leaves it. "Read replies aloud" in your menu turns the reading
 // off. The session is told a message was spoken (the server's note), so it starts with a short, plain answer.
 import { $, el, sessionOf } from "./common.ts";
-import { canSpeak, speech, speaking, onSpeech, pressSpeak, cancelSpeak, micSvg, refreshSpeech, type Speaker } from "./speech.ts";
+import { canSpeak, speech, speaking, onSpeech, pressSpeak, tapSpeak, cancelSpeak, micSvg, refreshSpeech, speakBoxes, speakAlt, type Speaker } from "./speech.ts";
 import { readAloud, stopListening, voiceReading, onReading, unlockPlayer } from "./listen.ts";
 import { speakClock } from "../speech-model.ts";
 
-/** what talk.ts does for voice mode: send words spoken to whom Talk is turned to; open the line to type */
-export const voiceHooks = { say: (_w: string) => {}, type: () => {} };
+/** what talk.ts does for voice mode: send words spoken to whom Talk is turned to; open the line to type; whether your
+ *  line holds a draft, and putting words into it */
+export const voiceHooks = { say: (_w: string) => {}, type: () => {}, draft: () => false, write: (_w: string) => {},
+  /** a spoken message went to `key` from somewhere else (a window's box): its turn followed from `from`, its reply read */
+  follow: (_key: string, _from: number) => {} };
 
 // ---------- reading replies aloud: on unless turned off (your menu) ----------
 const READ = "wohn.readAloud";
@@ -76,8 +79,9 @@ function pump() {
 }
 onReading(() => paint());
 
-// ---------- Talk: the pill's microphone, and Space held on a Mac ----------
-const talker: Speaker = { key: "talk", mode: "send", words: (w) => voiceHooks.say(w) };
+// ---------- Talk: the pill's microphone, and Space or right ⌥ held on a Mac ----------
+// (a draft in your line: the words join it and wait for Send, so a half-written message never goes by itself: FUN-339)
+const talker: Speaker = { key: "talk", mode: "send", words: (w) => (voiceHooks.draft() ? voiceHooks.write(w) : voiceHooks.say(w)) };
 const touchOnly = () => document.documentElement.classList.contains("touch-only");
 
 const hint = $("#keyHint");
@@ -88,13 +92,14 @@ const xB = el("button", "kh vt-x"); xB.type = "button"; xB.innerHTML = '<svg vie
 const kbB = el("button", "kh vt-kb"); kbB.type = "button"; kbB.title = "Type instead"; kbB.setAttribute("aria-label", "Type instead");
 kbB.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5.5" width="15" height="9.5" rx="2"/><path d="M5.5 8.5h.01M8.5 8.5h.01M11.5 8.5h.01M14.5 8.5h.01M6.5 12h7"/></svg>';
 
-mic.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; e.preventDefault(); pressSpeak(talker, "pointer"); });
-// (iOS plays sound only from a tap, and the reply comes long after it: the tap unlocks the player for it: FUN-333)
+mic.addEventListener("pointerdown", (e) => { if (e.button !== 0) return; e.preventDefault(); pressSpeak(talker, { on: mic }); });
+// (iOS plays sound only from a tap, and the reply comes long after it: letting go unlocks the player for it: FUN-333)
 mic.addEventListener("pointerup", () => unlockPlayer());
 mic.addEventListener("contextmenu", (e) => e.preventDefault());
-mic.addEventListener("click", (e) => { if (e.detail === 0) { unlockPlayer(); pressSpeak(talker, "pointer"); } });
+// (a keyboard's click, or VoiceOver's, which can't hold: it starts, the next one sends)
+mic.addEventListener("click", (e) => { if (e.detail === 0) { unlockPlayer(); tapSpeak(talker); } });
 kbB.onclick = () => voiceHooks.type();
-xB.onclick = () => { if (speaking() && speech().owner?.mode === "send") cancelSpeak(); else leaveVoice(); };
+xB.onclick = () => { if (speaking() && speech().owner === talker) cancelSpeak(); else leaveVoice(); };
 stateEl.onclick = () => {
   if (voiceReading()) { stopListening(); return; }
   if (rest) { const r = rest; rest = null; readingKey = r.key; readAloud(r.text, "rest", (how, more) => { readingKey = null; rest = how === "ended" && more ? r : null; paint(); }); paint(); }
@@ -108,15 +113,31 @@ export function voiceKey(e: KeyboardEvent): boolean {
   e.preventDefault();
   if (e.repeat) return true;
   unlockPlayer();
-  pressSpeak(talker, "key");
+  pressSpeak(talker, { code: "Space" });
   return true;
+}
+// Right ⌥ held, anywhere: it types nothing by itself, so it works while writing. In a window, to its session through its
+// message box; in the room, to whom Talk is turned to.
+addEventListener("keydown", (e) => {
+  if (!speakAlt(e) || e.metaKey || e.ctrlKey || e.shiftKey || e.isComposing) return;
+  e.preventDefault();
+  if (e.repeat || speaking()) return;
+  unlockPlayer();
+  pressSpeak(boxSpeaker() ?? talker, { code: "AltRight" });
+}, true);
+/** the message box right ⌥ speaks into: the one being typed in, else the open window's */
+function boxSpeaker(): Speaker | null {
+  const a = document.activeElement, all = [...speakBoxes].filter((b) => b.el.isConnected && b.el.offsetParent !== null);
+  const box = all.find((b) => a && b.el.contains(a)) ?? all.find((b) => b.el.closest("#win.open"));
+  if (!box) return null;
+  return { key: box.key, mode: box.hasDraft() ? "write" : "send", words: (w) => (box.hasDraft() ? box.write(w) : box.send(w)) };
 }
 
 function paint() {
   if (!mic.isConnected) hint.prepend(mic, stateEl, xB, kbB);   // (the pill's own buttons are drawn in menu.ts, which may come after)
   const can = canSpeak();
   hint.classList.toggle("can-speak", can);
-  const s = speech(), mine = s.owner?.mode === "send" && speaking();
+  const s = speech(), mine = s.owner === talker && speaking();
   const ph = mine ? s.phase : "idle";
   const listening = ph === "holding" || ph === "latched";
   mic.hidden = !can || !touchOnly();
@@ -125,18 +146,19 @@ function paint() {
   mic.dataset.phase = ph;
   micClock.textContent = listening && s.startedAt ? speakClock(performance.now() - s.startedAt) : "";
   (mic.querySelector(".vt-label") as HTMLElement).textContent = ph === "hearing" ? "Writing…" : listening ? "" : "Talk";
-  const mtitle = listening ? (ph === "holding" ? "Listening: let go to send" : "Listening: tap to send") : ph === "hearing" ? "Writing it down…" : "Talk: tap to speak, tap again to send · or hold it";
+  const toLine = voiceHooks.draft(), letGo = toLine ? "let go to add it to your line" : "let go to send";
+  const mtitle = listening ? (ph === "holding" ? `Listening: ${letGo}` : "Listening: press again to send") : ph === "hearing" ? "Writing it down…" : "Talk: hold to speak, let go to send";
   if (mic.title !== mtitle) { mic.title = mtitle; mic.setAttribute("aria-label", mtitle); }
   // (what's going on, beside it: listening, writing it down, answering, reading; or that you're in voice mode)
   const reading = voiceReading();
   // (a phone: short, so the pill keeps clear of the buttons in the corners; the microphone itself shows the time)
   const t = touchOnly();
   let say = "";
-  if (mine) say = t ? "" : ph === "hearing" ? "Writing it down…" : `Listening ${micClock.textContent} · ${ph === "holding" ? "let go to send" : "Space to send"}`;
+  if (mine) say = t ? "" : ph === "hearing" ? "Writing it down…" : `Listening ${micClock.textContent} · ${ph === "holding" ? letGo : "press again to send"}`;
   else if (on && reading) say = reading === "loading" ? (t ? "Getting it…" : `Getting ${name(readingKey ?? "")}'s reply…`) : t ? "Reading" : "Reading · click to stop";
   else if (on && rest) say = "Go on ›";
   else if (on && answering.size) say = t ? "Answering…" : `${name([...answering][0])} is answering…`;
-  else if (on) say = t ? "Voice" : "Voice · hold Space to speak";
+  else if (on) say = t ? "Voice" : "Voice · hold right ⌥ to speak";
   const stitle = reading ? "Stop the reading" : rest ? "Read the rest of the reply" : on ? "Voice mode: what you say with Talk is sent when you end, and the reply is read aloud" : "";
   if (stateEl.title !== stitle) stateEl.title = stitle;
   stateEl.hidden = !say;

@@ -133,6 +133,9 @@ function saySpoken(w: string) {
 }
 voiceHooks.say = saySpoken;
 voiceHooks.type = () => { if (!talking) openSay(); };
+voiceHooks.draft = () => talking && (longOpen() ? longText.value : typed()).trim().length > 0;
+voiceHooks.write = putInLine;
+voiceHooks.follow = (key, from) => { spokenTo.add(key); follow(key, from); };
 
 // ---------- whom you talk to ----------
 export let talking = false;                             // the tag is open to type in, or the longer card is

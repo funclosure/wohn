@@ -1,4 +1,4 @@
-// Speaking to the room (FUN-332, FUN-333): how a recording moves along (a hold, a tap, ×, the time limit), where heard
+// Speaking to the room (FUN-332, FUN-333, FUN-339): how a recording moves along (a hold, a keyboard's click, ×, the time limit), where heard
 // words go among typed ones, the first part of a reply voice mode reads by itself, and the room's note on a spoken message.
 import { test, expect } from "bun:test";
 import { speakStep, insertWords, speakClock, pickAudioType, HOLD_MS, type Phase } from "../web/src/speech-model.ts";
@@ -15,9 +15,12 @@ test("held: it starts on the press and ends, to be heard, when let go", () => {
   expect(run([["press", 0], ["release", HOLD_MS + 500]])).toEqual({ phase: "hearing", acts: ["start", "stop"] });
   expect(run([["press", 0], ["release", 2000], ["heard", 3000]]).phase).toBe("idle");
 });
-test("a quick tap leaves it on; the next press ends it", () => {
-  expect(run([["press", 0], ["release", 100]])).toEqual({ phase: "latched", acts: ["start"] });
-  expect(run([["press", 0], ["release", 100], ["press", 4000]])).toEqual({ phase: "hearing", acts: ["start", "stop"] });
+test("a quick press was no hold: dropped, and it says so; a keyboard's click (no hold) starts it, the next ends it", () => {
+  expect(run([["press", 0], ["release", 100]])).toEqual({ phase: "idle", acts: ["start", "discard"] });
+  expect(speakStep({ phase: "holding", since: 0 }, "release", 100).short).toBe(true);
+  expect(speakStep({ phase: "holding", since: 0 }, "release", HOLD_MS + 1).short).toBeUndefined();
+  expect(run([["press", 0], ["release", 100], ["press", 4000], ["release", 6000]])).toEqual({ phase: "hearing", acts: ["start", "discard", "start", "stop"] });
+  expect(run([["tap", 0], ["tap", 4000]])).toEqual({ phase: "hearing", acts: ["start", "stop"] });
 });
 test("× drops it, listening or while the words are on their way; the time limit ends it", () => {
   expect(run([["press", 0], ["cancel", 900]])).toEqual({ phase: "idle", acts: ["start", "discard"] });

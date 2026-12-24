@@ -179,10 +179,11 @@ const KEY_GROUPS: [string, KeyRow[]][] = [
     [["Tab"], "open its window"],
     [["⇧↵"], "a longer message"],
     [["Esc"], "step back", "out of typing, then back to Claude, then what's open"],
-    [["Space"], "hold: speak, sent when you let go", "voice mode, where the room can hear · the reply is read aloud"],
+    [["right ⌥"], "hold: speak, sent when you let go", "anywhere, in a window's box too · with a draft there, your words join it and wait · the reply is read aloud · where the room can hear"],
+    [["Space"], "hold, in the room: the same"],
   ]],
   ["Sessions", [
-    [["⌥"], "hold: more about everything"],
+    [["⌥"], "hold: more about everything", "the left one, where right ⌥ speaks"],
     [["⌥1–9"], "open a block", "hold ⌥: each block shows its number"],
     [["⌘K"], "find any session, or a ticket on the board", "tap the tray for just the tray · ⇧↵ to the desk · ⌘↵ a ticket in its tracker"],
     [["F"], "the chat, full screen"],

@@ -8,7 +8,7 @@
 // One Chat is shared by the session's window and its full-screen view, so going full screen keeps your place.
 import { splitRefs, withChips } from "../mention.ts";
 import { api, paneName, typedIn, messaged, type Status, type Dialog, type Topic } from "../../api.ts";
-import { el, sessionOf, state } from "../common.ts";
+import { el, sessionOf, state, toast } from "../common.ts";
 import { said, type Item, type Who, type QueueOp, type Pending } from "./data.ts";
 import { markdown } from "./md.ts";
 import { Composer, putBack, type Pic } from "./composer.ts";
@@ -22,6 +22,7 @@ import { shownCard } from "../shown-card.ts";
 import { videoLines, videoBox, videoThumb, vidsOf, leftOf } from "./videos.ts";
 import "./chat.css";
 import { listenBtn } from "../listen.ts";
+import { voiceHooks, voiceSent, voiceReply } from "../voice.ts";
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -148,6 +149,7 @@ export class Chat {
     this.el.append(this.scroller, foot);
     this.scroller.addEventListener("scroll", () => this.onScroll(), { passive: true });
     this.composer.onSend = (t, p, skip) => this.send(t, p, skip);
+    this.composer.onSpeak = (w) => this.speakTo(w);
     this.composer.onPost = (text, pics, vids, skip) => {
       if (!this.key) return;
       post({ key: this.key, text, pics, vids, skip, about: this.about?.id });
@@ -455,7 +457,21 @@ export class Chat {
   }
 
   // ---------- sending ----------
-  private async send(text: string, pics: Pic[], skip = false) {
+  /** words spoken with right ⌥ while the box is empty (FUN-339): sent at once, as voice mode, and the reply that ends
+   *  its turn read aloud (followed by talk.ts, so it's read even once the window is closed). Never into a question or a
+   *  permission that waits: then they're put in the box, unsent, and a line says why */
+  private speakTo(w: string) {
+    const key = this.key, s = sessionOf(key);
+    if (!key || !s) { this.composer.putWords(w); return; }
+    if (s.status === "waiting" || this.status === "waiting") {
+      this.composer.putWords(w);
+      toast(`${s.name} is waiting for an answer first: your words are in the box, unsent`);
+      return;
+    }
+    voiceSent(key);
+    void this.send(w, [], false, true);
+  }
+  private async send(text: string, pics: Pic[], skip = false, spoken = false) {
     const key = this.key, s = sessionOf(key);
     if (!key || !s) return;
     const it: Sending = { text, pics, state: "sending", el: el("div"), at: Date.now() };
@@ -464,12 +480,14 @@ export class Chat {
     this.sendingEl.append(it.el);
     this.toBottom(true);
     try {
-      const r = await api.say(key, text, pics.map((p) => ({ type: p.type, data: p.data })), skip, this.about?.id);
+      const r = await api.say(key, text, pics.map((p) => ({ type: p.type, data: p.data })), skip, this.about?.id, spoken);
       it.state = "sent";
+      if (spoken) voiceHooks.follow(key, r.from);
       if (r.held) { it.held = r.held; this.heldSig = "-"; }   // (its failure can come before this answer: drawn again below)
       this.turnAt = Date.now();
     } catch (e) {
       it.state = "failed"; it.why = (e as Error).message;
+      if (spoken) voiceReply(key, "");
     }
     if (it.el.isConnected) this.drawSending(it);
     if (it.held) this.drawHeld();

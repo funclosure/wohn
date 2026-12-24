@@ -35,6 +35,7 @@ import { stepSight, afterRender } from "./sight.ts";
 import { $, chips, state, toast, typingInField } from "./ui/common.ts";
 import { openSession, closeWindow, refreshWindow, windowOpen } from "./ui/window.ts";
 import { voiceKey, refreshVoice } from "./ui/voice.ts";
+import { speakAlt } from "./ui/speech.ts";
 import { talking, openSay, endSay, escTalk, setTarget, aimAt, refreshTalk, dropPictures, dragOverPictures, mineOver, openFullChat } from "./ui/talk.ts";
 import { renderAsks } from "./ui/asks.ts";
 import { renderShown } from "./ui/shown.ts";
@@ -425,7 +426,7 @@ addEventListener("drop", async (e) => {
 const isKey = (e: KeyboardEvent, key: string, code: string) => e.key === key || e.key === key.toUpperCase() || e.code === code;
 // the room's keys, the person's own where they've set them (room.json's setup.keys: FUN-212)
 const own = (e: KeyboardEvent, a: KeyAction) => { const k = keyFor(state.room?.setup as Setup | undefined, a); return isKey(e, k, `Key${k.toUpperCase()}`); };
-addEventListener("keyup", (e) => { if (e.key === "Alt") showNumbers(false); });
+addEventListener("keyup", (e) => { if (e.key === "Alt" && !speakAlt(e)) showNumbers(false); });
 addEventListener("keydown", (e) => {
   if (snapOpen()) { snapKey(e); return; }                              // (a snap being marked keeps the keys: ui/snap.ts)
   // zen (FUN-183): ⌘. anywhere but while you type; Z as well, in case the browser keeps ⌘.
@@ -435,7 +436,7 @@ addEventListener("keydown", (e) => {
   if (typingInField()) return;
   // (Space held in the room: Talk in voice mode, where the room can hear: FUN-332)
   if (e.code === "Space" && voiceKey(e)) return;
-  if (e.key === "Alt") { if (!e.repeat && !e.metaKey && !e.ctrlKey) showNumbers(true); return; }
+  if (e.key === "Alt") { if (!e.repeat && !e.metaKey && !e.ctrlKey && !speakAlt(e)) showNumbers(true); return; }   // (right ⌥ held speaks: FUN-339)
   if (e.altKey && !e.metaKey && !e.ctrlKey && /^Digit[1-9]$/.test(e.code)) { e.preventDefault(); if (!numbersOn()) showNumbers(true); jumpTo(Number(e.code.slice(5))); return; }
   if (inkOpen()) { if (e.key === "Escape") closeInk(); return; }       // (the whiteboard up close keeps the keys: ui/ink.ts)
   if (!e.metaKey && !e.ctrlKey && !e.altKey && (e.key === "?" || (e.code === "Slash" && e.shiftKey))) { e.preventDefault(); toggleKeys(); return; }

@@ -236,6 +236,8 @@ html.touch-only #keyHint .kh { min-height: 44px; min-width: 88px; padding: 0 22p
    going on and × beside it, on a Mac too while it's on: FUN-332, FUN-333) */
 #keyHint .kh[hidden] { display: none; }
 #keyHint .vt-mic, #keyHint .vt-x, #keyHint .vt-kb, #keyHint .vt-state { align-items: center; }
+/* (held to speak: a long press selects nothing, opens no menu and doesn't scroll: FUN-339) */
+#keyHint .vt-mic, .speak-mic { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; touch-action: none; }
 #keyHint .kh svg { width: 17px; height: 17px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
 #keyHint .vt-x svg { width: 11px; height: 11px; stroke-width: 1.8; }
 #keyHint .vt-state { color: var(--w-ink); font-weight: 550; gap: 7px; white-space: nowrap; }
