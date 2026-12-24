@@ -31,3 +31,27 @@ or opened, as one on the desk always has.
 `test/tray-sleep.test.ts`: the rule on its own, then a scratch server over a stand-in `claude` and a made-up
 daemon.log: retired while arriving, left in the tray, on the desk, stopped by the person, asking something, a week
 old in the tray, and the first start's look back. Both server tests fail with the old line.
+
+## Woken from the tray, the window goes with it (FUN-316, 2026-12-24)
+
+The person opened a session from the tray while it slept. It woke in time, under a new key, but his window stayed on the old
+one: "(ended)" in the head, "Waking…" in the conversation and "This session has ended." in the message box, all at
+once.
+
+`carryOn()` (server/main.ts) notes that a woken session is the one it was (`was` on the new key, `movedTo` for the
+old) only for an ended session that was on the desk, had a doing line, waited at the tray's edge or was asking
+something. Since sleepers stay in the tray, one that only lay there had none of those, so nothing said the two were
+one. Now any session of the line that was asleep is linked too: listed as asleep, or retired by Claude Code and its
+line's newest that ended (which holds after a restart of the server as well). The page already followed `was`: the
+window, its conversation, the message box and the messages on their way (`keyNow`) go on in the woken one by
+themselves.
+
+Found on the way: the full-screen list had no group for a session asleep, so one in the tray that wasn't under
+another session wasn't listed at all, and couldn't be opened from there. It's listed where it lies now, on the desk or
+in the tray, with its grey dot.
+
+`test/wake-from-tray.test.ts` (on a scratch server: woken from the tray and from the desk, each new key names its old
+one; it failed before, for the tray's). In a scratch room, with a stand-in `claude` that takes 5 s to wake one, a
+sleeper in the tray opened from its address, from the full-screen list and from ⌘K: the name stays, "Waking…"
+shows, a message sent meanwhile is held for it, and the window goes on in the woken one with nothing pressed; never
+"ended".

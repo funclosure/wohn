@@ -350,8 +350,9 @@ function renderSide() {
     .filter((s) => !f || s.name.toLowerCase().includes(f) || s.cwd.toLowerCase().includes(f))
     .sort((a, b) => Number(b.main) - Number(a.main) || RANK[a.status] - RANK[b.status] || Number(!!b.place) - Number(!!a.place) || a.name.localeCompare(b.name));
   // (a session started by another goes under it, a step in, wherever that one is: FUN-229; the groups go by the first)
+  // (one asleep too, where it lies: it wasn't listed at all, so it couldn't be woken from here, FUN-316)
   const groupOf = (s: Session) => s.main ? "" : needsYou(s) ? "Needs you" : s.status === "busy" ? "Working"
-    : s.status === "idle" ? (s.place ? "On the desk" : "In the tray") : null;
+    : s.status === "idle" || s.status === "asleep" ? (s.place ? "On the desk" : "In the tray") : null;
   const chunks: Nested[][] = [];
   for (const n of nest(all, state.room?.sessions ?? [])) { if (n.depth === 0) chunks.push([n]); else chunks[chunks.length - 1]?.push(n); }
   const groups: [string, Nested[]][] = ["", "Needs you", "Working", "On the desk", "In the tray"]

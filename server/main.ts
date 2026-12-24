@@ -366,9 +366,15 @@ async function carryOn() {
   let changed = false;
   const live = sessions.filter((s) => s.kind !== "interactive");   // (the ones Wohn can wake: Claude Code's background ones, Codex on its app-server)
   // a session woken (by Wohn, or by hand): its block, place and doing line move to its new key
+  // (and one that was asleep, the tray's too, is linked to it: since sleepers stay in the tray, one that only lay there
+  // had none of a place, a doing line, an arrival or a question, so nothing said the two were one, and its window stayed
+  // on the old key, "(ended)": FUN-316. Asleep: listed so, or retired by Claude Code and its line's newest that ended)
+  const newestEnded = new Map<string, Ended>();
+  for (const e of ended) { if (e.state === "failed") continue; const n = newestEnded.get(lineOf(e)); if (!n || e.startedAt > n.startedAt) newestEnded.set(lineOf(e), e); }
+  const slept = (e: Ended) => sleep.has(e.key) || (r.has(e.id) && newestEnded.get(lineOf(e))?.key === e.key);
   for (const s of live) {
     const from = renamedFrom.get(lineOf(s));            // (renamed, FUN-218: the session it was, on another line)
-    const olds = ended.filter((e) => (lineOf(e) === lineOf(s) || e.key === from) && e.key !== s.key && (w.placed[e.key] || w.doing?.[e.key] || w.arrivals?.[e.key] || posedOf(e.key).length))
+    const olds = ended.filter((e) => (lineOf(e) === lineOf(s) || e.key === from) && e.key !== s.key && (w.placed[e.key] || w.doing?.[e.key] || w.arrivals?.[e.key] || posedOf(e.key).length || slept(e)))
       .sort((a, b) => b.startedAt - a.startedAt);
     for (const e of olds) {
       if (w.placed[e.key]) { if (!w.placed[s.key]) w.placed[s.key] = w.placed[e.key]; delete w.placed[e.key]; changed = true; }
