@@ -5,6 +5,9 @@ body.zen #asks, body.zen .bb-layer, body.zen .now-card, body.zen .dress-marks, b
   border: 0; border-radius: 999px; background: var(--w-card); box-shadow: var(--w-shadow-s); cursor: pointer;
   font: 550 12.5px/1 var(--w-ui); color: var(--w-lamp-ink); }
 .zen-mark[hidden] { display: none; }
+/* (on a phone, with nothing waiting: a quiet way back, FUN-335) */
+.zen-mark.quiet { font-weight: 500; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); background: color-mix(in srgb, var(--w-card) 70%, transparent); }
+@media (pointer: coarse) { .zen-mark { min-height: 44px; padding: 0 16px 0 14px; font-size: 13.5px; left: max(14px, env(safe-area-inset-left)); bottom: calc(14px + var(--foot, 0px)); } }
 .zen-mark i { width: 8px; height: 8px; border-radius: 50%; background: #ff6a10; box-shadow: 0 0 0 3px rgba(255, 106, 16, .22); animation: zen-blink 1.2s steps(1) infinite; }
 .zen-mark:hover { background: var(--w-lamp-soft); }
 @keyframes zen-blink { 0%, 54% { opacity: 1; } 55%, 100% { opacity: .25; } }

@@ -42,7 +42,7 @@ import { renderDress, stepDress, toggleDress, dressOpen, escDress } from "./ui/d
 import { pointAt } from "./ui/now.ts";
 import { syncSpike, liftSpike, dragSpike, dropSpike, spikeHeld, putSpikeBack } from "./scene/spike.ts";
 import { openSpikeCard, renderTopics, waitingOnYou } from "./ui/topics.ts";
-import { toggleZen, zenOn, renderZen, isZenKey } from "./ui/zen.ts";
+import { toggleZen, zenOn, renderZen, isZenKey, zenTap } from "./ui/zen.ts";
 import { stepHistory, shutHistory } from "./ui/history.ts";
 import { setBoard } from "./scene/kanban.ts";
 import { openBoard, closeBoard, boardOpen, renderBoard, openTracker } from "./ui/board.ts";
@@ -353,6 +353,7 @@ async function letGo() {
     const open = !doorOpen(); setDoor(open);
     api.room({ door: open ? "open" : "closed" }).catch((err) => { setDoor(!open); toast(`The door: ${(err as Error).message}`); });
   }
+  else if (d.touch) zenTap();                           // (a finger on nothing: out of Zen, a phone's only way: FUN-335)
 }
 /** a finger (or the mouse) let go: from a pinch to one finger, it looks round from where it is now (no jump, no tap) */
 function fingerUp(e: PointerEvent) {

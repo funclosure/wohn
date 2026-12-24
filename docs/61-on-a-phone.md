@@ -339,3 +339,13 @@ over its words. Now:
 - A Mac: as before.
 Checked through CDP at 402 × 812 (one row, 44 px; a tap shows one ×, a second tap on it takes the note off; a pinch to
 4×, then a line drawn), 812 × 402, and 1280 × 800.
+
+## Zen on a phone (FUN-335)
+
+Zen hid everything and said "⌘. or Esc to bring everything back"; a phone has neither key, and Zen is kept across
+reloads, so the only way out was the "n waiting for you" mark, there only when a session waited. On a touch screen now:
+a tap on an empty part of the room (one that opens nothing else) brings everything back, the line says "Zen. Tap the
+room to bring everything back", and the mark at the bottom left is always there while Zen is on: "Show all", quiet,
+when nothing waits, 44 px high. A Mac: as before (no mark unless something waits).
+Checked through CDP at 402 × 812, touch: in Zen after a reload, "Show all" shows; a tap on the room ends Zen; from the
+menu, the line; the mark ends it too. At 1280 × 800 as before.
