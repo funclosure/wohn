@@ -303,6 +303,11 @@ Seen by Wohn on the live room with 20 cards In Review: the row of names was sque
 the middle. It and the heading now keep their height (flex: none), and a column stops a swipe (scroll-snap-stop), so a
 quick flick goes one column. Checked with 37 scratch cards: the names whole; two swipes right from In Review went to
 In Progress, then Todo.
+Then, now and then, a swipe ended where it began (1 in 11, seen by Wohn): every room update made the columns again,
+which put the scroll back, and the column shown was only noted 80 ms after a swipe came to rest, so an update while a
+column was sliding in put the old one back. Now the columns are left as they are when the cards haven't changed, and
+when they have, the column shown is taken from the scroll before they're made again. Checked with an update posted as
+each of six swipes slid in: each went one column.
 
 ## The shelf upright (FUN-324)
 

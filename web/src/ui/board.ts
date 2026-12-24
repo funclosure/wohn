@@ -32,7 +32,7 @@ const cols = el("div", "b-cols");
 const tabs = el("div", "b-tabs");
 tabs.setAttribute("role", "tablist");
 const narrow = matchMedia("(max-width: 560px)");
-let shown = -1;
+let shown = -1, drawn = "";
 function showCol(i: number, smooth = true) {
   shown = i;
   const col = cols.children[i] as HTMLElement | undefined;
@@ -147,6 +147,12 @@ export function renderBoard() {
   go.hidden = !from.url;
   if (from.url) { go.href = from.url; go.textContent = `Open ${from.name} ↗`; go.title = `${from.url} (O)`; }
   const by = columns(b?.cards ?? []);
+  // (the columns as they are when the cards haven't changed, so a room update can't undo a swipe still sliding in;
+  // else the column shown is taken from where the scroll is before they're made again: FUN-323)
+  const sig = JSON.stringify(by.map((c) => c.map((x) => [x.id, x.title, x.status])));
+  if (sig === drawn && cols.children.length) { if (openId) { const c = b?.cards.find((x) => x.id === openId); showCard(c ?? null); } return; }
+  drawn = sig;
+  if (narrow.matches && cols.clientWidth && cols.children.length) shown = Math.round(cols.scrollLeft / cols.clientWidth);
   cols.replaceChildren(...COLUMNS.map((name, i) => {
     const col = el("div", "b-col");
     col.append(el("div", "b-col-h", `${name}${by[i].length ? ` · ${by[i].length}` : ""}`));
