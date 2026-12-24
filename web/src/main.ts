@@ -13,10 +13,10 @@ import { applySky, setDoor, setMotto, stepDoor, TOP, DZ, CZ, doorParts, lightDoo
 import { horizonAt, skyLight, DAY, EVENING } from "./scene/sun.ts";
 import { LISTED, cityById, cityForZone, fold, loadWorld, type City } from "./sky/cities.ts";
 import type { SkyMode, SkyPlace } from "./api.ts";
-import { pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, isArriving, arrFocus, sendingNotes, paintSendingNotes, type Block } from "./scene/blocks.ts";
+import { blocks, pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, isArriving, arrFocus, sendingNotes, paintSendingNotes, type Block } from "./scene/blocks.ts";
 import { onOut, allOuts, keyNow, noteFor } from "./ui/chat/outbox.ts";
 import { putItThere, leaveIt, renderArrivals } from "./ui/arrivals.ts";
-import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, pinchStart, pinchBy, pinchEnd, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
+import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, pinchStart, pinchBy, pinchEnd, view, viewLabels, blockers, setDeskBlocks, type ViewName } from "./scene/views.ts";
 import "./ui/nozoom.ts";
 import "./ui/keyboard.ts";
 import "./ui/touchonly.ts";
@@ -486,7 +486,7 @@ function frame(now: number) {
     document.querySelector('meta[name="theme-color"]')?.setAttribute("content", night ? "#1f1b17" : "#efe6d6");
   }
   document.body.classList.toggle("talking", talking);
-  stepDoor(dt); stepBlocks(dt); stepParts(); stepShelf(dt); stepMe(dt); stepKeyboard(dt); placeCamera(dt); pinCamera(); stepWhiteboard(dt);
+  stepDoor(dt); stepBlocks(dt); stepParts(); stepShelf(dt); stepMe(dt); stepKeyboard(dt); setDeskBlocks([...blocks.values()].map((b) => b.at.x)); placeCamera(dt); pinCamera(); stepWhiteboard(dt);
   // (nothing between the camera and you: your head, your chest, what the view looks at; FUN-173)
   headTop(seeHead); seeHead.y -= 0.17; seeChest.copy(seeHead).setY(seeHead.y - 0.32);
   stepOcclusion(dt, view === "second", [seeHead, seeChest, viewAim()]);

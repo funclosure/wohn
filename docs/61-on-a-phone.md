@@ -212,3 +212,22 @@ no way in but ⌘K; and a few buttons were still small.
 **Checked** through CDP at 402 × 812, touch: the menu's "Sessions and topics" 320 × 44, and it opens the list; a
 session's row and a topic's row each opened full screen on the conversation, nothing focused; the menu's rows 44 high;
 a window's picture button, the longer box's × and picture button, dressing's × 44 × 44; "To …" reached 10 px above it.
+
+## Held upright, the room fits the phone (FUN-327)
+
+At 402 × 812 the upright picture was mostly window and floor: the desk a narrow strip, your figure in its middle, blocks
+at its sides cut, a name running off the edge ("de prototype page brief").
+
+- **Upright, the second person frames the desk** (scene/views.ts, `upright()`): it looks at the middle of what stands
+  on it, from higher (looking down about 57°) and further back, a wider view (72° high, only ~40° across upright), at the
+  distance that fits the blocks furthest out (main.ts tells it where they stand), between 1.4 and 2.8 m. So all of them
+  are in the picture, and you're low in it. It eases over as the phone turns; on a wide screen nothing changes.
+- **Names, upright,** stay whole inside the screen, 6 px from its edges; the ones waiting on you, then the ones at work,
+  are placed first, so when there's no room for all, they keep their names (blocks.ts `placeTags`).
+- With it, from FUN-326: on a touch screen the list's search takes the caret only when it's tapped, not as the list
+  opens (the keyboard would come up over half of it).
+
+**Checked** through CDP at 402 × 812 and 812 × 402, touch: upright, every block of the scratch desk in the picture, your
+head at the desk's near edge instead of in its middle, every name inside the screen; turned, the wide view as before.
+The list opened from the menu by touch: no caret; its search tapped: the caret there. (A block at the very edge of the
+desk couldn't be set in the scratch room, which keeps blocks to its rows.)

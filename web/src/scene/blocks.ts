@@ -637,7 +637,11 @@ export function placeTags() {
   // (the tray's own tag stands aside while something waits at its edge: it would sit on the new one)
   if (arriving) trayTag.style.display = "none";
   else { v3.set(TRAY.x, TOP + 0.06, TRAY.z); const s = spotOf(trayTag, v3); if (s) spots.push(s); }
-  spots.sort((a, c) => a.z - c.z);                         // (nearest first)
+  // (nearest first; held upright, the ones waiting on you, then the ones at work, keep their names first when there's
+  // no room for all: FUN-327)
+  const upright = innerWidth < innerHeight;
+  const rank = (a: Spot & { b?: Block }) => !upright || !a.b ? 2 : a.b.s.status === "waiting" ? 0 : a.b.s.status === "busy" ? 1 : 2;
+  spots.sort((a, c) => rank(a) - rank(c) || a.z - c.z);
   // your own tag (and what's around it), while you type in it, is there first
   const placed: Spot[] = [];
   for (const sel of ["#say.open", ".t-me.on .t-open", ".t-me.on .t-pic", ".t-me.on .t-long", ".t-me.on .t-above"]) {
@@ -651,9 +655,12 @@ export function placeTags() {
     a.el.style.left = a.x + "px"; a.el.style.top = a.y + "px";
     a.el.style.zIndex = String(whole && a.b && tagFocus.block === a.b ? 999 : 500 - i);
     a.w = a.el.offsetWidth; a.h = a.el.offsetHeight;
+    // (upright, a name stays whole inside the screen: one at the edge ran off it, "de prototype page brief": FUN-327)
+    const inside = () => { if (upright) { a.x = Math.min(Math.max(a.x, a.w / 2 + 6), innerWidth - a.w / 2 - 6); a.el.style.left = a.x + "px"; } };
+    inside();
     if (whole || !placed.some((c) => meets(a, c))) { placed.push(a); return; }
     if (a.b) {                                             // (the farther one: its icon only)
-      a.el.classList.add("chip"); a.w = a.el.offsetWidth; a.h = a.el.offsetHeight;
+      a.el.classList.add("chip"); a.w = a.el.offsetWidth; a.h = a.el.offsetHeight; inside();
       if (!placed.some((c) => meets(a, c))) { placed.push(a); return; }
     }
     a.el.style.display = "none";

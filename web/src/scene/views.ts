@@ -3,7 +3,7 @@
 // (yaw − dx·0.006, pitch + dy·0.003); past the tilt's ends the view gives a little and springs back; no coasting.
 import * as THREE from "three";
 import { camera } from "./kit.ts";
-import { SEAT, CZ, ROOM } from "./room.ts";
+import { SEAT, CZ, ROOM, TOP, DZ } from "./room.ts";
 import { EYE, showMe, headTop, onSeat } from "./me.ts";
 import { SIT_AT, LIE_AT } from "./sofa.ts";
 
@@ -141,16 +141,41 @@ export function pinchEnd() {
   if (!C.on && view === "second") setZoom(clamp(S.zoomRaw, ZOOM_MIN, ZOOM_MAX));
 }
 
+// ---------- held upright (FUN-327) ----------
+// A screen taller than wide sees a narrow slice of what a wide one sees: at the desk's own framing a phone showed mostly
+// window and floor, the desk a strip, blocks at its sides cut and you in its middle. Upright, the second person frames
+// the desk instead: it looks at the middle of what's on it, from higher and further back, a wider view (only ~42°
+// across, upright), at the distance that fits the blocks furthest out, so all of them are in the picture and you're low
+// in it. It eases over as the phone turns.
+let deskXs: number[] = [], atDesk = true, up = 0;
+const _t = new THREE.Vector3();
+/** where the blocks on the desk stand, across it (x), for the upright framing */
+export function setDeskBlocks(xs: number[]) { deskXs = xs; }
+onSeat((s) => { atDesk = s === "desk"; });
+const UP = { target: new THREE.Vector3(), fov: 72, el: 1.0 };
+function upright(): { target: THREE.Vector3; dist: number; fov: number; el: number } {
+  const lo = Math.min(-0.35, ...deskXs) - 0.16, hi = Math.max(0.35, ...deskXs) + 0.16;
+  const half = (hi - lo) / 2, across = Math.tan(THREE.MathUtils.degToRad(UP.fov) / 2) * Math.max(0.3, camera.aspect);
+  UP.target.set((lo + hi) / 2 * 0.6, TOP + 0.08, DZ + 0.12);
+  return { target: UP.target, dist: Math.min(2.8, Math.max(1.4, half / across + 0.2)), fov: UP.fov, el: UP.el };
+}
+
 // (for screenshots: ?cam=x,y,z,tx,ty,tz holds the camera there, looking at that)
 const fixed = (() => { const v = new URLSearchParams(location.search).get("cam")?.split(",").map(Number); return v?.length === 6 && v.every(Number.isFinite) ? v : null; })();
 export function placeCamera(dt: number) {
   if (fixed) { camera.position.set(fixed[0], fixed[1], fixed[2]); camera.fov = 40; camera.updateProjectionMatrix(); camera.lookAt(fixed[3], fixed[4], fixed[5]); look.set(fixed[3], fixed[4], fixed[5]); return; }
   const V = VIEWS[view], k = Math.min(1, dt * 4);
-  tgt.lerp(V.target, k); dist += (V.dist - dist) * k; fov += (V.fov - fov) * k;
+  // (upright at the desk, the desk's framing, eased in as the phone turns: FUN-327)
+  up += ((view === "second" && atDesk && camera.aspect < 0.9 ? 1 : 0) - up) * Math.min(1, dt * 3);
+  const U = up > 0.001 ? upright() : null;
+  if (U) {
+    tgt.lerp(_t.copy(V.target).lerp(U.target, up), k);
+    dist += (V.dist + (U.dist - V.dist) * up - dist) * k; fov += (V.fov + (U.fov - V.fov) * up - fov) * k;
+  } else { tgt.lerp(V.target, k); dist += (V.dist - dist) * k; fov += (V.fov - fov) * k; }
   [S.yaw, S.yawV] = spring(S.yaw, S.yawV, S.yawT, dt, 110);
   [S.pitch, S.pitchV] = spring(S.pitch, S.pitchV, S.pitchT, dt, 110);
   [S.zoom, S.zoomV] = spring(S.zoom, S.zoomV, S.zoomT, dt, 170);
-  let el = clamp(V.el + S.pitch, -1.45, 1.45), yaw = S.yaw;
+  let el = clamp((U ? V.el + (U.el - V.el) * up : V.el) + S.pitch, -1.45, 1.45), yaw = S.yaw;
   let d = dist * (view === "second" ? S.zoom : 1);
   // facing you: blended in by angle, distance and aim, so the way round goes about you, not through you
   M.k = clamp(M.k + (M.on ? dt : -dt) * 1.4, 0, 1);

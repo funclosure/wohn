@@ -95,7 +95,7 @@ export function toggleJump(open = !jumpOpen(), to: "tray" | null = null) {
   }
   pal.hidden = false; pal.classList.remove("dragging");
   setScope(to); input.value = ""; sel = 0; draw(); void fetchClosed();
-  requestAnimationFrame(() => input.focus());
+  requestAnimationFrame(() => focusQ());
 }
 /** the room changed: its list */
 export function renderJump() {
@@ -135,6 +135,9 @@ function topicScore(t: Topic, q: string) {
   const a = t.title.toLowerCase(), all = `${a} ${t.project.toLowerCase()} ${(t.session ?? "").toLowerCase()}`;
   return a.startsWith(q) ? 4 : a.includes(q) ? 3 : all.includes(q) ? 2 : 0;
 }
+// (on a touch screen the search gets the caret only when it's tapped: as the list opens it would bring the keyboard up
+// over half of it, FUN-326)
+function focusQ() { if (!matchMedia("(pointer: coarse)").matches) input.focus(); }
 // (on a touch screen a row's own buttons are behind one "…": the row itself opens, its name gets the width, and Close,
 // which ends a topic, isn't a finger's width from Talk: FUN-326)
 const coarse = () => matchMedia("(pointer: coarse)").matches;
@@ -152,7 +155,7 @@ function topicRowEl(t: Topic, i: number) {
   words.append(el("b", "", t.title), el("span", "jump-cwd", [t.project, t.next].filter(Boolean).join(" · ")));
   const talk = el("button", "jump-up", "Talk"); talk.type = "button"; talk.title = "Aim your talk bar at it";
   talk.onclick = (e) => { e.stopPropagation(); toggleJump(false); topicHooks.aim(t); };
-  const close = closeTopicB(t, "jump-up jump-close", "Close", () => input.focus());
+  const close = closeTopicB(t, "jump-up jump-close", "Close", () => focusQ());
   r.append(projIcon(projectOfTopic(t), "pj-ic jump-ic"), words, whoChip(t));
   withActs(r, [talk, close]);
   r.onmouseenter = () => { if (sel !== i) { sel = i; mark(); } };
@@ -171,7 +174,7 @@ function closedRowEl(t: Topic, i: number) {
   r.onclick = () => void reopen(t);
   return r;
 }
-async function reopen(t: Topic) { await setTopicState(t, "open"); await fetchClosed(); input.focus(); }
+async function reopen(t: Topic) { await setTopicState(t, "open"); await fetchClosed(); focusQ(); }
 function goTopic(t: Topic) {
   toggleJump(false);
   const s = sessionOfTopic(t);
@@ -212,7 +215,7 @@ function draw() {
       const m = el("div", "jump-row jump-more kid" + (i === sel ? " on" : ""), `${it.more} more`); m.style.setProperty("--d", String(it.depth));
       m.setAttribute("role", "option");
       m.onmouseenter = () => { if (sel !== i) { sel = i; mark(); } };
-      m.onclick = () => { unfold(it.of); draw(); input.focus(); };
+      m.onclick = () => { unfold(it.of); draw(); focusQ(); };
       return m;
     }
     const s = it.s!, depth = (it as SItem).depth ?? 0;
