@@ -143,6 +143,32 @@ pane for an interactive one.
 - No way to stop a working session.
 - Questions can't be answered from Wohn.
 
+### A long line can't freeze the page (FUN-307, 2026-12-24)
+
+Found in a code review: the pattern for a heading, `/^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/`, took time growing with the
+cube of a line's length on "# a", a long run of spaces and a word: 1,000 spaces 0.2 s, 2,000 1.4 s, 4,000 9.5 s,
+8,000 over a minute. The page was frozen meanwhile, and again on every reload, since the message was still there; the
+server's pages of a shown file use the same renderer.
+
+A heading's opening marks are still a pattern; its end (spaces, closing marks, spaces) is trimmed in plain code. The
+same headings come out (checked against the old pattern on every line of up to 9 characters of spaces, tabs, `#` and
+letters: 2.4 million, none differ).
+
+Timing every shape in `md.ts` at 100,000 characters found more of the kind, slower than the line's length though not
+by its cube, each fixed too:
+
+- A fence ("```", spaces, a "`") and a table's separator line ("- ", spaces, a word, in the short version of a
+  message): 4 s each. Both are plain code now, with the same answers on 18.8 million short lines.
+- Links and pictures ("[" or "[a](" many times): 2 to 4 s. A label or an address no longer runs over another bracket.
+- Bold, `__` and struck-through words never closed ("**a " many times): about 1 s. The words inside no longer run
+  over another pair of the same marks ("**a **b**" is "**a " and a bold "b", as CommonMark has it).
+- Quotes and lists nest 16 deep at most; deeper, their lines are words. 100,000 ">" on one line overflowed the stack
+  (the message didn't show at all), and 3,000 list items each indented one more took 18 s.
+
+Each of these now takes a few ms. Every doc here, the READMEs and the test fixtures (1,321 texts) render the same as
+before, in full, as a gist and inline. `test/long-lines.test.ts`: each shape at 100,000 characters, and that headings,
+fences, tables, bold, links and nesting read as before.
+
 ## Not verified by anyone
 
 - **A real GPU:** every check used SwiftShader, so frame rate is

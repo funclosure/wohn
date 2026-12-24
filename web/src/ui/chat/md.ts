@@ -19,34 +19,63 @@ function line(src: string, keep: string[]): string {
     .replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _t, code) => hold(`<code>${esc(code.replace(/^ (.*) $/, "$1"))}</code>`))
     .replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, (_, c) => hold(esc(c)))
     // pictures, as links; then links
-    .replace(/!\[([^\]]*)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, alt, url) => {
+    // (a label or an address doesn't run over another bracket: from each "[" of "[[[…" or "[a](" many times, one that
+    // could took time growing with the square of the line's length, FUN-307)
+    .replace(/!\[([^\][]*)\]\(([^)\s[\]]+)(?:\s+"[^"]*")?\)/g, (m, alt, url) => {
       const u = safeUrl(url);
       return u ? hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(alt || "picture")}</a>`) : m;
     })
-    .replace(/\[([^\]]+)\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g, (m, label, url) => {
+    .replace(/\[([^\][]+)\]\(([^)\s[\]]+)(?:\s+"[^"]*")?\)/g, (m, label, url) => {
       const u = safeUrl(url);
       return u ? hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${line(label, keep)}</a>`) : m;
     })
     .replace(/<(https?:\/\/[^\s>]+)>/g, (_, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`))
     // (bare ones too, inside bold, italic or struck through: FUN-221: "the link is not tappable?")
     .replace(/(^|[\s(*_~|])(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"*_~])/g, (_, pre, u) => pre + hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`));
+  // (the words inside bold or struck through don't run over another pair of the same marks: from each "**" of
+  // "**a **a **a…", never closed, they took time growing with the square of the line's length, FUN-307)
   s = esc(s)
-    .replace(/\*\*(?=\S)([\s\S]*?\S)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^\w])__(?=\S)([\s\S]*?\S)__(?!\w)/g, "$1<strong>$2</strong>")
+    .replace(/\*\*(?=\S)((?:[^*]|\*(?!\*))*?\S)\*\*/g, "<strong>$1</strong>")
+    .replace(/(^|[^\w])__(?=\S)((?:[^_]|_(?!_))*?\S)__(?!\w)/g, "$1<strong>$2</strong>")
     .replace(/(^|[^*\w])\*(?=[^\s*])([^*]*?[^\s*])\*(?!\*)/g, "$1<em>$2</em>")
     .replace(/(^|[^\w])_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")
-    .replace(/~~(?=\S)([\s\S]*?\S)~~/g, "<del>$1</del>");
+    .replace(/~~(?=\S)((?:[^~]|~(?!~))*?\S)~~/g, "<del>$1</del>");
   const back = (t: string): string => t.replace(/\u0000(\d+)\u0000/g, (_, i) => back(keep[Number(i)] ?? ""));
   return back(s);
 }
 
 // ---------- blocks ----------
-const FENCE = /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)[^`]*$/;
-const HEADING = /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/;
+// (a fence and a table's separator line in plain code too: their patterns, /^ {0,3}(`{3,}|~{3,})\s*([\w+#.-]*)[^`]*$/ and
+// /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/, took time growing with the square of a line's length on "```", spaces
+// and a "`", or "- ", spaces and a word, FUN-307. The same answers, in time growing with the length only.)
+function fence(line: string): { mark: string; lang: string } | null {
+  const m = /^ {0,3}(`{3,}|~{3,})/.exec(line);
+  if (!m) return null;
+  const rest = line.slice(m[0].length);
+  if (rest.includes("`")) return null;
+  return { mark: m[1], lang: /^\s*([\w+#.-]*)/.exec(rest)![1] };
+}
+function tableSep(line: string): boolean {
+  let r = line.trim();
+  if (r.startsWith("|")) r = r.slice(1);
+  if (r.endsWith("|")) r = r.slice(0, -1);
+  return r.split("|").every((c) => /^:?-+:?$/.test(c.trim()));
+}
+// (a heading's opening marks by a pattern, its end in plain code: one pattern for both, /^ {0,3}(#{1,6})\s+(.*?)\s*#*\s*$/,
+// took time growing with the cube of a line's length, so "# a", 8,000 spaces and a word froze the page for a minute,
+// and again on every reload, FUN-307. The same headings as that pattern, in time growing with the length only.)
+const HEADING_OPEN = /^ {0,3}(#{1,6})\s+/;
+function heading(line: string): { level: number; text: string } | null {
+  const m = HEADING_OPEN.exec(line);
+  if (!m) return null;
+  let t = line.slice(m[0].length).trimEnd(), k = t.length;
+  while (k > 0 && t[k - 1] === "#") k--;               // (the closing marks, then the spaces before them)
+  t = t.slice(0, k).trimEnd();
+  return { level: m[1].length, text: t };
+}
 const RULE = /^ {0,3}([-*_])(?:\s*\1){2,}\s*$/;
 const QUOTE = /^ {0,3}>\s?/;
 const ITEM = /^(\s*)([-*+]|\d{1,9}[.)])\s+(.*)$/;
-const TABLE_SEP = /^\s*\|?\s*:?-+:?\s*(\|\s*:?-+:?\s*)*\|?\s*$/;
 const indentOf = (l: string) => l.match(/^\s*/)![0].replace(/\t/g, "    ").length;
 
 function cells(row: string): string[] {
@@ -66,7 +95,10 @@ function cells(row: string): string[] {
   return out;
 }
 
-function blocks(lines: string[]): string {
+// (quotes and lists nest NEST deep at most; deeper, their lines are words: 100,000 ">" in a line nested past the
+// page's stack, and 3,000 items each indented one more took 18 s, FUN-307)
+const NEST = 16;
+function blocks(lines: string[], depth = 0): string {
   const out: string[] = [];
   let i = 0;
   const para: string[] = [];
@@ -79,31 +111,34 @@ function blocks(lines: string[]): string {
     const line = lines[i];
     if (!line.trim()) { flush(); i++; continue; }
     let m: RegExpExecArray | null;
-    if ((m = FENCE.exec(line))) {
+    const f = fence(line);
+    if (f) {
       flush();
-      const mark = m[1], lang = m[2], ind = indentOf(line), body: string[] = [];
+      const { mark, lang } = f, ind = indentOf(line), body: string[] = [];
+      const closing = new RegExp(`^ {0,3}${mark[0]}{${mark.length},}\\s*$`), lead = new RegExp(`^ {0,${ind}}`);
       i++;
-      while (i < lines.length && !new RegExp(`^ {0,3}${mark[0]}{${mark.length},}\\s*$`).test(lines[i])) {
-        body.push(lines[i].replace(new RegExp(`^ {0,${ind}}`), ""));
+      while (i < lines.length && !closing.test(lines[i])) {
+        body.push(lines[i].replace(lead, ""));
         i++;
       }
       i++;
       out.push(`<div class="code">${lang ? `<span class="lang">${esc(lang)}</span>` : ""}<pre><code>${esc(body.join("\n"))}</code></pre></div>`);
       continue;
     }
-    if ((m = HEADING.exec(line))) { flush(); const n = Math.min(m[1].length + 1, 6); out.push(`<h${n}>${inline(m[2])}</h${n}>`); i++; continue; }
+    const h = heading(line);
+    if (h) { flush(); const n = Math.min(h.level + 1, 6); out.push(`<h${n}>${inline(h.text)}</h${n}>`); i++; continue; }
     if (RULE.test(line)) { flush(); out.push("<hr>"); i++; continue; }
-    if (QUOTE.test(line)) {
+    if (depth < NEST && QUOTE.test(line)) {
       flush();
       const body: string[] = [];
       while (i < lines.length && lines[i].trim() && (QUOTE.test(lines[i]) || body.length)) {
-        if (!QUOTE.test(lines[i]) && (ITEM.test(lines[i]) || FENCE.test(lines[i]))) break;
+        if (!QUOTE.test(lines[i]) && (ITEM.test(lines[i]) || fence(lines[i]))) break;
         body.push(lines[i].replace(QUOTE, "")); i++;
       }
-      out.push(`<blockquote>${blocks(body)}</blockquote>`);
+      out.push(`<blockquote>${blocks(body, depth + 1)}</blockquote>`);
       continue;
     }
-    if (line.includes("|") && i + 1 < lines.length && TABLE_SEP.test(lines[i + 1]) && lines[i + 1].includes("-")) {
+    if (line.includes("|") && i + 1 < lines.length && tableSep(lines[i + 1]) && lines[i + 1].includes("-")) {
       flush();
       const head = cells(line), align = cells(lines[i + 1]).map((c) => (/^:-+:$/.test(c) ? "center" : /-:$/.test(c) ? "right" : ""));
       i += 2;
@@ -114,7 +149,7 @@ function blocks(lines: string[]): string {
         rows.map((r) => `<tr>${head.map((_, j) => td("td", r[j] ?? "", j)).join("")}</tr>`).join("")}</tbody></table></div>`);
       continue;
     }
-    if ((m = ITEM.exec(line)) && (!para.length || !/^\s/.test(line))) {
+    if (depth < NEST && (m = ITEM.exec(line)) && (!para.length || !/^\s/.test(line))) {
       flush();
       const base = indentOf(line), ordered = /\d/.test(m[2]);
       const start = ordered ? parseInt(m[2], 10) : 1;
@@ -129,19 +164,19 @@ function blocks(lines: string[]): string {
           break;
         }
         if (indentOf(l) > base) { items[items.length - 1].push(l); i++; continue; }
-        if (!im && !FENCE.test(l) && !HEADING.test(l) && !QUOTE.test(l) && items.length && items[items.length - 1].at(-1)?.trim()) { items[items.length - 1].push(l); i++; continue; }
+        if (!im && !fence(l) && !heading(l) && !QUOTE.test(l) && items.length && items[items.length - 1].at(-1)?.trim()) { items[items.length - 1].push(l); i++; continue; }
         break;
       }
       const lis = items.map((body) => {
         const head = [body[0]];
         let k = 1;
-        while (k < body.length && body[k].trim() && !ITEM.test(body[k]) && !FENCE.test(body[k])) head.push(body[k++].trim());
+        while (k < body.length && body[k].trim() && !ITEM.test(body[k]) && !fence(body[k])) head.push(body[k++].trim());
         let task = "";
         const t = /^\[([ xX])\]\s+/.exec(head[0]);
         if (t) { task = `<input type="checkbox" disabled${t[1] !== " " ? " checked" : ""}> `; head[0] = head[0].slice(t[0].length); }
         const rest = body.slice(k);
         while (rest.length && !rest[rest.length - 1].trim()) rest.pop();
-        const nested = rest.some((l) => l.trim()) ? blocks(dedent(rest)) : "";
+        const nested = rest.some((l) => l.trim()) ? blocks(dedent(rest), depth + 1) : "";
         const first = head.map(inline).join("<br>");
         return `<li${task ? ' class="task"' : ""}>${task}${rest.length && !rest[0].trim() ? `<p>${first}</p>` : first}${nested}</li>`;
       });
@@ -155,7 +190,7 @@ function blocks(lines: string[]): string {
   return out.join("");
 }
 function dedent(lines: string[]): string[] {
-  const n = Math.min(...lines.filter((l) => l.trim()).map(indentOf));
+  const n = lines.reduce((n, l) => (l.trim() ? Math.min(n, indentOf(l)) : n), Infinity);   // (not Math.min(...): a long list overflows it)
   return lines.map((l) => l.replace(/\t/g, "    ").slice(Math.min(n, indentOf(l))));
 }
 
@@ -183,10 +218,10 @@ export function gist(text: string, max = 220): { html: string; more: boolean } {
   const words: string[] = [];
   let more = false, inCode = false, len = 0;
   for (const raw of lines) {
-    if (FENCE.test(raw)) { inCode = !inCode; if (inCode) { words.push("⟨code⟩"); more = true; } continue; }
+    if (fence(raw)) { inCode = !inCode; if (inCode) { words.push("⟨code⟩"); more = true; } continue; }
     if (inCode) continue;
-    if (TABLE_SEP.test(raw)) { more = true; continue; }
-    let l = raw.replace(HEADING, "$2").replace(QUOTE, "").replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "· ").trim();
+    if (tableSep(raw)) { more = true; continue; }
+    let l = (heading(raw)?.text ?? raw).replace(QUOTE, "").replace(/^\s*([-*+]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "· ").trim();
     if (!l) { if (words.length) words.push("\n"); continue; }
     if (l.includes("|") && /^\|/.test(l)) { more = true; continue; }
     if (len + l.length > max) { l = closeCut(l.slice(0, Math.max(0, max - len)).replace(/\s+\S*$/, "")) + "…"; words.push(l); more = true; break; }
