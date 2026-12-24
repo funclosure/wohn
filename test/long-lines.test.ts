@@ -1,41 +1,48 @@
 // A long line in a message can't freeze the page (FUN-307): every shape that once took time growing faster than the
 // line's length (a heading's spaces, a fence, a table's separator, a run of backticks, unclosed links, bold or
 // struck-through words, deep quotes and lists), at 100,000 characters, through the message's renderer and its short
-// version. Each took from 0.6 s to hours (or overflowed the stack) before; now a few ms. (The best of three runs is
-// timed, so a busy machine doesn't fail it.) And what they render is still the same.
+// version. Each took from 0.6 s to hours (or overflowed the stack) before; now a few ms. And what they render is still
+// the same.
+//
+// (How it's timed: each at a quarter of its length and at its whole, the best of three runs each. Quick on its own
+// (under 150 ms), or growing with the length (less than 8 times as long for 4 times the length: the old ones grew 16
+// times or more), and never past 3 s. So a Mac busy with something else (a load of 50, 2026-12-24) doesn't fail it, and
+// one that grows faster than its length still does.)
 import { expect, test } from "bun:test";
 import { markdown, gist, inline } from "../web/src/ui/chat/md.ts";
 
-const N = 100_000, sp = " ".repeat(N);
-const SHAPES: Record<string, string> = {
-  "a heading: '# a', spaces, a word": "# a" + sp + "x",
-  "a heading: spaces, closing marks, spaces, a word": "# a" + sp + "#".repeat(N) + sp + "x",
-  "a fence: '```', spaces, a '`'": "```" + sp + "`",
-  "a table's separator: '- ', spaces, a word": "- " + sp + "x",
-  "a table's separator: '| -' many times": "a|b\n" + "| -".repeat(N / 3) + "x",
-  "code: a run of backticks": "`".repeat(N),
-  "code: a word, then a run of backticks (not a fence)": "a " + "`".repeat(N),
-  "code: runs of backticks, each one longer": Array.from({ length: 440 }, (_, i) => "`".repeat(i + 1) + "a").join(""),
-  "links: '<http://a' many times": "<http://a".repeat(N / 9),
-  "links: '[' many times": "[".repeat(N),
-  "links: '[a](' many times": "[a](".repeat(N / 4),
-  "pictures: '![a](' many times": "![a](".repeat(N / 5),
-  "bold: '**a ' many times, never closed": "**a ".repeat(N / 4),
-  "bold: ' __a' many times": " __a".repeat(N / 4),
-  "bold: '****a' many times": "****a".repeat(N / 5),
-  "struck through: '~~a ' many times": "~~a ".repeat(N / 4),
-  "quotes: '>' many times": ">".repeat(N),
-  "lists: 3,000 items, each indented one more": Array.from({ length: 3000 }, (_, i) => " ".repeat(i) + "- a").join("\n"),
+const N = 100_000;
+const SHAPES: Record<string, (n: number) => string> = {
+  "a heading: '# a', spaces, a word": (n) => "# a" + " ".repeat(n) + "x",
+  "a heading: spaces, closing marks, spaces, a word": (n) => "# a" + " ".repeat(n) + "#".repeat(n) + " ".repeat(n) + "x",
+  "a fence: '```', spaces, a '`'": (n) => "```" + " ".repeat(n) + "`",
+  "a table's separator: '- ', spaces, a word": (n) => "- " + " ".repeat(n) + "x",
+  "a table's separator: '| -' many times": (n) => "a|b\n" + "| -".repeat(n / 3) + "x",
+  "code: a run of backticks": (n) => "`".repeat(n),
+  "code: a word, then a run of backticks (not a fence)": (n) => "a " + "`".repeat(n),
+  "code: runs of backticks, each one longer": (n) => Array.from({ length: Math.round(Math.sqrt(2 * n)) }, (_, i) => "`".repeat(i + 1) + "a").join(""),
+  "links: '<http://a' many times": (n) => "<http://a".repeat(n / 9),
+  "links: '[' many times": (n) => "[".repeat(n),
+  "links: '[a](' many times": (n) => "[a](".repeat(n / 4),
+  "pictures: '![a](' many times": (n) => "![a](".repeat(n / 5),
+  "bold: '**a ' many times, never closed": (n) => "**a ".repeat(n / 4),
+  "bold: ' __a' many times": (n) => " __a".repeat(n / 4),
+  "bold: '****a' many times": (n) => "****a".repeat(n / 5),
+  "struck through: '~~a ' many times": (n) => "~~a ".repeat(n / 4),
+  "quotes: '>' many times": (n) => ">".repeat(n),
+  "lists: items, each indented one more": (n) => Array.from({ length: Math.round(Math.sqrt(2 * n)) }, (_, i) => " ".repeat(i) + "- a").join("\n"),
 };
 
-for (const [name, text] of Object.entries(SHAPES)) {
+const best = (f: () => unknown) => { let b = Infinity; for (let k = 0; k < 3; k++) { const t0 = performance.now(); f(); b = Math.min(b, performance.now() - t0); } return b; };
+for (const [name, make] of Object.entries(SHAPES)) {
   test(`${name}: quick`, () => {
+    const quarter = make(N / 4), whole = make(N);
     for (const f of [markdown, (t: string) => gist(t).html, inline]) {
-      let best = Infinity;
-      for (let k = 0; k < 3 && best > 50; k++) { const t0 = performance.now(); f(text); best = Math.min(best, performance.now() - t0); }
-      expect(best).toBeLessThan(name.startsWith("lists") ? 1500 : 150);
+      const a = best(() => f(quarter)), b = best(() => f(whole));
+      expect(b).toBeLessThan(3000);
+      if (b >= 150) expect(b / Math.max(a, 1)).toBeLessThan(8);
     }
-  });
+  }, 60_000);
 }
 
 test("headings read as before: closing marks, spaces, levels", () => {

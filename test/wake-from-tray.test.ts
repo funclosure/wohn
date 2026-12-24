@@ -20,7 +20,8 @@ test("woken from the tray or from the desk: the new key names the old one, and t
   writeFileSync(join(cc, "daemon.log"), ["d97edec4", "a1b2c3d4"].map((id) => `[${new Date(now - H).toISOString()}] [bg] bg retire ${id}: idle-prompt, idle 61m\n`).join(""));
   writeFileSync(join(d, "claude"), `#!/bin/sh\n[ "$1" = agents ] && cat ${join(d, "rows.json")}\nexit 0\n`); chmodSync(join(d, "claude"), 0o755);
   writeFileSync(join(home, "state.json"), JSON.stringify({ placed: { [old.desk]: { x: 0.2, z: -0.6 } }, sleepFrom: now - 30 * 24 * H }));
-  const port = 5300 + Math.floor(Math.random() * 600), at = (p: string) => fetch(`http://127.0.0.1:${port}${p}`).then((r) => r.json() as Promise<any>);
+  const port = 5300 + Math.floor(Math.random() * 600), at = (p: string) => fetch(`http://127.0.0.1:${port}${p}`, { signal: AbortSignal.timeout(10_000) }).then((r) => r.json() as Promise<any>);
+  // (each ask has its time: a busy Mac held one answer for good, and the test hung without saying why; until() asks again)
   const alive = Bun.spawn(["sleep", "120"]);                      // (the woken ones' process: something that's running)
   const proc = Bun.spawn([process.execPath, "run", join(import.meta.dir, "../server/main.ts")], {
     env: { ...process.env, HOME: join(d, "home"), WOHN_HOME: home, WOHN_KEPT: join(d, "kept"), CLAUDE_CONFIG_DIR: cc, CODEX_HOME: join(d, "codex"),
@@ -29,7 +30,7 @@ test("woken from the tray or from the desk: the new key names the old one, and t
     stdout: "ignore", stderr: "ignore",
   });
   const until = async (f: (room: any) => boolean) => {
-    for (const t0 = Date.now(); Date.now() - t0 < 30_000;) {
+    for (const t0 = Date.now(); Date.now() - t0 < 90_000;) {        // (room for a busy Mac: a load of 50 took it past 60 s)
       await Bun.sleep(400);
       const room = await at("/api/room").catch(() => null);
       if (room && f(room)) return room;
@@ -45,11 +46,11 @@ test("woken from the tray or from the desk: the new key names the old one, and t
     rows([ended("notes-app", old.tray, "d97edec4"), ended("desk-one", old.desk, "a1b2c3d4"), running("notes-app", woke.tray, "b0ef428f"), running("desk-one", woke.desk, "e5f6a7b8")]);
     room = await until((r) => [woke.tray, woke.desk].every((k) => r.sessions?.some((s: any) => s.key === k)));
     await Bun.sleep(1500);
-    room = await at("/api/room");
+    room = await until((r) => !!r.sessions);
     const byKey = (k: string) => room.sessions.find((s: any) => s.key === k);
     expect(byKey(woke.desk).was).toEqual([old.desk]);             // (on the desk: as it was)
     expect(byKey(woke.tray).was).toEqual([old.tray]);             // (in the tray only: FUN-316)
     expect(byKey(old.tray)).toBeUndefined();
     expect(byKey(old.desk)).toBeUndefined();
   } finally { proc.kill(); alive.kill(); await proc.exited; }
-}, 60_000);
+}, 180_000);
