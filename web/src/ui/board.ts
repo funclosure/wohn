@@ -27,14 +27,40 @@ x.type = "button"; x.title = "Close (Esc)";
 x.onclick = () => closeBoard(true);
 head.append(title, when, go, x);
 const cols = el("div", "b-cols");
-card.append(head, cols);
+// (on a narrow screen, FUN-323: one column at a time, as wide as the screen, its name and count among the four on top
+// to tap; a swipe goes to the next. It opens on In Progress, or the first that has cards)
+const tabs = el("div", "b-tabs");
+tabs.setAttribute("role", "tablist");
+const narrow = matchMedia("(max-width: 560px)");
+let shown = -1;
+function showCol(i: number, smooth = true) {
+  shown = i;
+  const col = cols.children[i] as HTMLElement | undefined;
+  if (col) cols.scrollTo({ left: col.offsetLeft - cols.offsetLeft, behavior: smooth ? "smooth" : "auto" });
+  paintTabs();
+}
+function paintTabs() { [...tabs.children].forEach((t, i) => { t.classList.toggle("on", i === shown); t.setAttribute("aria-selected", String(i === shown)); }); }
+let scrollT = 0;
+cols.addEventListener("scroll", () => {
+  if (!narrow.matches) return;
+  clearTimeout(scrollT);
+  scrollT = window.setTimeout(() => { const w = cols.clientWidth; if (w) { shown = Math.round(cols.scrollLeft / w); paintTabs(); } }, 80);
+}, { passive: true });
+card.append(head, tabs, cols);
 const scrim = el("div", "board-scrim");
 scrim.hidden = true;
 scrim.onclick = () => closeBoard(true);
 document.body.append(scrim, card);
 
 export const boardOpen = () => !card.hidden;
-export function openBoard() { card.hidden = scrim.hidden = false; renderBoard(); }
+export function openBoard() {
+  const was = card.hidden;
+  card.hidden = scrim.hidden = false; renderBoard();
+  if (was && narrow.matches) {
+    const by = columns(state.room?.board?.cards ?? []), ip = COLUMNS.indexOf("In Progress");
+    showCol(by[ip]?.length ? ip : Math.max(0, by.findIndex((c) => c.length)), false);
+  }
+}
 /** one card up close over the board, as a tap on it there does (FUN-295: ⌘K finds it) */
 export function openCard(c: Card) { openBoard(); showCard(c); }
 /** where the board's cards are from, by name (FUN-295: "⌘↵ opens it in …") */
@@ -133,6 +159,15 @@ export function renderBoard() {
     }
     return col;
   }));
+  tabs.replaceChildren(...COLUMNS.map((name, i) => {
+    const t = el("button", "b-tab");
+    t.type = "button"; t.setAttribute("role", "tab");
+    t.append(el("span", "", name), el("span", "b-tab-n", String(by[i].length)));
+    t.onclick = () => showCol(i);
+    return t;
+  }));
+  if (narrow.matches && shown >= 0) { const col = cols.children[shown] as HTMLElement | undefined; if (col) cols.scrollLeft = col.offsetLeft - cols.offsetLeft; }
+  paintTabs();
   // (the card up close, kept up to date as the board changes)
   if (openId) { const c = b?.cards.find((x) => x.id === openId); if (c) showCard(c); else showCard(null); }
 }

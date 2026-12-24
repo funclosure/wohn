@@ -289,3 +289,13 @@ Your lines and other sessions' messages are now shortened as plain words (`plain
 headings, quote, bold or code marks, a mark without its other half included; list items apart by " · ", cut at a
 word. The room's agent's replies were already a gist that closes what it cuts. By night, your name over your lines is
 a lighter amber (#f0b85a): the day's dark amber was hard to read on the night's brown.
+
+## The board, one column at a time (FUN-323)
+
+At 402 × 812 the four columns shared 400 px: titles a word a line, broken inside words, headings on three lines. On a
+narrow screen (560 px or less) the board now shows one column at a time, as wide as the board, its cards scrolling
+down; the four names with their counts are on top to tap, and a swipe goes to the next (scroll snap, so it's the
+browser's own swipe). It opens on In Progress, or the first column that has cards. The heading stays on one line ("from
+…" cut with … if it must), and × is 44 px on a touch screen (the card up close's too). Wider, as before.
+Checked through CDP at 402 × 812, touch: opened on In Progress; Done tapped; a swipe right back to In Review; at 1280 ×
+800 the four columns as before.
