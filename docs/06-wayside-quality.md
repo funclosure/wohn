@@ -160,13 +160,18 @@ by its cube, each fixed too:
 - A fence ("```", spaces, a "`") and a table's separator line ("- ", spaces, a word, in the short version of a
   message): 4 s each. Both are plain code now, with the same answers on 18.8 million short lines.
 - Links and pictures ("[" or "[a](" many times): 2 to 4 s. A label or an address no longer runs over another bracket.
-- Bold, `__` and struck-through words never closed ("**a " many times): about 1 s. The words inside no longer run
-  over another pair of the same marks ("**a **b**" is "**a " and a bold "b", as CommonMark has it).
+  An address in `<…>` ("<http://a" many times, 0.6 s) no longer runs over another "<".
+- Bold, `__` and struck-through words never closed ("**a " many times): about 1 s. A run of backticks (100,000 of
+  them, 13 s; found by Wohn, timing the module on its own). Both are found in one pass in plain code now, with the very
+  same matches as the old patterns (19 million short lines of `*`, `_`, `~`, backticks, brackets and letters, none
+  differ). A first try that kept the patterns, with the words inside unable to run over another pair, read "****a**"
+  as mis-nested tags; that's gone.
 - Quotes and lists nest 16 deep at most; deeper, their lines are words. 100,000 ">" on one line overflowed the stack
   (the message didn't show at all), and 3,000 list items each indented one more took 18 s.
 
-Each of these now takes a few ms. Every doc here, the READMEs and the test fixtures (1,321 texts) render the same as
-before, in full, as a gist and inline. `test/long-lines.test.ts`: each shape at 100,000 characters, and that headings,
+Each of these now takes a few ms. Every doc here, the READMEs and the test fixtures (1,327 texts) render the same as
+before, in full, as a gist and inline. In Wohn's check of the first version, 7,624 real messages from the sessions on
+one machine did too, all but one, which reads better now. `test/long-lines.test.ts`: each shape at 100,000 characters, and that headings,
 fences, tables, bold, links and nesting read as before.
 
 ## Not verified by anyone

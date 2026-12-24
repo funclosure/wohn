@@ -14,9 +14,8 @@ const safeUrl = (u: string) => (/^(https?:|mailto:)/i.test(u) ? u : null);
 export const inline = (src: string): string => line(src, []);
 function line(src: string, keep: string[]): string {
   const hold = (html: string) => `\u0000${keep.push(html) - 1}\u0000`;
-  let s = src
-    // code spans first: nothing inside them is Markdown
-    .replace(/(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g, (_, _t, code) => hold(`<code>${esc(code.replace(/^ (.*) $/, "$1"))}</code>`))
+  // code spans first: nothing inside them is Markdown
+  let s = codeSpans(src, (code) => hold(`<code>${esc(code.replace(/^ (.*) $/, "$1"))}</code>`))
     .replace(/\\([\\`*_{}[\]()#+\-.!~|>])/g, (_, c) => hold(esc(c)))
     // pictures, as links; then links
     // (a label or an address doesn't run over another bracket: from each "[" of "[[[…" or "[a](" many times, one that
@@ -29,19 +28,78 @@ function line(src: string, keep: string[]): string {
       const u = safeUrl(url);
       return u ? hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${line(label, keep)}</a>`) : m;
     })
-    .replace(/<(https?:\/\/[^\s>]+)>/g, (_, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`))
+    // (an address in <…> doesn't run over another "<": "<http://a" many times took time growing with the square of the
+    // line's length, FUN-307)
+    .replace(/<(https?:\/\/[^\s<>]+)>/g, (_, u) => hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`))
     // (bare ones too, inside bold, italic or struck through: FUN-221: "the link is not tappable?")
     .replace(/(^|[\s(*_~|])(https?:\/\/[^\s<>()]+[^\s<>().,;:!?'"*_~])/g, (_, pre, u) => pre + hold(`<a href="${esc(u)}" target="_blank" rel="noopener noreferrer">${esc(u)}</a>`));
-  // (the words inside bold or struck through don't run over another pair of the same marks: from each "**" of
-  // "**a **a **a…", never closed, they took time growing with the square of the line's length, FUN-307)
-  s = esc(s)
-    .replace(/\*\*(?=\S)((?:[^*]|\*(?!\*))*?\S)\*\*/g, "<strong>$1</strong>")
-    .replace(/(^|[^\w])__(?=\S)((?:[^_]|_(?!_))*?\S)__(?!\w)/g, "$1<strong>$2</strong>")
+  s = pairs(pairs(esc(s), "*", "strong"), "_", "strong", true)
     .replace(/(^|[^*\w])\*(?=[^\s*])([^*]*?[^\s*])\*(?!\*)/g, "$1<em>$2</em>")
-    .replace(/(^|[^\w])_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>")
-    .replace(/~~(?=\S)((?:[^~]|~(?!~))*?\S)~~/g, "<del>$1</del>");
+    .replace(/(^|[^\w])_(?=[^\s_])([^_]*?[^\s_])_(?!\w)/g, "$1<em>$2</em>");
+  s = pairs(s, "~", "del");
   const back = (t: string): string => t.replace(/\u0000(\d+)\u0000/g, (_, i) => back(keep[Number(i)] ?? ""));
   return back(s);
+}
+
+// Bold ("**", or "__" between words) and struck through ("~~"), as the patterns /\*\*(?=\S)([\s\S]*?\S)\*\*/g,
+// /(^|[^\w])__(?=\S)([\s\S]*?\S)__(?!\w)/g and /~~(?=\S)([\s\S]*?\S)~~/g found them, in time growing with the line's
+// length: from each "**" of "**a **a…", never closed, they looked through the rest of the line (FUN-307). A closing
+// pair doesn't depend on where it opened, so each opening pair takes the first closing one at least a character on,
+// and when there's none, no later one has any either.
+function pairs(s: string, c: string, tag: string, words = false): string {
+  const space = (ch: string | undefined) => ch === undefined || /\s/.test(ch);
+  const word = (ch: string | undefined) => ch !== undefined && /\w/.test(ch);
+  const closing: number[] = [];
+  for (let q = 1; q + 1 < s.length; q++) if (s[q] === c && s[q + 1] === c && !space(s[q - 1]) && !(words && word(s[q + 2]))) closing.push(q);
+  let out = "", from = 0, k = 0;
+  for (let p = 0; p + 2 < s.length; p++) {
+    if (s[p] !== c || s[p + 1] !== c || space(s[p + 2])) continue;
+    if (words && p > 0 && (p - 1 < from || word(s[p - 1]))) continue;   // ("__" after a word, or right after the last pair: not one)
+    while (k < closing.length && closing[k] < p + 3) k++;
+    if (k === closing.length) break;
+    const q = closing[k];
+    out += `${s.slice(from, p)}<${tag}>${s.slice(p + 2, q)}</${tag}>`;
+    from = q + 2;
+    p = q + 1;
+  }
+  return out + s.slice(from);
+}
+
+/** Code spans, as the pattern /(`+)([^`]|[^`][\s\S]*?[^`])\1(?!`)/g found them, in time growing with the line's length
+ *  (from each "`" of a long run, that pattern looked through the rest of the run: 13 s for 100,000, FUN-307). A run of
+ *  backticks opens a span closed by the next run just as long; with none, the run's last backticks may (its first ones
+ *  stay as they are), the longest that can. */
+function codeSpans(src: string, onCode: (code: string) => string): string {
+  const runs: { at: number; n: number }[] = [];
+  for (let i = 0; i < src.length;) {
+    if (src[i] !== "`") { i++; continue; }
+    let j = i;
+    while (src[j] === "`") j++;
+    runs.push({ at: i, n: j - i });
+    i = j;
+  }
+  if (runs.length < 2) return src;
+  const ofLength = new Map<number, number[]>();               // a run's length → the runs that long, in order
+  runs.forEach((run, k) => { const l = ofLength.get(run.n); if (l) l.push(k); else ofLength.set(run.n, [k]); });
+  const nextOf = (n: number, after: number): number => {      // the first run n long after this one, or -1
+    const l = ofLength.get(n);
+    if (!l) return -1;
+    let lo = 0, hi = l.length;
+    while (lo < hi) { const mid = (lo + hi) >> 1; if (l[mid] <= after) lo = mid + 1; else hi = mid; }
+    return lo < l.length ? l[lo] : -1;
+  };
+  let out = "", from = 0;
+  for (let k = 0; k < runs.length;) {
+    const { at, n } = runs[k];
+    let m = n, close = -1;
+    for (; m >= 1 && close < 0; m--) close = nextOf(m, k);
+    if (close < 0) { k++; continue; }
+    m++;                                                        // (the length that closed)
+    out += src.slice(from, at + n - m) + onCode(src.slice(at + n, runs[close].at));
+    from = runs[close].at + m;
+    k = close + 1;
+  }
+  return out + src.slice(from);
 }
 
 // ---------- blocks ----------
