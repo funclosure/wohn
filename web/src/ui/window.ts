@@ -76,7 +76,11 @@ stopB.onclick = () => {
     api.stop(s.key).then(() => { if (current === s.key) closeWindow(); }, (e) => subNote(String((e as Error).message ?? e)));
   });
 };
-head.append(dot, title, tabsEl, stopB, trayB, fullB, closeB);
+// (on a phone, full screen, the sessions down the side behind a button at the head's far left: FUN-334)
+const sideB = el("button", "ib w-sideb");
+sideB.innerHTML = ICON.side + `<i class="side-wait"></i>`; sideB.title = "Sessions"; sideB.ariaLabel = "Sessions";
+sideB.onclick = () => openSheet();
+head.append(sideB, dot, title, tabsEl, stopB, trayB, fullB, closeB);
 const body = el("div", "w-body"), termBox = el("div", "w-term"), screen = el("div", "screen"), chatBox = el("div", "w-chat");
 termBox.append(screen);
 // (its project's program, or a shell, in a terminal the server keeps: FUN-241)
@@ -188,6 +192,7 @@ export function closeWindow() {
   if (win.contains(document.activeElement)) (document.activeElement as HTMLElement | null)?.blur?.();
   closeLookCard();
   closeTerm(); closePlay(); chat.pause();
+  closeSheet();
   current = null; setFull(false); cameFrom = null;
   win.classList.remove("open");
   changed();
@@ -210,6 +215,8 @@ fullB.innerHTML = ICON.expand; fullB.title = "Full screen (F)";
 
 // the room changed: the head, the tabs, the sessions down the side, and a session that has ended
 export function refreshWindow() {
+  paintSideWait();
+  if (sheetOpen && !current) renderSide();
   if (!current) return;
   // (woken, a session has a new key: the window stays with it, and goes to its terminal if that's where you were)
   if (!sessionOf(current)) {
@@ -392,7 +399,11 @@ function renderSide() {
         m.dataset.key = s.key;
         top.append(m);
       }
-      r.onclick = () => openSession(s, { tab: tab === "terminal" && canTerm(s) ? "terminal" : "conversation" });
+      r.onclick = () => {
+        // (from the panel on a phone: to its conversation, full screen, and the panel goes; FUN-334)
+        if (sheetOpen) { closeSheet(); if (s.key !== current) openSession(s, { full: true, tab: "conversation" }); return; }
+        openSession(s, { tab: tab === "terminal" && canTerm(s) ? "terminal" : "conversation" });
+      };
       out.push(r);
     }
   }
@@ -423,6 +434,54 @@ find.addEventListener("keydown", (e) => {
   if (e.key === "Enter") { const first = list.querySelector<HTMLButtonElement>(".w-row"); first?.click(); }
   if (e.key === "Escape") { e.preventDefault(); if (find.value) { find.value = ""; renderSide(); } else find.blur(); }
 });
+// ---------- on a phone, the sessions down the side as a panel over it all (FUN-334) ----------
+// The person, on his iPhone: "Of the conversations I need an entry for the side panel". Full screen on a phone the list
+// isn't beside the conversation (no room, FUN-301); a button at the head's far left, and a round one at the room's
+// bottom left across from the light's, bring it in from the left over what's there, 86% wide, the rest dimmed. A tap
+// on a session goes to its conversation and it goes; a tap on the dimmed part, a swipe to the left or Esc closes it.
+// It is the list itself, moved into the panel while it's open and back into the window after.
+const narrow = matchMedia("(max-width: 560px)");
+const sheet = el("div", "side-sheet"), scrim = el("div", "side-scrim");
+sheet.hidden = true; sheet.append(scrim);
+sheet.setAttribute("role", "dialog"); sheet.setAttribute("aria-label", "Sessions");
+const roomCorner = el("div", "side-corner"), roomB = el("button", "round side-room");
+roomB.type = "button"; roomB.innerHTML = ICON.side + `<i class="side-wait"></i>`; roomB.title = "Sessions"; roomB.ariaLabel = "Sessions";
+roomB.onclick = () => openSheet();
+roomCorner.append(roomB);
+document.body.append(sheet, roomCorner);
+let sheetOpen = false;
+function openSheet() {
+  if (sheetOpen) return;
+  sheetOpen = true;
+  find.value = ""; sheet.append(side); sheet.hidden = false;
+  sideSig = ""; renderSide();
+  void sheet.offsetWidth; sheet.classList.add("in");
+  list.querySelector(".w-row.on")?.scrollIntoView({ block: "nearest" });
+}
+function closeSheet() {
+  if (!sheetOpen) return;
+  sheetOpen = false;
+  if (side.contains(document.activeElement)) (document.activeElement as HTMLElement).blur();
+  sheet.classList.remove("in");
+  setTimeout(() => { if (!sheetOpen) { sheet.hidden = true; win.prepend(side); } }, 230);
+}
+scrim.onclick = closeSheet;
+// (a swipe to the left closes it: by its touches, which go on where the list, scrolling, takes the pointer's)
+let swipe: { x: number; y: number } | null = null;
+sheet.addEventListener("touchstart", (e) => { const t = e.touches[0]; swipe = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
+sheet.addEventListener("touchmove", (e) => {
+  const t = e.touches[0];
+  if (swipe && t && t.clientX - swipe.x < -60 && Math.abs(t.clientY - swipe.y) < 60) { swipe = null; closeSheet(); }
+}, { passive: true });
+sheet.addEventListener("touchend", () => { swipe = null; });
+addEventListener("keydown", (e) => { if (sheetOpen && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeSheet(); } }, true);
+narrow.addEventListener("change", () => { if (!narrow.matches) closeSheet(); });
+/** the buttons' dot: another session waits on you */
+function paintSideWait() {
+  const w = (state.room?.sessions ?? []).some((s) => s.key !== current && needsYou(s));
+  sideB.classList.toggle("wait", w); roomB.classList.toggle("wait", w);
+}
+
 function step(by: number) {
   const rows = [...list.querySelectorAll<HTMLElement>(".w-row")];
   const i = rows.findIndex((r) => r.dataset.key === current);

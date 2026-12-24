@@ -708,3 +708,28 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
 /* " · Try again": together, its dot dropped on a line of its own (FUN-299) */
 .c-sep-g { white-space: nowrap; }
 .c-sep[hidden] { display: none; }
+
+/* ---------- on a phone, the sessions down the side as a panel over it all (window.ts, FUN-334) ---------- */
+.w-sideb, .side-corner { display: none; }
+.side-wait { display: none; position: absolute; top: 7px; right: 7px; width: 8px; height: 8px; border-radius: 50%;
+  background: var(--w-lamp); box-shadow: 0 0 0 2px var(--w-card); }
+.wait > .side-wait { display: block; }
+@media (max-width: 560px) {
+  #win.full .w-sideb { display: inline-grid; position: relative; width: 44px; height: 44px; margin-left: -8px; }
+  .w-head > .w-sideb, .w-head > .mb { order: 0; }
+  #win.full .w-title { flex-basis: calc(100% - 140px); }   /* (room on its row for the button too) */
+  .side-corner { display: block; position: fixed; z-index: 5; left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(12px + var(--foot, 0px)); }
+  .side-corner .side-room { position: relative; width: 44px; height: 44px; }
+  body:has(#win.open) .side-corner, body.zen .side-corner, body.talking .side-corner { visibility: hidden; }
+}
+.side-sheet { position: fixed; inset: 0; z-index: 40; }
+.side-sheet[hidden] { display: none; }
+.side-scrim { position: absolute; inset: 0; background: rgba(28, 22, 16, 0.34); opacity: 0; transition: opacity .22s; }
+.side-sheet.in .side-scrim { opacity: 1; }
+.side-sheet > .w-side { display: flex; position: absolute; left: 0; top: 0; bottom: 0; width: min(86vw, 380px); box-sizing: border-box;
+  padding: env(safe-area-inset-top, 0px) 0 var(--foot, 0px) env(safe-area-inset-left, 0px); border-right: 0;
+  background: var(--w-paper); box-shadow: 4px 0 28px rgba(0, 0, 0, 0.22); transform: translateX(-102%); transition: transform .22s ease; }
+.side-sheet.in > .w-side { transform: none; }
+@media (prefers-reduced-motion: reduce) { .side-scrim, .side-sheet > .w-side { transition: none; } }
+.side-sheet .w-row { min-height: 44px; box-sizing: border-box; padding-top: 9px; padding-bottom: 9px; }
+.side-sheet .w-find { min-height: 40px; }

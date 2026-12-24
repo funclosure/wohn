@@ -257,3 +257,26 @@ Opened from its Home Screen icon, Wohn started below a cream band with the clock
 - **An icon keeps the style it was added with:** on the simulator, an icon added from the old page opened the new one
   (it reloaded) still below the clock. **To have it, the icon has to be removed and added again** from Safari.
 - The loading screen is unchanged: iOS's own launch (black now, grey before), then the cream cover with the mark.
+
+## The sessions down the side, on a phone (FUN-334)
+
+On his iPhone, in the room with the chat card open: "Of the conversations I need an entry for the side panel". Full
+screen on a narrow screen the list wasn't beside the conversation (FUN-301), and nothing opened it.
+
+- **Two ways in, one panel** (window.ts): a button with the side-panel sign at the far left of a full-screen window's
+  head, and a round one at the room's bottom left, across from the light's (both 44 px). The list slides in from the
+  left over what's there, at most 86% wide (380 px), the rest dimmed. It's the list itself, moved into the panel while
+  it's open: what needs you first, then working, then the rest, its search at the top (no caret until it's tapped),
+  rows 44 px or more, the open one marked, clear of the clock and the home bar.
+- A tap on a session goes to its conversation, full screen, and the panel goes; a tap on the dimmed part, a swipe to
+  the left, or Esc closes it. The swipe goes by the touches, as the list, scrolling, takes the pointer's.
+- Each button shows a small amber dot when a session other than the open one waits on you.
+- The room's button steps aside while a window is open, while you talk, and in zen. Sideways, or wider than 560 px, and
+  on a Mac: as before, the list beside a full-screen window. The menu's "Sessions and topics" stays the list with
+  topics.
+
+**Checked** through CDP at 402 × 812, touch: the room's button 44 × 44 across from the light; the panel 346 wide, rows
+51 high, nothing focused; a row opens its conversation full screen and the list goes back into the window; from one
+conversation to another in two taps, and back, with the message being written in the first still there; the dimmed
+part and a swipe close it; with a session waiting, the dot on the room's button and on the head's, not in that
+session's own conversation; at 1280 × 800 no button.

@@ -5,6 +5,8 @@ export const ICON = {
   expand: svg('<path d="M12 3.5h4.5V8M8 16.5H3.5V12M16.5 3.5l-5 5M3.5 16.5l5-5"/>'),
   collapse: svg('<path d="M16 8.5h-4.5V4M4 11.5h4.5V16M11.5 8.5l5-5M8.5 11.5l-5 5"/>'),
   close: svg('<path d="M5 5l10 10M15 5L5 15"/>'),
+  // (the sessions down the side, on a phone: a panel with its edge at the left, FUN-334)
+  side: svg('<rect x="3" y="4" width="14" height="12" rx="2.5"/><path d="M8 4v12"/>'),
   // (the tray, a shallow box with a block going in; the desk, a block standing on a line: FUN-229)
   tray: svg('<path d="M3 12.5h14v2.5a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1z"/><rect x="7" y="5" width="6" height="5" rx="1.4"/><path d="M10 2.5v1"/>'),
   desk: svg('<path d="M3 15.5h14"/><rect x="6.5" y="8" width="7" height="6" rx="1.6"/><path d="M10 4v2.5M8.5 5.5L10 4l1.5 1.5"/>'),
