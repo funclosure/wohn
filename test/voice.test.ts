@@ -5,7 +5,7 @@ import { test, expect, beforeAll, afterAll } from "bun:test";
 import { mkdtempSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { hear, canHear, keyFile, MAX_BYTES } from "../server/voice.ts";
+import { hear, canHear, keyFile, MAX_BYTES, traditional } from "../server/voice.ts";
 
 const KEY = "sk_test_stand_in_0123456789";
 const dir = mkdtempSync(join(tmpdir(), "wohn-voice-"));
@@ -68,4 +68,18 @@ test("the key file's path: the setup's, ~ for the home folder; none, then the en
   process.env.WOHN_VOICE_KEY_FILE = "/x/y";
   expect(keyFile(undefined)).toBe("/x/y");
   delete process.env.WOHN_VOICE_KEY_FILE;
+});
+
+test("Chinese comes back in Traditional, character by character; English, kana and words stay as they were", async () => {
+  expect(await traditional("测试都通过了，桌上还有两个在等你回复。")).toBe("測試都通過了，桌上還有兩個在等你回覆。");
+  expect(await traditional("软件")).toBe("軟件");                 // (not 軟體: his word, not Taiwan's)
+  expect(await traditional("打开 the board 看看")).toBe("打開 the board 看看");
+  expect(await traditional("hello there")).toBe("hello there");
+  expect(await traditional("东京へ行きます")).toBe("东京へ行きます");   // (Japanese keeps its own kanji)
+});
+
+test("what's heard in Simplified is given back in Traditional", async () => {
+  answer = () => Response.json({ text: " 你说的话 ", language_code: "cmn" });
+  const r = await hear(file, new Uint8Array(100), "audio/webm");
+  expect("text" in r && r.text).toBe("你說的話");
 });

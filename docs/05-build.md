@@ -10,7 +10,10 @@ that still feels wrong gets fixed in the real thing.
 - **Page:** Vite, TypeScript, three.js (current), and `@xterm/xterm`
   with `@xterm/addon-fit` for the live terminal.
 - **Server:** Bun, built-ins only (`Bun.serve`, `Bun.Terminal`,
-  `Bun.spawn`).
+  `Bun.spawn`), and one package since 2026-12-24: `opencc-js` 1.4.2, pinned, which
+  turns the Chinese the speech service writes in Simplified into Traditional
+  (`docs/62-speaking-to-the-room.md`, FUN-332; the person's yes, q45). Its licence:
+  MIT for the code, Apache-2.0 for OpenCC's character tables.
 - **Packages:** installed with Bun (`bun.lock`). The Bun version is
   pinned in `mise.toml`.
 

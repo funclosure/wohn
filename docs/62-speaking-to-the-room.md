@@ -43,9 +43,15 @@ WebKit had trouble with each.) So the first thing shipped is the smallest that r
 
 `server/voice.ts`, `web/src/ui/mictest.ts`; tests on a stand-in for the service (`test/voice.test.ts`, never a real key).
 
-Not yet: Chinese comes back as the service writes it (Simplified); turning it to Traditional needs a converter, a
-dependency to ask for. Talk listening, the microphone in a window's message box, and a key to hold on a Mac come once
-the microphone is known to work on the phone.
+Chinese in Traditional (2026-12-24, the person's yes, q45): the service writes Mandarin in Simplified, whatever was
+said. Words with Han characters and no Japanese kana are turned into Traditional (Taiwan) by `opencc-js` 1.4.2
+(pinned), OpenCC's cn → tw, character by character and never word by word, so they stay the person's own words (软件
+becomes 軟件, not 軟體); English among them is left as it was. On the server, after the words come back; the tables
+load with the first one (about 30 ms), then each takes well under a millisecond. MIT for the code, Apache-2.0 for
+OpenCC's tables.
+
+Not yet: Talk listening, the microphone in a window's message box, and a key to hold on a Mac come once the
+microphone is known to work on the phone.
 
 ## Step 2: hearing the reply (FUN-333)
 

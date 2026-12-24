@@ -51,7 +51,21 @@ export async function hear(file: string | null, audio: Uint8Array, type: string)
   catch (e) { return { error: scrub(`the speech service couldn't be reached (${(e as Error).name})`, key), status: 502 }; }
   if (!res.ok) return { error: scrub(await refusal(res), key), status: res.status === 401 ? 502 : res.status === 429 ? 429 : 502 };
   const body = (await res.json().catch(() => ({}))) as { text?: unknown; language_code?: unknown };
-  return { text: typeof body.text === "string" ? body.text.trim() : "", language: typeof body.language_code === "string" ? body.language_code : null, ms: Math.round(performance.now() - t0) };
+  const text = typeof body.text === "string" ? await traditional(body.text.trim()) : "";
+  return { text, language: typeof body.language_code === "string" ? body.language_code : null, ms: Math.round(performance.now() - t0) };
+}
+
+// The service writes Mandarin in Simplified characters, whatever was said; the person reads Traditional. So words with
+// Han characters and no kana (Japanese keeps its own kanji) are turned into Traditional (Taiwan) with OpenCC's cn → tw,
+// character by character and never word by word, so the words stay the person's own (软件 becomes 軟件, not 軟體).
+// English in among them stays as it was. The person's yes to opencc-js: 2026-12-24 (FUN-332). The tables load with the
+// first one.
+const HAN = /\p{Script=Han}/u, KANA = /[\p{Script=Hiragana}\p{Script=Katakana}]/u;
+let toTraditional: ((text: string) => string) | null = null;
+export async function traditional(text: string): Promise<string> {
+  if (!HAN.test(text) || KANA.test(text)) return text;
+  const convert = toTraditional ?? (toTraditional = (await import("opencc-js/cn2t")).Converter({ from: "cn", to: "tw" }));
+  return convert(text);
 }
 
 /** why the service said no: its own words where it gave any, else what its status means */
