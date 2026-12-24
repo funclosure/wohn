@@ -5,20 +5,24 @@
 // takes the line back out of what you said and shows the video instead, from its first frame; a tap plays it.
 import { el } from "../common.ts";
 import { ICON } from "./icons.ts";
+import { upload, again as uploadAgain, stop as stopUpload, rateOf, type Upload } from "../../upload.ts";
 
 export const VIDEO_TYPES = /^video\/(mp4|quicktime|webm)$/;
-export const MAX_VIDEO = 200 * 1024 * 1024;
-export const MAX_VIDEO_WORDS = "200 MB";
+// (in pieces that go on after a cut, FUN-315: web/src/upload.ts; the server also says no to more than this, and to a
+// video that would leave its disk with less than 20 GB, before anything is sent)
+export const MAX_VIDEO = 4 * 1000 ** 3;
+export const MAX_VIDEO_WORDS = "4 GB";
 
 export interface Vid {
   name: string; size: number; seconds?: number; url: string; path?: string; file?: string; failed?: string;
   // (going up, FUN-293: its own number, for the rings that show it; the file itself, to start again from; how much is up;
   // whether it failed for the connection, which comes back by itself, or was refused)
   id?: number; src?: File; loaded?: number; net?: boolean; tries?: number;
+  rate?: number;                       // (how fast it goes, bytes a second, once that can be told: FUN-315)
   line?: string;                       // (its line as it was sent, for one taken back from what was held: FUN-299)
 }
 
-const mb = (n: number) => n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
+const mb = (n: number) => n >= 1024 ** 3 ? `${(n / 1024 ** 3).toFixed(1)} GB` : n >= 1024 * 1024 ? `${(n / 1024 / 1024).toFixed(1)} MB` : `${Math.max(1, Math.round(n / 1024))} KB`;
 const clock = (s: number) => `${Math.floor(s / 60)}:${String(Math.round(s % 60)).padStart(2, "0")}`;
 
 /** how long a video is, from its own metadata (undefined if the browser can't read it) */
@@ -33,12 +37,12 @@ function lengthOf(url: string): Promise<number | undefined> {
   });
 }
 
-// ---------- going up (FUN-293) ----------
-// A video goes up with XMLHttpRequest, whose upload tells how far it is (fetch doesn't), and belongs to the page, not to
-// the window it was dropped in: it carries on while you're in another session or in the room. Cut off by the
-// connection (a phone locked, a train in a tunnel), it starts again by itself once the page is back in view or online.
+// ---------- going up (FUN-293, FUN-315) ----------
+// A video belongs to the page, not to the window it was dropped in: it carries on while you're in another session or in
+// the room. It goes up in pieces (web/src/upload.ts, a "video" for the server): cut off by the connection (a phone
+// locked, a train in a tunnel), it goes on from where it stopped, by itself.
 let nextId = 1;
-const live = new Set<Vid>(), xhrs = new Map<Vid, XMLHttpRequest>(), measured = new WeakMap<Vid, Promise<void>>();
+const live = new Set<Vid>(), ups = new Map<Vid, Upload>(), measured = new WeakMap<Vid, Promise<void>>();
 const heard = new Set<(v: Vid) => void>();
 /** told of each step of each video going up: how far, up, failed */
 export function onVid(f: (v: Vid) => void) { heard.add(f); return () => heard.delete(f); }
@@ -58,53 +62,37 @@ export function startUpload(v: Vid) {
   if (!v.src || v.path) return;
   v.id ??= nextId++;
   live.add(v);
-  xhrs.get(v)?.abort();
-  v.failed = undefined; v.net = undefined; v.loaded = 0;
   if (!measured.has(v)) measured.set(v, lengthOf(v.url).then((s) => { v.seconds = s; }));
-  const x = new XMLHttpRequest();
-  xhrs.set(v, x);
-  x.open("POST", `/api/upload?name=${encodeURIComponent(v.name)}`);
-  x.setRequestHeader("content-type", v.src.type);
-  let paintAt = 0;
-  x.upload.onprogress = (e) => {
-    v.loaded = e.loaded;
-    const now = performance.now();
-    if (now - paintAt > 120 || e.loaded >= v.size) { paintAt = now; tell(v); }
-  };
-  x.onload = async () => {
-    if (xhrs.get(v) !== x) return;
-    xhrs.delete(v);
-    let j: { path?: unknown; file?: unknown; error?: unknown } = {};
-    try { j = JSON.parse(x.responseText); } catch {}
-    if (x.status >= 200 && x.status < 300 && typeof j.path === "string") {
+  const was = ups.get(v);
+  if (was) { uploadAgain(was); return; }
+  ups.set(v, upload(v.src, "video", async (u) => {
+    if (ups.get(v) !== u) return;
+    v.loaded = u.sent; v.rate = rateOf(u); v.failed = u.failed; v.net = u.net;
+    if (u.done) {
       await measured.get(v);
-      v.path = j.path; v.file = typeof j.file === "string" ? j.file : undefined; v.loaded = v.size; v.tries = 0;
-    } else if (x.status === 0 || x.status >= 500) netFail(v);
-    else v.failed = typeof j.error === "string" ? j.error : `it didn't go up (${x.status})`;
+      v.path = u.done.path; v.file = u.done.file; v.loaded = v.size; v.tries = 0; v.rate = undefined;
+    }
     tell(v);
-  };
-  x.onerror = x.ontimeout = () => { if (xhrs.get(v) === x) { xhrs.delete(v); netFail(v); tell(v); } };
-  x.onabort = () => { if (xhrs.get(v) === x) { xhrs.delete(v); netFail(v); tell(v); } };
-  x.send(v.src);
-  tell(v);
-}
-function netFail(v: Vid) {
-  v.failed = "the connection dropped"; v.net = true;
-  // (in view: once more, a moment later; out of view, it waits to be back: below)
-  if (!document.hidden && (v.tries ?? 0) < 1 && navigator.onLine !== false) { v.tries = (v.tries ?? 0) + 1; setTimeout(() => { if (live.has(v) && v.net) startUpload(v); }, 1500); }
+  }));
 }
 /** taken off (or sent without it): it stops going up */
 export function forget(v: Vid) {
   live.delete(v);
-  const x = xhrs.get(v); xhrs.delete(v); x?.abort();
+  const u = ups.get(v); ups.delete(v); if (u) stopUpload(u);
   if (v.src) URL.revokeObjectURL(v.url);
 }
 /** any video going up, anywhere on the page */
 export const anyGoing = () => [...live].some(going);
-const again = () => { if (document.hidden) return; for (const v of live) if (v.net && v.failed) { v.tries = 0; startUpload(v); } };
-document.addEventListener("visibilitychange", again);
-addEventListener("online", again);
-addEventListener("pageshow", again);
+/** how long is left for these, in words, once that can be told ("about 3 min left") */
+export function leftOf(vs: Vid[]): string | null {
+  const going = vs.filter((v) => !v.path && !v.failed);
+  if (!going.length || going.some((v) => !v.rate)) return null;
+  const rest = going.reduce((n, v) => n + Math.max(0, v.size - (v.loaded ?? 0)), 0), rate = going.reduce((n, v) => n + (v.rate ?? 0), 0);
+  const s = rest / rate;
+  if (s < 50) return `${Math.max(5, Math.round(s / 5) * 5)} s left`;
+  if (s < 3600) return `about ${Math.round(s / 60)} min left`;
+  return `about ${Math.floor(s / 3600)} h ${Math.round((s % 3600) / 60)} min left`;
+}
 
 /** the rings and words of a video wherever it shows (the message box, the message on its way) */
 export function paintVid(v: Vid) {

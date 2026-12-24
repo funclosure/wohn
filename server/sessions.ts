@@ -5,6 +5,7 @@
 import { mkdirSync, readdirSync, statSync } from "node:fs";
 import { rm, rename } from "node:fs/promises";
 import { WOHN_HOME } from "./world.ts";
+import { addKind } from "./uploads.ts";
 import { agentOf, defaultAgent, agents } from "./agents/index.ts";
 import type { Session, AgentAdapter, Can, StartOptions } from "./agents/types.ts";
 export type { Kind, Status, Session, Ended, Can, Ask, Dialog, Choice, Answered, Said, QueueOp, Pending } from "./agents/types.ts";
@@ -65,6 +66,17 @@ export async function savePictures(pics: Picture[] = []): Promise<string[]> {
 // named by the time and its own name (letters, digits, . _ - only), so the line it's sent as can name it
 const VIDEO_EXT: Record<string, string> = { "video/mp4": "mp4", "video/quicktime": "mov", "video/webm": "webm" };
 export const MAX_VIDEO = 200 * 1024 * 1024;
+const videoName = (name: string, ext: string) =>
+  `${Date.now()}-${(name.replace(/\.[^.]*$/, "").replace(/[^\w.-]+/g, "-").replace(/^[-.]+|-+$/g, "") || "video").slice(0, 60)}.${ext}`;
+// (sent in pieces, FUN-315: a video, up to 4 GB, ends up in pictures/ under the name the old way gave it; the transfer
+// itself is server/uploads.ts, which knows nothing of videos)
+export const MAX_VIDEO_UPLOAD = Number(process.env.WOHN_MAX_UPLOAD) || 4 * 1000 ** 3;
+addKind("video", {
+  accept: ({ name, type }) => {
+    const ext = VIDEO_EXT[type];
+    return ext ? { dir: IMG_DIR, file: videoName(name, ext), max: MAX_VIDEO_UPLOAD, what: "videos" } : { error: "only mp4, mov or webm videos", status: 415 };
+  },
+});
 // (written under a name of its own until it's whole, then renamed: a page that goes away half way, or a phone that
 // locks, leaves no half video that looks whole; what such a one leaves is cleared once it's an hour old: FUN-293)
 const PART = ".part";
@@ -80,8 +92,7 @@ export async function saveVideo(body: ReadableStream<Uint8Array> | null, type: s
   const ext = VIDEO_EXT[type.split(";")[0].trim()];
   if (!ext) return { error: "only mp4, mov or webm videos" };
   if (!body) return { error: "no video in it" };
-  const stem = (name.replace(/\.[^.]*$/, "").replace(/[^\w.-]+/g, "-").replace(/^[-.]+|-+$/g, "") || "video").slice(0, 60);
-  const file = `${Date.now()}-${stem}.${ext}`, path = `${IMG_DIR}/${file}`;
+  const file = videoName(name, ext), path = `${IMG_DIR}/${file}`;
   mkdirSync(IMG_DIR, { recursive: true });
   clearParts();
   const part = path + PART, w = Bun.file(part).writer();

@@ -37,6 +37,7 @@
 import { running, newLoop, loopText, handoverText, type Loop, type Leg } from "./loop.ts";
 import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, lastCwd, carriedFrom, readPage, readTail, NoTranscript, activeAt, pending, picture, saveVideo, say, sayFiles, savePictures, startBackground, stopBackground, askOf, dialog, dismiss, answer, answerTyped, answerMany, type Session, type Ended, type Ask, paneOfSession, askTrust, answerTrust, trustState, trustsNow, untrusted, watched, stepStatusLines, statusLineOf, defaultAgent, agentFor, agentOf, reachFor, agents, agentProblems } from "./sessions.ts";
 import { mdPage } from "./mdpage.ts";
+import { startUpload, uploadAt, putPiece } from "./uploads.ts";
 import { resolve as resolvePath, join as joinPath } from "node:path";
 import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cleanDoing, onRoomChange, reloadRoom, interiorNow, setupNow, whatChanged, cleanName, cleanLook, WOHN_HOME, shownById, type Place, type Card, type Shown, type Held } from "./world.ts";
 import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
@@ -1054,7 +1055,7 @@ async function see(part?: string, ui = false): Promise<{ path: string; view: any
 
 const server = Bun.serve<WsData>({
   port,
-  maxRequestBodySize: 210 * 1024 * 1024,      // (a video in a message, up to 200 MB: FUN-257)
+  maxRequestBodySize: 210 * 1024 * 1024,      // (pictures in a message, and a video all at once from a page before FUN-315; a bigger one goes in pieces of 8 MB: server/uploads.ts)
   hostname: "127.0.0.1",
   async fetch(req, server) {
     const url = new URL(req.url);
@@ -1666,7 +1667,21 @@ const server = Bun.serve<WsData>({
       const pic = await picture(s, { file: q.get("file") ?? undefined, at: q.has("at") ? Number(q.get("at")) : undefined, i: Number(q.get("i")) || 0 });
       return pic ? new Response(pic.bytes, { headers: { "content-type": pic.type, "cache-control": "private, max-age=86400" } }) : bad("no such picture", 404);
     }
+    // a video in a message, of any practical size (FUN-315): in pieces that go on where a dropped connection left off
+    if (p === "/api/upload/start" && req.method === "POST") {
+      const b = await json(req);
+      const r = await startUpload({ kind: "video", ...b });          // (a video, unless it says what else it is)
+      return "error" in r ? bad(r.error, r.status) : Response.json(r);
+    }
+    if (p.startsWith("/api/upload/") && (req.method === "GET" || req.method === "POST")) {
+      const id = p.slice("/api/upload/".length);
+      if (req.method === "GET") { const r = await uploadAt(id); return r ? Response.json(r) : bad("nothing like it is on its way: send it again", 404); }
+      const len = req.headers.get("content-length");
+      const r = await putPiece(id, Number(url.searchParams.get("piece")), req.body, len === null ? undefined : Number(len));
+      return "error" in r ? bad(r.error, r.status) : Response.json(r);
+    }
     // a video dropped in a message (FUN-257), saved in the room's pictures/ as it's dropped: its path, for the line
+    // (all at once, up to 200 MB: a page from before FUN-315 still sends it so, until it's reloaded)
     if (p === "/api/upload" && req.method === "POST") {
       const len = req.headers.get("content-length");
       const r = await saveVideo(req.body, req.headers.get("content-type") ?? "", url.searchParams.get("name") ?? "video", len === null ? undefined : Number(len));

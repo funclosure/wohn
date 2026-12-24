@@ -19,7 +19,7 @@ import { miniBlock, drawMini } from "../miniblock.ts";
 import { Pad, type Answer } from "../answering.ts";
 import { openViewer } from "./viewer.ts";
 import { shownCard } from "../shown-card.ts";
-import { videoLines, videoBox, videoThumb, vidsOf } from "./videos.ts";
+import { videoLines, videoBox, videoThumb, vidsOf, leftOf } from "./videos.ts";
 import "./chat.css";
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
@@ -547,14 +547,15 @@ export class Chat {
     const dot = () => document.createTextNode(" · ");
     const bad = o.vids.filter((v) => v.failed);
     if (o.state === "stuck") {
-      t.replaceChildren(el("span", "c-out-bad", bad.length > 1 ? `${bad.length} videos didn't go up` : "One video didn't go up"), dot(),
+      // (one refused says why: too big, or the Mac's disk, FUN-315)
+      t.replaceChildren(el("span", "c-out-bad", bad.length > 1 ? `${bad.length} videos didn't go up` : `One video didn't go up: ${bad[0].failed}`), dot(),
         b("Try again", () => retry(o)), dot(), b(o.vids.length > bad.length || o.text.trim() || o.pics.length ? "Send without it" : "Put it away", () => withoutFailed(o)));
       t.title = bad.map((v) => `${v.name}: ${v.failed}`).join("\n");
     } else if (o.state === "failed") {
       t.replaceChildren(`Not sent: ${o.why ?? "the server didn't answer"}`, dot(), b("Try again", () => retry(o)));
     } else if (o.state === "sending") t.replaceChildren("Sending…");
     else if (bad.length) t.replaceChildren(`Waiting for the connection · ${pctOf(o)}%`, dot(), b("Try again", () => retry(o)));
-    else t.replaceChildren(`Sending · ${pctOf(o)}%`);
+    else { const left = leftOf(o.vids); t.replaceChildren(`Sending · ${pctOf(o)}%${left ? ` · ${left}` : ""}`); }   // (FUN-315)
     // (× : back into the message box, its words and videos, nothing lost; not once it's being sent)
     if (o.state !== "sending") {
       const why = o.state === "failed" ? o.why : undefined;

@@ -140,6 +140,12 @@ test("a change needs POST and JSON: text/plain and form posts are refused; an up
   expect(await ask(port, { ...page(), "Content-Type": "application/json; charset=utf-8" }, { method: "POST", body: "{}" })).toBe(200);
   expect(await ask(port, { ...page(), "Content-Type": "text/plain" }, { method: "POST", path: "/api/upload", body: "x" })).toBe(415);
   expect(await ask(port, { ...page(), "Content-Type": "video/mp4" }, { method: "POST", path: "/api/upload", body: "x" })).toBe(200);
+  // (a piece of a file going up, FUN-315: its bytes as they are, only at a piece's own address; a form post can't send it)
+  const piece = "/api/upload/0123456789abcdef01234567?piece=0";
+  expect(await ask(port, { ...page(), "Content-Type": "application/octet-stream" }, { method: "POST", path: piece, body: "x" })).toBe(200);
+  expect(await ask(port, { ...page(), "Content-Type": "text/plain" }, { method: "POST", path: piece, body: "x" })).toBe(415);
+  expect(await ask(port, { ...page(), "Content-Type": "application/octet-stream" }, { method: "POST", path: "/api/say", body: "x" })).toBe(415);
+  expect(await ask(port, { ...page(), "Content-Type": "application/octet-stream" }, { method: "POST", path: "/api/upload/../say", body: "x" })).toBe(415);
   expect(await ask(port, page(), { method: "DELETE" })).toBe(405);
   expect(await ask(port, page(), { method: "PUT", body: "{}" })).toBe(405);
 });

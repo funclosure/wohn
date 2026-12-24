@@ -22,6 +22,7 @@ world.json
 *.tmp
 ink.json
 pictures/
+uploads/
 covers/
 builds.json
 main/

@@ -97,6 +97,8 @@ export function makeGuard(o: GuardOptions) {
     if (req.method !== "POST") return no("GET or POST only", 405);
     const type = (req.headers.get("content-type") ?? "").split(";")[0].trim().toLowerCase();
     if (url.pathname === "/api/upload") return /^video\//.test(type) ? null : no("a video only", 415);
+    // (a piece of a file going up, FUN-315: its bytes as they are; a type a page elsewhere can't send without asking)
+    if (/^\/api\/upload\/[0-9a-f]{24}$/.test(url.pathname)) return type === "application/octet-stream" ? null : no("a piece's bytes only (application/octet-stream)", 415);
     return type === "application/json" ? null : no("send JSON (content-type: application/json)", 415);
   };
 }
