@@ -2,11 +2,11 @@
 // for ElevenLabs (never a real key): the key in the service's header only, v4 Turbo in the reply's language, a reading
 // kept so again costs nothing, and the cache outside the room's folder.
 import { test, expect, beforeAll, afterAll } from "bun:test";
-import { mkdtempSync, writeFileSync, readdirSync } from "node:fs";
+import { mkdtempSync, writeFileSync, readdirSync, utimesSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { speakableText, speechLanguage } from "../server/speakable.ts";
-import { speak, readerId, READERS, SPEAK_MODEL } from "../server/voice.ts";
+import { speak, readerId, READERS, SPEAK_MODEL, trimCache } from "../server/voice.ts";
 
 test("the prose only: no code, tables, pictures, paths, addresses or hashes; links keep their words", () => {
   const reply = [
@@ -77,6 +77,38 @@ test("a reading: the key in the header, v4 Turbo, the language; kept, so again d
   expect(again.headers.get("x-wohn-kept")).toBe("1");
   expect((await again.arrayBuffer()).byteLength).toBe(3000);
   expect(calls).toHaveLength(1);
+});
+
+test("two asks at once share one reading; an ask with a range (Safari) gets a 206 of it, first time and kept", async () => {
+  const before = calls.length;
+  const bytes = new Uint8Array(4000).map((_, i) => i % 251);
+  answer = () => new Response(bytes, { headers: { "content-type": "audio/mpeg" } });
+  const [a, b, c] = await Promise.all([speak(file, "said once", "en"), speak(file, "said once", "en", undefined, "bytes=0-1"), speak(file, "said once", "en", undefined, "bytes=0-")]);
+  expect(calls.length - before).toBe(1);
+  expect((await a.arrayBuffer()).byteLength).toBe(4000);
+  expect(b.status).toBe(206);
+  expect(b.headers.get("content-range")).toBe("bytes 0-1/4000");
+  expect(b.headers.get("accept-ranges")).toBe("bytes");
+  expect([...new Uint8Array(await b.arrayBuffer())]).toEqual([0, 1]);
+  expect(c.status).toBe(206);
+  expect((await c.arrayBuffer()).byteLength).toBe(4000);
+  await Bun.sleep(50);
+  const kept = await speak(file, "said once", "en", undefined, "bytes=1000-1009");
+  expect(kept.status).toBe(206);
+  expect(kept.headers.get("content-range")).toBe("bytes 1000-1009/4000");
+  expect([...new Uint8Array(await kept.arrayBuffer())]).toEqual([...bytes.subarray(1000, 1010)]);
+  expect((await speak(file, "said once", "en", undefined, "bytes=9000-")).status).toBe(416);
+  expect(calls.length - before).toBe(1);
+});
+
+test("the cache is trimmed to its size, the readings heard longest ago first", () => {
+  const d = mkdtempSync(join(tmpdir(), "wohn-cache-"));
+  for (const [i, n] of ["old", "mid", "new"].entries()) {
+    writeFileSync(join(d, `${n}.mp3`), new Uint8Array(1000));
+    utimesSync(join(d, `${n}.mp3`), new Date(Date.now() - (3 - i) * 60000), new Date(Date.now() - (3 - i) * 60000));
+  }
+  trimCache(d, 2500);
+  expect(readdirSync(d).sort()).toEqual(["mid.mp3", "new.mp3"]);
 });
 
 test("no key: no reading; a refusal says why without the key, even if the service repeats it", async () => {

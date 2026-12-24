@@ -1700,7 +1700,7 @@ const server = Bun.serve<WsData>({
     if (p.startsWith("/api/speak/") && req.method === "GET") {
       const r = toRead.get(p.slice("/api/speak/".length));
       if (!r) return bad("that reading isn't here any more: ask for it again", 404);
-      return speak(keyFile(setupNow().voice), r.text, r.language, setupNow().reader);
+      return speak(keyFile(setupNow().voice), r.text, r.language, setupNow().reader, req.headers.get("range"));
     }
     // a video in a message, of any practical size (FUN-315): in pieces that go on where a dropped connection left off
     if (p === "/api/upload/start" && req.method === "POST") {

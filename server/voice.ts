@@ -6,9 +6,9 @@
 // The recording: held in memory for its one request, sent on, and let go; never written. It's up to MAX_BYTES.
 // Tests use a stand-in for the service (WOHN_VOICE_URL), never a real key.
 import { createHash } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, statSync, unlinkSync, utimesSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 
 export const HEAR_MODEL = "scribe_v3";
 /** the most a recording may be: about two minutes of speech as a page records it, with room to spare */
@@ -95,33 +95,100 @@ export const readerId = (name: string | undefined) => {
   return READERS[n] ?? (/^[A-Za-z0-9]{16,32}$/.test(name ?? "") ? name! : Object.values(READERS)[0]);
 };
 const MP3 = { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=31536000, immutable" };
+/** how much of the cache is kept: the most recently heard, up to this many bytes (each new reading trims the rest) */
+export const CACHE_BYTES = 200 * 1024 * 1024;
 
-/** a text read aloud, as an mp3 response: from the cache when it's been read before, else streamed as it comes */
-export async function speak(file: string | null, text: string, language: "en" | "zh", reader?: string): Promise<Response> {
+// A reading on its way: its pieces so far, and every ask for it shares them, so two asks at once pay for one reading
+// (Safari asks for media more than once). Kept whole in the cache once it has all come.
+class Reading {
+  chunks: Uint8Array[] = []; ended = false; failed = false;
+  private wake: (() => void)[] = [];
+  whole: Promise<Uint8Array | null>;
+  constructor(body: ReadableStream<Uint8Array>, kept: string) {
+    this.whole = (async () => {
+      try { for await (const c of body) { this.chunks.push(c); this.poke(); } }
+      catch { this.failed = true; this.ended = true; this.poke(); return null; }
+      this.ended = true; this.poke();
+      const all = Buffer.concat(this.chunks);
+      try { mkdirSync(dirname(kept), { recursive: true }); writeFileSync(kept + ".part", all); renameSync(kept + ".part", kept); trimCache(dirname(kept)); } catch {}
+      return new Uint8Array(all);
+    })();
+  }
+  private poke() { const w = this.wake; this.wake = []; w.forEach((f) => f()); }
+  /** the reading as it comes: what's here already, then the rest */
+  stream(): ReadableStream<Uint8Array> {
+    let i = 0;
+    return new ReadableStream({
+      pull: async (ctl) => {
+        while (i >= this.chunks.length && !this.ended) await new Promise<void>((r) => this.wake.push(r));
+        if (i < this.chunks.length) ctl.enqueue(this.chunks[i++]);
+        else if (this.failed) ctl.error(new Error("the reading broke off"));
+        else ctl.close();
+      },
+    });
+  }
+}
+const onTheWay = new Map<string, Promise<Reading | Response>>();
+
+/** a text read aloud, as an mp3 response. Kept: from the cache, whole or the byte range asked for. Else from the
+ *  service: streamed as it comes to an ask with no range (Chrome); an ask with a range (Safari, which asks for media
+ *  that way and wants 206) waits for it whole, then gets its range. Asks at once share one reading. */
+export async function speak(file: string | null, text: string, language: "en" | "zh", reader?: string, range?: string | null): Promise<Response> {
   const key = readKey(file);
   if (!key) return Response.json({ error: "no voice here: the room has no speech key (wohn setup voice <file>)" }, { status: 404 });
   text = text.trim().slice(0, SPEAK_MAX);
   if (!text) return Response.json({ error: "nothing to read" }, { status: 400 });
   const voice = readerId(reader), dir = voiceCache();
   const kept = join(dir, createHash("sha256").update(`${SPEAK_MODEL}\n${voice}\n${language}\n${text}`).digest("hex") + ".mp3");
-  if (existsSync(kept)) return new Response(readFileSync(kept), { headers: { ...MP3, "X-Wohn-Kept": "1" } });
-  let res: Response;
-  try {
-    res = await fetch(`${TTS()}/${voice}/stream?output_format=mp3_44100_128`, {
-      method: "POST", signal: AbortSignal.timeout(120_000),
-      headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
-      body: JSON.stringify({ text, model_id: SPEAK_MODEL, language_code: language }),
-    });
-  } catch (e) { return Response.json({ error: scrub(`the voice service couldn't be reached (${(e as Error).name})`, key) }, { status: 502 }); }
-  if (!res.ok || !res.body) return Response.json({ error: scrub(await refusal(res), key) }, { status: res.status === 429 ? 429 : 502 });
-  // (one branch plays; the other is kept once whole, even if the page stops listening: it's been paid for)
-  const [play, keep] = res.body.tee();
-  void (async () => {
-    const chunks: Uint8Array[] = [];
-    for await (const c of keep) chunks.push(c);
-    mkdirSync(dir, { recursive: true });
-    writeFileSync(kept + ".part", Buffer.concat(chunks));
-    renameSync(kept + ".part", kept);
-  })().catch(() => {});
-  return new Response(play, { headers: MP3 });
+  if (existsSync(kept)) {
+    try { const t = new Date(); utimesSync(kept, t, t); } catch {}                    // (heard again: kept longer)
+    return keptReading(new Uint8Array(readFileSync(kept)), range, { "X-Wohn-Kept": "1" });
+  }
+  let way = onTheWay.get(kept);
+  if (!way) {
+    way = (async (): Promise<Reading | Response> => {
+      let res: Response;
+      try {
+        res = await fetch(`${TTS()}/${voice}/stream?output_format=mp3_44100_128`, {
+          method: "POST", signal: AbortSignal.timeout(120_000),
+          headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+          body: JSON.stringify({ text, model_id: SPEAK_MODEL, language_code: language }),
+        });
+      } catch (e) { return Response.json({ error: scrub(`the voice service couldn't be reached (${(e as Error).name})`, key) }, { status: 502 }); }
+      if (!res.ok || !res.body) return Response.json({ error: scrub(await refusal(res), key) }, { status: res.status === 429 ? 429 : 502 });
+      return new Reading(res.body, kept);
+    })();
+    onTheWay.set(kept, way);
+    void way.then(async (r) => { if (r instanceof Reading) await r.whole; onTheWay.delete(kept); });
+  }
+  const r = await way;
+  if (!(r instanceof Reading)) return r.clone() as Response;
+  if (range) {
+    const whole = await r.whole;
+    return whole ? keptReading(whole, range) : Response.json({ error: "the reading broke off: try again" }, { status: 502 });
+  }
+  return new Response(r.stream(), { headers: MP3 });
+}
+
+/** a kept reading, whole or the one byte range asked for (Safari asks "bytes=0-1" first, and plays only after a 206) */
+function keptReading(bytes: Uint8Array, range?: string | null, more: Record<string, string> = {}): Response {
+  const all: Record<string, string> = { ...MP3, ...more, "Accept-Ranges": "bytes" };
+  const size = bytes.length, m = range ? /^bytes=(\d*)-(\d*)$/.exec(range.trim()) : null;
+  if (!m || (m[1] === "" && m[2] === "")) return new Response(bytes, { headers: { ...all, "Content-Length": String(size) } });
+  const start = m[1] === "" ? Math.max(0, size - Number(m[2])) : Number(m[1]);
+  const end = m[1] === "" || m[2] === "" ? size - 1 : Math.min(Number(m[2]), size - 1);
+  if (start >= size || start > end) return new Response(null, { status: 416, headers: { ...all, "Content-Range": `bytes */${size}` } });
+  return new Response(bytes.subarray(start, end + 1), { status: 206, headers: { ...all, "Content-Range": `bytes ${start}-${end}/${size}`, "Content-Length": String(end - start + 1) } });
+}
+
+/** the cache, trimmed to CACHE_BYTES: the readings heard longest ago go first */
+export function trimCache(dir = voiceCache(), max = CACHE_BYTES) {
+  let files: { f: string; size: number; at: number }[];
+  try { files = readdirSync(dir).filter((f) => f.endsWith(".mp3")).map((f) => { const st = statSync(join(dir, f)); return { f, size: st.size, at: st.mtimeMs }; }); }
+  catch { return; }
+  let total = files.reduce((n, x) => n + x.size, 0);
+  for (const x of files.sort((a, b) => a.at - b.at)) {
+    if (total <= max) break;
+    try { unlinkSync(join(dir, x.f)); total -= x.size; } catch {}
+  }
 }

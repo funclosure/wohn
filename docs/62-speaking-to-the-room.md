@@ -66,7 +66,16 @@ sentences, English and Mandarin, were made for the choice (Matilda, Sarah, Georg
 - **Kept:** each reading is kept whole once it has come (even if the page stopped listening: it's been paid for), by
   what was read, the voice and the language, in the system's cache folder (`~/Library/Caches/wohn/voice` on a Mac,
   `~/.cache/wohn/voice` elsewhere, or `WOHN_VOICE_CACHE`), never in the room's folder, which is kept in git. Again
-  costs nothing.
+  costs nothing. The cache holds 200 MB at most: each new reading trims it, the ones heard longest ago first (hearing
+  one again keeps it longer). Removing the folder is safe; it fills again as replies are heard.
+- **Safari asks in ranges.** It asks for media "bytes=0-1" first and plays only after a 206. A kept reading answers
+  any range. One still coming from the service is streamed as it comes to an ask with no range (Chrome, first sound
+  at once); an ask with a range waits until it has all come, then gets its range, so on an iPhone a long reply takes a
+  moment more before the first sound the first time. Asks at once share one reading (Safari asks more than once): it's
+  paid for once.
+- **Checked on the simulated iPhone 17 (iOS 27.2), in Safari and from a Home Screen icon**, on a stand-in service:
+  Safari asked bytes=0-1 and then the rest, each answered 206; the English and the Mandarin reply played the first
+  time and from the cache; pause, go on, and switching to another reply; the Dynamic Island showed it playing.
 
 `server/voice.ts` (`speak`), `server/speakable.ts`, `web/src/ui/listen.ts`; tests on a stand-in (`test/speak.test.ts`).
 
