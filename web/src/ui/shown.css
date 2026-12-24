@@ -60,3 +60,8 @@
 /* (in the narrow full-screen list, a picture's title has the row: who sent it stands aside rather than show as "W.") */
 body:has(#win.w.open.full) .ask.shown.media .shown-from { display: none; }
 @media (max-width: 560px) { .ask.shown.media .shown-from { display: none; } }
+/* on a touch screen (FUN-336): ↓ and × a finger's size each, apart, so putting a slip away can't start a download */
+@media (pointer: coarse) {
+  .shown-dl, .shown-x { width: 40px; height: 40px; margin-left: 0; font-size: 17px; }
+  .shown-x { margin-left: 10px; }
+}

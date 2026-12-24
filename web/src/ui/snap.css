@@ -35,3 +35,24 @@
   font-weight: 600; cursor: pointer; }
 .snap-attach:hover { background: #000; }
 .snap-foot { color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font-size: 12px; text-align: center; }
+
+/* the darkest marker seen on a dark card too (FUN-336) */
+.snap-c i { box-shadow: 0 0 0 1.5px color-mix(in srgb, var(--ink-c) 35%, transparent); }
+/* on a touch screen (FUN-336): the tools, colours, Undo, Attach and × a finger's size each; × well apart from Attach */
+@media (pointer: coarse) {
+  .snap-tray { flex-wrap: nowrap; gap: 0; justify-content: space-between; }
+  .snap-tray .snap-sep { display: none; }
+  .snap-tray > button { flex: 0 1 44px; min-width: 36px; }
+  .snap-tool, .snap-c { width: 44px; height: 44px; }
+  .snap-textbtn { min-height: 44px; padding: 0 12px; font-size: 14px; }
+  .snap-attach { min-height: 44px; padding-left: 18px; padding-right: 18px; font-size: 14px; }
+  .snap-card { box-sizing: border-box; max-width: calc(100vw - 16px); }
+  .snap-stage { justify-self: center; }
+  .snap-head { gap: 4px 6px; }
+  .snap-head > b { order: 0; }
+  .snap-x { order: 1; width: 44px; height: 44px; margin-left: auto; }
+  .snap-tray { order: 2; flex-basis: 100%; margin-left: 0; }
+  .snap-head > .snap-textbtn { order: 3; }
+  .snap-attach { order: 4; margin-left: auto; }
+  .snap-x svg { width: 12px; height: 12px; }
+}

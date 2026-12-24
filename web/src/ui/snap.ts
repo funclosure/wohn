@@ -52,6 +52,8 @@ tray.append(undoB);
 const attachB = el("button", "snap-attach", "Attach"); attachB.type = "button"; attachB.title = "Put it with your words (Enter)";
 attachB.onclick = () => attach();
 head.append(el("b", "", "Snap and mark"), tray, attachB, xB);
+// (on a touch screen Undo goes beside Attach, under the tools, and × to the title's line: FUN-336)
+if (matchMedia("(hover: none) and (pointer: coarse)").matches) { undoB.previousElementSibling?.remove(); head.insertBefore(undoB, attachB); }
 
 const stage = el("div", "snap-stage");
 const pic = el("canvas", "snap-pic"), ink = el("canvas", "snap-ink");
@@ -59,7 +61,10 @@ ink.setAttribute("role", "img"); ink.setAttribute("aria-label", "Your snap: draw
 const wordsIn = el("input", "snap-words"); wordsIn.type = "text"; wordsIn.hidden = true; wordsIn.placeholder = "Words…"; wordsIn.maxLength = 120;
 stage.append(pic, ink, wordsIn);
 
-const foot = el("div", "snap-foot", "Draw on it, then Attach (or Enter): it goes with what you write next · Esc throws it away");
+// (no key names on a touch screen: FUN-336)
+const foot = el("div", "snap-foot", matchMedia("(hover: none) and (pointer: coarse)").matches
+  ? "Draw on it, then Attach: it goes with what you write next · × throws it away"
+  : "Draw on it, then Attach (or Enter): it goes with what you write next · Esc throws it away");
 const card = el("div", "snap-card");
 card.append(head, stage, foot);
 layer.append(card);
@@ -107,7 +112,7 @@ export async function snap() {
     head.querySelector("b")!.after(toEl);
     hideWords();
     layer.hidden = false;
-    fit();
+    fit(); requestAnimationFrame(fit);   // (again, measured, once it has a size: FUN-336)
     setTimeout(() => attachB.focus(), 0);
   } finally { busy = false; }
 }
@@ -116,7 +121,9 @@ let snapTarget: string | null = null;
 // the picture as large as the screen allows, its own shape
 function fit() {
   if (!W) return;
-  const maxW = innerWidth - 48, maxH = innerHeight - 150;
+  // (what's around the picture, as it is: a phone's head is taller, its buttons a finger's size: FUN-336)
+  const around = stage.offsetHeight ? card.offsetHeight - stage.offsetHeight : 126;
+  const maxW = innerWidth - 48, maxH = innerHeight - around - 24;
   const k = Math.min(maxW / W, maxH / H);
   stage.style.width = Math.round(W * k) + "px"; stage.style.height = Math.round(H * k) + "px";
 }

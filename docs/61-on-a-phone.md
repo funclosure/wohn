@@ -349,3 +349,17 @@ room to bring everything back", and the mark at the bottom left is always there 
 when nothing waits, 44 px high. A Mac: as before (no mark unless something waits).
 Checked through CDP at 402 × 812, touch: in Zen after a reload, "Show all" shows; a tap on the room ends Zen; from the
 menu, the line; the mark ends it too. At 1280 × 800 as before.
+
+## Snap and mark, and the slips' buttons (FUN-336)
+
+At 402 × 812 Snap's tools and colours were 32 px, Undo 45 × 22, × 26 px right beside Attach, the darkest marker hardly
+seen on a dark card, and its foot named keys ("or Enter", "Esc"). The slips' ↓ and × were 22 px side by side, so
+putting one away could start a download. On a touch screen now:
+- **Snap:** three rows: the title with × at its right; the five tools and three colours in one row, up to 44 px each
+  (they share the row on a narrower phone); Undo and Attach, 44 px high. The picture is sized to what's around it as it
+  is (measured, no longer a fixed 150 px, which put the foot off a phone's screen), the card 8 px from the edges. The
+  foot: "Draw on it, then Attach: it goes with what you write next · × throws it away".
+- **Every screen:** the colours have a faint ring, so the darkest shows on a dark card too.
+- **The slips:** ↓ and × are 40 px each with 17 px between them.
+- A Mac: as before.
+Checked through CDP at 402 × 812 and 1280 × 800.
