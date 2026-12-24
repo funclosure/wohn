@@ -30,6 +30,11 @@ html.night { --ink-c: #eee4d2; --paper-c: #2a241e; color-scheme: dark; }
 html.night, html.night body { background: #1f1b17; }
 :root { --ink: var(--ink-c); --glass: color-mix(in srgb, var(--paper-c) 62%, transparent); --amber: #c96442; }
 /* (the room's paper, day or night, where the page shows past the room: a phone's edges, as an app: FUN-310) */
+/* (on a touch screen every field is 16 px: under that, iOS zooms the page in on it and leaves it so, FUN-322; the
+   viewport's maximum-scale already holds it, and this needs no viewport at all) */
+@media (pointer: coarse) {
+  input:not([type=checkbox]):not([type=radio]):not([type=range]):not([type=color]), textarea, select, [contenteditable] { font-size: 16px !important; }
+}
 /* (the page itself never zooms, wherever two fingers start: FUN-319; one finger still scrolls what scrolls. The room's
    canvas takes every touch itself: a pinch there comes nearer) */
 html, body { touch-action: pan-x pan-y; }

@@ -441,7 +441,7 @@ html.night {
 .t-me:not(.typing) .t-above { bottom: 0; transform: translateX(-50%); align-items: center; }
 .t-said { display: flex; flex-direction: column; align-items: inherit; gap: 4px; }
 .t-said:empty { display: none; }
-.t-said .tm { max-width: 280px; padding: 5px 11px 5.5px; border-radius: 12px; background: color-mix(in srgb, var(--paper-c) 94%, transparent); color: var(--ink-c);
+.t-said .tm { max-width: min(280px, calc(100vw - 24px)); padding: 5px 11px 5.5px; border-radius: 12px; background: color-mix(in srgb, var(--paper-c) 94%, transparent); color: var(--ink-c);
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.14); font: 450 13px/1.35 var(--w-ui); overflow-wrap: anywhere; pointer-events: auto;
   animation: t-said-in 0.22s ease-out; transition: opacity 0.35s, transform 0.35s; }
 .t-said .tm.going { opacity: 0; transform: translateY(-6px); }
@@ -479,6 +479,8 @@ html.night {
   -webkit-backdrop-filter: blur(16px) saturate(1.4); backdrop-filter: blur(16px) saturate(1.4);
   box-shadow: 0 0 0 0.5px color-mix(in srgb, var(--paper-c) 50%, transparent) inset, 0 8px 28px rgba(0, 0, 0, 0.18); color: var(--ink-c); font: 13px/1.4 var(--w-ui); }
 .t-long-card[hidden] { display: none; }
+/* (a phone: 12 px from each side, and above the keyboard while it's up: FUN-322) */
+@media (max-width: 560px) { .t-long-card { left: 12px; width: calc(100vw - 24px); box-sizing: border-box; bottom: calc(52px + var(--kb, 0px)); } }
 .t-long-card:focus-within { box-shadow: 0 0 0 1.5px rgba(217, 154, 30, 0.8), 0 8px 28px rgba(0, 0, 0, 0.18); }
 .t-long-card.drop { box-shadow: 0 0 0 2.5px var(--w-lamp), 0 8px 28px rgba(0, 0, 0, 0.18); }
 .t-long-text { display: block; width: 100%; min-height: 5.6em; max-height: min(42vh, 330px); margin: 0; padding: 3px 28px 2px 1px; border: 0;
@@ -527,7 +529,7 @@ html.night {
 .bb-lines line.under { stroke: color-mix(in srgb, var(--ink-c) 22%, transparent); stroke-width: 3.2; stroke-linecap: round; }
 .bb-lines line.over { stroke: rgba(255, 253, 248, 0.92); stroke-width: 1.3; stroke-linecap: round; }
 .bb-lines circle { fill: rgba(255, 253, 248, 0.95); stroke: color-mix(in srgb, var(--ink-c) 25%, transparent); stroke-width: 1; }
-.bb { position: absolute; left: 0; top: 0; max-width: 290px; padding: 8px 12px 9px; border-radius: 13px; background: var(--w-card);
+.bb { position: absolute; left: 0; top: 0; max-width: min(290px, calc(100vw - 24px)); padding: 8px 12px 9px; border-radius: 13px; background: var(--w-card);
   backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); box-shadow: var(--w-shadow-s); color: var(--w-ink);
   font: 12.5px/1.45 var(--w-ui); pointer-events: auto; cursor: pointer; opacity: 0; transition: opacity .35s; will-change: transform; }
 .bb.in { opacity: 1; }

@@ -8,6 +8,8 @@ if (vv) {
   const fit = () => {
     root.style.setProperty("--vv-h", `${Math.round(vv.height)}px`);
     root.style.setProperty("--vv-top", `${Math.round(vv.offsetTop)}px`);
+    // (how much of the page's bottom the keyboard covers: what sits at the foot goes up by that, FUN-322)
+    root.style.setProperty("--kb", `${Math.max(0, Math.round(innerHeight - vv.height - vv.offsetTop))}px`);
     root.classList.toggle("keyboard", innerHeight - vv.height > 120);
     if (innerHeight - vv.height <= 120 && scrollY) scrollTo(0, 0);
   };

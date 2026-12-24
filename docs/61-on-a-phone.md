@@ -103,3 +103,31 @@ block, on the page as it's live, each sent its click into the window (`.c-scroll
 window still closes it, and a tap on a name still opens its session. On a simulated iPhone 17, a tap on the block opened
 its window and no click reached it, on the live page as well as now: Safari there seems to drop that click when the
 page changes under the finger, so the case shows in Chrome; the rule holds for both.
+
+## What you write in the room stays on the screen (FUN-322)
+
+Seen at 402 × 812: your line's bubble started at the middle and ran past the right edge, over a session's reply; the box
+for a longer message was cut at the right, Send and × half outside; and the fields were 12.5 px (your line), 13.5 (the
+longer box), 14 (a window's message box), 15 (⌘K's search) and 13 (the list's search). iOS zooms the page in on any
+field under 16 px and leaves it so, which is why the page in FUN-321's picture was larger than the screen.
+
+- Your tag and your lines are kept inside the screen, 12 px from each side, by their real width (talk.ts); a line is
+  at most the screen less 24 px, and so is a reply's card.
+- A reply keeps clear of your tag and your lines, as it did of the longer box (bubbles.ts).
+- The longer box on a phone: 12 px from each side, its padding inside that width.
+- While the keyboard is up, your tag, your lines and the longer box sit above it, and the replies keep above it
+  (`visualViewport`; `--kb` in ui/keyboard.ts).
+- On a touch screen every field is 16 px (style.css).
+
+**Checked** through CDP touch at 402 × 812, the page as it's live and as it is now:
+
+| | before | now |
+|---|---|---|
+| your tag, typing a long line | 201…412 | 179…390 |
+| your line, sent | 201…501 | 90…390 |
+| the longer box; its Send, its × | 14…413; to 401, to 405 | 12…390; to 378, to 382 |
+| fields: your line, the longer box, a window's box, ⌘K, the list | 12.5, 13.5, 14, 15, 13 px | 16 px each |
+
+On a simulated iPhone 17 in Safari: "talk" tapped, the keyboard up, a long line typed: your tag over your head, above
+the keyboard, wrapping inside the screen; the page not zoomed. (A reply from a session wasn't drawn there: the scratch
+room's sessions don't answer, so a reply next to your line is checked by its rule, not on the screen.)

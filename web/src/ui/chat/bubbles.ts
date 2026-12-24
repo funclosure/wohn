@@ -120,9 +120,10 @@ function layout() {
     if (r) tags.push({ key, r });
   }
   const fixed: R[] = [];
-  for (const sel of ["#say.open", ".t-long-card:not([hidden])", "#menu.open", "#meBtn", "#history:not([hidden])"]) { const n = document.querySelector(sel); const r = n && rectOf(n, 6); if (r) fixed.push(r); }
+  for (const sel of [".t-me.on", "#say.open", ".t-long-card:not([hidden])", "#menu.open", "#meBtn", "#history:not([hidden])"]) { const n = document.querySelector(sel); const r = n && rectOf(n, 6); if (r) fixed.push(r); }
   const placed: R[] = [];
-  const W = innerWidth, H = innerHeight;
+  // (above a phone's keyboard: the last reply is seen over it, FUN-322)
+  const W = innerWidth, H = visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
   for (const b of all.values()) {
     const own = tags.find((t) => t.key === b.key);
     if (!own) { b.el.style.visibility = "hidden"; b.line.setAttribute("visibility", "hidden"); continue; }

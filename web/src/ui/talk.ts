@@ -519,9 +519,10 @@ function placeMe() {
     dock(top < innerHeight * (docked ? UNDOCK_AT : DOCK_AT));
   } else dock(false);
   // (Wayside: typing while your figure is out of view, the tag comes to the foot of the screen, its foot 64 px up;
-  // docked, where the keys' hint is, which hides while you type)
+  // docked, where the keys' hint is, which hides while you type. The foot is above a phone's keyboard: FUN-322)
+  const foot = visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
   let x = over && !docked ? over.x : innerWidth / 2;
-  let y = over && !docked ? over.y : docked && withTag ? innerHeight - 14 : innerHeight - 64;
+  let y = over && !docked ? Math.min(over.y, foot - 14) : docked && withTag ? foot - 14 : foot - 64;
   // the middle of your name is over you; the words grow to its right, so nothing moves as you type
   const lead = withTag ? nm.offsetLeft + nm.offsetWidth / 2 : 0;
   const side = withTag && !longOpen() ? 58 + (picsEl.childElementCount ? picsEl.offsetWidth + 6 : 0) : 8;
@@ -529,10 +530,15 @@ function placeMe() {
   const room = Math.round(Math.max(150, Math.min(340, innerWidth - 10 - left)));
   if (tag.style.maxWidth !== room + "px") tag.style.maxWidth = room + "px";
   if (withTag) y = Math.max(y, tag.offsetHeight + 12);
-  if (!withTag) left = Math.max(130, Math.min(innerWidth - 130, x));
+  // (all of it inside the screen, 12 px from each side, your lines over the tag included: on a phone they ran off the
+  // right edge, over a reply, FUN-322)
+  const wide = Math.max(withTag ? tag.offsetWidth : 0, above.offsetWidth);
+  if (withTag) left = Math.max(12, Math.min(left, innerWidth - 12 - wide));
+  if (!withTag) left = Math.max(12 + above.offsetWidth / 2, Math.min(innerWidth - 12 - above.offsetWidth / 2, x));
   meEl.style.transform = `translate(${left.toFixed(1)}px, ${y.toFixed(1)}px) translateY(-100%)`;
 }
 addEventListener("resize", placeMe);
+visualViewport?.addEventListener("resize", placeMe);
 
 // your lines said: bubbles over your tag, the newest at its foot, each fading up and out after a while
 function mine(text: string, urls: string[], to: string | null) {
