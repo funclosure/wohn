@@ -62,8 +62,10 @@ Read aloud by ElevenLabs' text-to-speech, **v4 Turbo**: under a second to the fi
 sentences, English and Mandarin, were made for the choice (Matilda, Sarah, George); another can be named by its id.
 
 - **Listen** on any reply: at the foot of each of Claude's replies in a window, and a small speaker on its lines in
-  the room's chat card. In a window it stands under the reply that ends a turn (the last of Claude's lines before your
-  next one, or before the end once it's no longer working); under a working line ("Filing it now.") only while the
+  the room's chat card. In a window it stands under the reply that ends a turn: for Claude Code, the words of a
+  message whose record says `stop_reason: end_turn` (each block is a record of its own, each with its message's
+  stop_reason), so a note after it, a background task finishing, doesn't hide it; for Codex and Pi, the last of their
+  lines before your next one, or before the end once they're no longer working; under a working line ("Filing it now.") only while the
   pointer is over it on a Mac, laid over the line's right end so nothing below moves, and not on touch (Wohn,
   2026-12-24: 16 of them in one stretch). One being read keeps its button. It reads the reply whole; again pauses, again goes on. One thing reads at a time: another
   Listen stops it, and so does opening the microphone. Only where the room has a key.

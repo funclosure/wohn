@@ -770,6 +770,6 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
 @media (hover: hover) {
   .c-m.claude:not(.turn-end) { position: relative; }
   .c-m.claude:not(.turn-end):hover > .listen:not([hidden]), .c-m.claude:not(.turn-end) > .listen[data-st]:not([data-st=""]) {
-    display: inline-flex; position: absolute; right: 0; bottom: -2px; margin: 0;
+    display: inline-flex; position: absolute; right: 0; bottom: 0; margin: 0;   /* (its label on the words' baseline) */
     background: var(--w-paper, var(--paper-c)); box-shadow: 0 0 0 4px var(--w-paper, var(--paper-c)); }
 }

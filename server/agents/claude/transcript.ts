@@ -19,6 +19,7 @@ export interface Said {
   tid?: string;                 // a tool call's id (its result can come in a later read)
   error?: boolean;              // a tool call whose result was an error
   cut?: boolean;                // the text was cut at TEXT_MAX
+  ends?: boolean;               // the session's words that end its turn (its record's stop_reason end_turn): Listen stays under them (FUN-333)
   file?: string;                // a tool step's picture, as the tool named it (FUN-256): the room makes it `pics`
   shows?: number;               // a tool step that ran `wohn show` (so many times): the room makes its slips `cards` (FUN-260)
   cards?: ShownCard[];          // what it showed, as cards in the chat that keep working after the slip goes (FUN-260)
@@ -206,7 +207,7 @@ function itemsOf(rec: any, errors: Set<string>, queue: QueueOp[], pic: (i: numbe
     for (const b of c) {
       if (b?.type === "text" && typeof b.text === "string") {
         const t = b.text.trim();
-        if (t && t !== "(no content)") out.push({ who: "agent", at, ...cut(t, TEXT_MAX) });
+        if (t && t !== "(no content)") out.push({ who: "agent", at, ...cut(t, TEXT_MAX), ...(rec.message?.stop_reason === "end_turn" ? { ends: true } : {}) });
       } else if (b?.type === "tool_use" && typeof b.name === "string") {
         const file = imageOf(b.name, b.input), shows = showsIn(b.input);
         out.push({ who: "tool", at, text: toolLine(b.name, b.input), ...(typeof b.id === "string" ? { tid: b.id } : {}), ...(errors.has(b.id) ? { error: true } : {}), ...(file ? { file } : {}), ...(shows ? { shows } : {}) });

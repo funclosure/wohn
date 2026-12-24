@@ -369,6 +369,7 @@ export class Chat {
       if (it.who === "agent") {
         if (end.who !== "tool" && end.who !== "agent") into.append(this.claudeHead(it));
         const m = el("div", "c-m claude md");
+        if (it.ends) m.dataset.ends = "1";
         m.innerHTML = markdown(it.text);
         withCopy(m);
         if (it.cut) m.append(el("div", "c-cut", "Cut here: the rest is in the transcript."));
@@ -434,12 +435,14 @@ export class Chat {
     this.markEnds();
     if (this.stick) this.toBottom(false);
   }
-  /** the reply that ends each turn: the last of Claude's lines before your next one, or before the end once it's no
-   *  longer working. Listen shows under those; under its working lines ("Filing it now.") only on hover (FUN-333) */
+  /** the reply that ends each turn: as its record says (Claude Code's stop_reason end_turn, so a note after it, a
+   *  background task finishing, doesn't hide it); where there's no such word (Codex, Pi), the last of its lines before
+   *  your next one, or before the end once it's no longer working. Listen shows under those; under its working lines
+   *  ("Filing it now.") only on hover (FUN-333) */
   private markEnds() {
     let last: Element | null = null;
     for (const n of this.itemsEl.children) {
-      if (n.matches(".c-m.claude")) { n.classList.remove("turn-end"); last = n; }
+      if (n.matches(".c-m.claude")) { n.classList.toggle("turn-end", (n as HTMLElement).dataset.ends === "1"); last = n; }
       else if (n.matches(".c-m.you, .c-m.peer")) { last?.classList.add("turn-end"); last = null; }
     }
     if (last && this.status !== "busy") last.classList.add("turn-end");
