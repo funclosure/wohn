@@ -116,6 +116,7 @@ export const CACHE_BYTES = 200 * 1024 * 1024;
 // (Safari asks for media more than once). Kept whole in the cache once it has all come.
 class Reading {
   chunks: Uint8Array[] = []; ended = false; failed = false;
+  probed = false;   // (asked for its first two bytes: Safari, which then wants its ranges from the whole)
   private wake: (() => void)[] = [];
   whole: Promise<Uint8Array | null>;
   constructor(body: ReadableStream<Uint8Array>, kept: string) {
@@ -145,8 +146,9 @@ class Reading {
 const onTheWay = new Map<string, Promise<Reading | Response>>();
 
 /** a text read aloud, as an mp3 response. Kept: from the cache, whole or the byte range asked for. Else from the
- *  service: streamed as it comes to an ask with no range (Chrome); an ask with a range (Safari, which asks for media
- *  that way and wants 206) waits for it whole, then gets its range. Asks at once share one reading. */
+ *  service: streamed as it comes to an ask with no range, or for all of it from the start ("bytes=0-", Chrome); an ask
+ *  for a range after a probe of its first two bytes (Safari, which wants 206) waits for it whole, then gets its range.
+ *  Asks at once share one reading. */
 export async function speak(file: string | null, text: string, language: "en" | "zh", reader?: string, range?: string | null): Promise<Response> {
   const key = readKey(file);
   if (!key) return Response.json({ error: "no voice here: the room has no speech key (wohn setup voice <file>)" }, { status: 404 });
@@ -177,7 +179,10 @@ export async function speak(file: string | null, text: string, language: "en" | 
   }
   const r = await way;
   if (!(r instanceof Reading)) return r.clone() as Response;
-  if (range) {
+  // (Chrome asks "bytes=0-", the whole from the start: streamed as it comes, as to no range, unless Safari's probe for
+  // the first two bytes came first. Waiting for the whole cost Chrome about a second per 10 s of sound: FUN-343)
+  if (range && /^bytes=0-1$/.test(range.trim())) r.probed = true;
+  if (range && !(/^bytes=0-$/.test(range.trim()) && !r.probed)) {
     const whole = await r.whole;
     return whole ? keptReading(whole, range) : Response.json({ error: "the reading broke off: try again" }, { status: 502 });
   }

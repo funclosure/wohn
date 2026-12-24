@@ -205,3 +205,12 @@ hear it" on a phone). The note is there because the voice line is hidden while T
 or a modifier plays it; so does a click on the line itself. Checked in Chrome with its rule recreated in the page (it
 doesn't apply in a headless browser driven from outside): the note and the line said so at the hold, the first line
 was kept, and a click or the K key played it.
+
+**The voice's own start, in Chrome.** Chrome asks for a reading with `Range: bytes=0-`, and the server held every ask
+with a range until the whole reading had come from the voice service. That was meant for Safari, which first asks for
+two bytes (`bytes=0-1`), then for a closed range, and wants a 206 with the full size. So in Chrome a reading started
+only once all of it had come: about 1 s per 10 s of sound (4.0 s for a 38 s answer; Wohn measured 3.7 s). The voice
+service itself is quick whatever the length: first bytes in 0.3 to 0.7 s, and sound faster than it plays (4 s of
+sound within 1.2 s). Now an open `bytes=0-` is streamed as it comes, as an ask with no range is, unless that reading's
+two bytes were asked for first. Checked: Safari on the simulated iPhone 17 still asks `bytes=0-1`, then `bytes=0-149253`,
+and played to the end.

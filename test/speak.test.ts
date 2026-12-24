@@ -101,6 +101,20 @@ test("two asks at once share one reading; an ask with a range (Safari) gets a 20
   expect(calls.length - before).toBe(1);
 });
 
+test("Chrome's ask for all of it from the start (\"bytes=0-\") is streamed as it comes, not held for the whole (FUN-343)", async () => {
+  let release!: () => void;
+  const held = new Promise<void>((r) => (release = r));
+  answer = () => new Response(new ReadableStream({ async start(c) { c.enqueue(new Uint8Array(500).fill(1)); await held; c.enqueue(new Uint8Array(500).fill(2)); c.close(); } }), { headers: { "content-type": "audio/mpeg" } });
+  const r = await speak(file, "streamed to Chrome", "en", undefined, "bytes=0-");
+  expect(r.status).toBe(200);
+  const reader = r.body!.getReader();
+  expect((await reader.read()).value!.byteLength).toBe(500);   // (while the service still holds the rest)
+  release();
+  let n = 500;
+  for (let x = await reader.read(); !x.done; x = await reader.read()) n += x.value.byteLength;
+  expect(n).toBe(1000);
+});
+
 test("the cache is trimmed to its size, the readings heard longest ago first", () => {
   const d = mkdtempSync(join(tmpdir(), "wohn-cache-"));
   for (const [i, n] of ["old", "mid", "new"].entries()) {
