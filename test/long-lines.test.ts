@@ -4,10 +4,12 @@
 // version. Each took from 0.6 s to hours (or overflowed the stack) before; now a few ms. And what they render is still
 // the same.
 //
-// (How it's timed: each at a quarter of its length and at its whole, the best of three runs each. Quick on its own
-// (under 150 ms), or growing with the length (less than 8 times as long for 4 times the length: the old ones grew 16
-// times or more), and never past 3 s. So a Mac busy with something else (a load of 50, 2026-12-24) doesn't fail it, and
-// one that grows faster than its length still does.)
+// (How it's timed: each at a quarter of its length and at its whole, the best of five runs each, the two lengths taken
+// in turn so a busy moment falls on both. Quick on its own (under 150 ms), or growing with the length (less than 8 times
+// as long for 4 times the length: the old ones grew 16 times or more), and never past 3 s. Growing too fast, it's
+// measured again, up to three times: a Mac busy with something else (a load of 50, 2026-12-24; the whole suite run at
+// once, 2026-12-25) passes on a quieter try, and one that really grows faster than its length fails every time. Past
+// 3 s it fails at once.)
 import { expect, test } from "bun:test";
 import { markdown, gist, inline } from "../web/src/ui/chat/md.ts";
 
@@ -33,14 +35,22 @@ const SHAPES: Record<string, (n: number) => string> = {
   "lists: items, each indented one more": (n) => Array.from({ length: Math.round(Math.sqrt(2 * n)) }, (_, i) => " ".repeat(i) + "- a").join("\n"),
 };
 
-const best = (f: () => unknown) => { let b = Infinity; for (let k = 0; k < 3; k++) { const t0 = performance.now(); f(); b = Math.min(b, performance.now() - t0); } return b; };
+const took = (f: () => unknown) => { const t0 = performance.now(); f(); return performance.now() - t0; };
+/** the best of five at each length, the runs in turn */
+function times(f: (t: string) => unknown, quarter: string, whole: string) {
+  let a = Infinity, b = Infinity;
+  for (let k = 0; k < 5; k++) { a = Math.min(a, took(() => f(quarter))); b = Math.min(b, took(() => f(whole))); }
+  return { a, b };
+}
+const grows = ({ a, b }: { a: number; b: number }) => b >= 150 && b / Math.max(a, 1) >= 8;
 for (const [name, make] of Object.entries(SHAPES)) {
   test(`${name}: quick`, () => {
     const quarter = make(N / 4), whole = make(N);
     for (const f of [markdown, (t: string) => gist(t).html, inline]) {
-      const a = best(() => f(quarter)), b = best(() => f(whole));
-      expect(b).toBeLessThan(3000);
-      if (b >= 150) expect(b / Math.max(a, 1)).toBeLessThan(8);
+      let t = times(f, quarter, whole);
+      for (let again = 0; again < 2 && t.b < 3000 && grows(t); again++) t = times(f, quarter, whole);
+      expect(t.b).toBeLessThan(3000);
+      if (t.b >= 150) expect(t.b / Math.max(t.a, 1)).toBeLessThan(8);
     }
   }, 60_000);
 }
