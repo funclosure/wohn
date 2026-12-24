@@ -195,3 +195,13 @@ the stand-in voice service, from letting go of right ⌥:
 |---|---|---|
 | before (6f4273c) | 12.9 s (the answer) | 2.8 s |
 | after | 2.1 to 2.5 s (the first line) | 0.45 s, or right after the first line when that is still being read |
+
+**Sound held back by the browser.** Chrome plays sound only once the person has done something in the page: a click, a
+tap, a key. A modifier key alone doesn't count, so on a page just loaded, with only right ⌥ held since, Chrome refuses
+the sound (`NotAllowedError`), both at the hold (the moment of silence that unlocks the player) and for the reading.
+Such a reading isn't lost: it stays on the player, and the page says so: in a note at the hold and when the reading
+is refused, and on the voice line ("click anywhere to hear it", during the hold and while the session answers; "Tap to
+hear it" on a phone). The note is there because the voice line is hidden while Talk's line is open on a Mac. The next click, tap or key that isn't Esc
+or a modifier plays it; so does a click on the line itself. Checked in Chrome with its rule recreated in the page (it
+doesn't apply in a headless browser driven from outside): the note and the line said so at the hold, the first line
+was kept, and a click or the K key played it.

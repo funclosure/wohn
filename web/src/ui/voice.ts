@@ -12,7 +12,7 @@
 // off. The session is told a message was spoken (the server's note), so it starts with a short, plain answer.
 import { $, el, sessionOf } from "./common.ts";
 import { canSpeak, speech, speaking, onSpeech, pressSpeak, tapSpeak, cancelSpeak, micSvg, refreshSpeech, speakBoxes, speakAlt, type Speaker } from "./speech.ts";
-import { readAloud, stopListening, voiceReading, onReading, unlockPlayer } from "./listen.ts";
+import { readAloud, stopListening, voiceReading, onReading, unlockPlayer, soundRefused, hearRefused } from "./listen.ts";
 import { speakClock } from "../speech-model.ts";
 
 /** what talk.ts does for voice mode: send words spoken to whom Talk is turned to; open the line to type; whether your
@@ -121,6 +121,7 @@ mic.addEventListener("click", (e) => { if (e.detail === 0) { unlockPlayer(); tap
 kbB.onclick = () => voiceHooks.type();
 xB.onclick = () => { if (speaking() && speech().owner === talker) cancelSpeak(); else leaveVoice(); };
 stateEl.onclick = () => {
+  if (soundRefused()) { hearRefused(); return; }
   if (voiceReading()) { stopListening(); return; }
   if (rest) { const r = rest; rest = null; readingKey = r.key; readAloud(r.text, "rest", (how, more) => { readingKey = null; rest = how === "ended" && more ? r : null; paint(); }); paint(); }
 };
@@ -174,17 +175,19 @@ function paint() {
   // (a phone: short, so the pill keeps clear of the buttons in the corners; the microphone itself shows the time)
   const t = touchOnly();
   let say = "";
-  if (mine) say = t ? "" : ph === "hearing" ? "Writing it down…" : `Listening ${micClock.textContent} · ${ph === "holding" ? letGo : "press again to send"}`;
+  if (mine) say = t ? "" : ph === "hearing" ? "Writing it down…" : `Listening ${micClock.textContent} · ${ph === "holding" ? letGo : "press again to send"}${!toLine && soundRefused() ? " · then click to hear the reply" : ""}`;
+  // (the browser refused sound: the reading is kept for the next click or key, FUN-343)
+  else if (on && soundRefused() && (reading || answering.size)) say = t ? "Tap to hear it" : reading ? "Click anywhere to hear it" : `${name([...answering][0])} is answering · click anywhere to hear it`;
   else if (on && reading) say = reading === "loading" ? (t ? "Getting it…" : `Getting ${name(readingKey ?? "")}'s reply…`) : t ? "Reading" : "Reading · click to stop";
   else if (on && rest) say = "Go on ›";
   else if (on && answering.size) say = t ? "Answering…" : `${name([...answering][0])} is answering…`;
   else if (on) say = t ? "Voice" : "Voice · hold right ⌥ to speak";
-  const stitle = reading ? "Stop the reading" : rest ? "Read the rest of the reply" : on ? "Voice mode: what you say with Talk is sent when you end, and the reply is read aloud" : "";
+  const stitle = soundRefused() && on ? "The browser held the sound back: click to hear it" : reading ? "Stop the reading" : rest ? "Read the rest of the reply" : on ? "Voice mode: what you say with Talk is sent when you end, and the reply is read aloud" : "";
   if (stateEl.title !== stitle) stateEl.title = stitle;
   stateEl.hidden = !say;
   if (stateEl.textContent !== say) stateEl.textContent = say;
   stateEl.classList.toggle("vt-live", mine && listening);
-  stateEl.disabled = !(on && (reading || rest));
+  stateEl.disabled = !(on && (reading || rest || soundRefused()));
   xB.hidden = !(mine || on);
   const xt = mine ? "Throw it away: nothing is sent" : "Leave voice mode";
   if (xB.title !== xt) { xB.title = xt; xB.setAttribute("aria-label", xt); }
