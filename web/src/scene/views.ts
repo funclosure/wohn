@@ -85,12 +85,21 @@ const angleTo = (a: number, b: number) => a + Math.atan2(Math.sin(b - a), Math.c
 // The camera comes to stand in front of the shelf, the spines readable, looking at it square on (or at what you took
 // out of it, held in front of it); as "How you look" does, eased in and out. Meanwhile a drag looks round a little and
 // the wheel comes closer or goes back: free, about the shelf. Where to look comes from the shelf (scene/shelf.ts).
-const C = { on: false, k: 0, yaw: 0, yawT: 0, el: 0.05, elT: 0.05, d: 1.2, dT: 1.2, at: new THREE.Vector3(), atT: new THREE.Vector3(), face: Math.PI / 2 };
+const C = { on: false, k: 0, yaw: 0, yawT: 0, el: 0.05, elT: 0.05, d: 1.2, dT: 1.2, at: new THREE.Vector3(), atT: new THREE.Vector3(), face: Math.PI / 2, w: 0 };
+// (upright, FUN-324: at the shelf's distance a phone held upright saw a strip 0.6 m across, only its boards; there the
+// view is wider and stands back as far as what must be seen across needs: the whole shelf, or what you hold)
+const SHELF_FOV = 44, SHELF_FOV_UP = 66;
+const shelfFov = () => camera.aspect < 0.9 ? SHELF_FOV_UP : SHELF_FOV;
+const shelfFit = (d: number) => {
+  if (!C.w || camera.aspect >= 0.9) return d;
+  const across = Math.tan(THREE.MathUtils.degToRad(SHELF_FOV_UP) / 2) * Math.max(0.3, camera.aspect);
+  return Math.min(2.9, Math.max(d, C.w / 2 / across));
+};
 /** go up close to the shelf (at: what to look at; face: the way it faces, the camera's yaw; d: how far) or come away */
-export function lookAtShelf(on: boolean, at?: THREE.Vector3, face = Math.PI / 2, d = 1.2) {
+export function lookAtShelf(on: boolean, at?: THREE.Vector3, face = Math.PI / 2, d = 1.2, w = 0) {
   if (on && at) {
     if (!C.on && C.k === 0) C.at.copy(at);
-    C.atT.copy(at); C.face = face; C.dT = d;
+    C.atT.copy(at); C.face = face; C.w = w; C.dT = shelfFit(d);
     if (!C.on) { C.yawT = face; C.elT = 0.05; }
   }
   C.on = on;
@@ -118,7 +127,7 @@ const SHELF_TURN = 0.75;
 let zoomLet: ReturnType<typeof setTimeout> | undefined;
 export function wheel(e: WheelEvent) {
   const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaY;       // a trackpad's pinch comes as the wheel with Ctrl
-  if (C.on) { C.dT = clamp(C.dT * Math.exp(clamp(dy, -60, 60) * (e.ctrlKey ? 0.01 : 0.0015)), 0.45, 2.2); return; }
+  if (C.on) { C.dT = clamp(C.dT * Math.exp(clamp(dy, -60, 60) * (e.ctrlKey ? 0.01 : 0.0015)), 0.45, Math.max(2.2, shelfFit(0))); return; }
   if (view !== "second") return;
   setZoom(S.zoomRaw * Math.exp(clamp(dy, -60, 60) * (e.ctrlKey ? 0.01 : 0.0015)));
   clearTimeout(zoomLet);
@@ -132,7 +141,7 @@ let pinchFrom: { zoom: number; d: number } | null = null;
 export function pinchStart() { pinchFrom = { zoom: S.zoomRaw, d: C.dT }; }
 export function pinchBy(scale: number) {
   if (!pinchFrom || !(scale > 0)) return;
-  if (C.on) { C.dT = clamp(pinchFrom.d / scale, 0.45, 2.2); return; }
+  if (C.on) { C.dT = clamp(pinchFrom.d / scale, 0.45, Math.max(2.2, shelfFit(0))); return; }
   if (view !== "second") return;
   setZoom(pinchFrom.zoom / scale);
 }
@@ -231,7 +240,7 @@ export function placeCamera(dt: number) {
   S.wallK += (wk - S.wallK) * Math.min(1, dt * (wk < S.wallK ? 10 : 3));
   d *= Math.min(1, S.wallK);
   camera.position.set(look.x + hx * d, look.y + hy * d, look.z + hz * d);
-  camera.fov = fov + (40 - fov) * mk + (44 - fov) * ck * (1 - mk);
+  camera.fov = fov + (40 - fov) * mk + (shelfFov() - fov) * ck * (1 - mk);
   // (the picture slid right by half the panel's width, so you stand in the middle of what's left)
   const W = innerWidth, H = innerHeight, sx = Math.round((M.clear / 2) * mk);
   if (sx > 0 && W > 0) camera.setViewOffset(W, H, -sx, 0, W, H); else if (camera.view) camera.clearViewOffset();

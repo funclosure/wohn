@@ -427,11 +427,11 @@ export function takeOut(t: { id: string; plate: boolean; back?: boolean } | null
 const tmp = new THREE.Vector3();
 /** where to look from, up close: the shelf's middle at eye height, or what's taken out (with room on its right for its
  *  card); the way the shelf faces, as a camera yaw */
-export function shelfLook(out: THREE.Vector3): { at: THREE.Vector3; face: number; d: number } {
+export function shelfLook(out: THREE.Vector3): { at: THREE.Vector3; face: number; d: number; w: number } {
   g.updateWorldMatrix(true, false);
   if (taken) g.localToWorld(out.copy(HELD_AT).add(tmp.set(0.2, 0.02, 0)));
   else g.localToWorld(out.set(0, 0.98, SHZ + SHD / 2 + 0.05));
-  return { at: out, face: g.rotation.y, d: taken ? 0.95 : 1.5 };   // (its front, local +z, faces the room)
+  return { at: out, face: g.rotation.y, d: taken ? 0.95 : 1.5, w: taken ? 0.75 : SHW + 0.2 };   // (w: what must be seen across)   // (its front, local +z, faces the room)
 }
 /** a plate, by its id, for its card's place on the screen */
 export const plateOf = (id: string) => plates.find((p) => p.id === id)?.mesh ?? null;

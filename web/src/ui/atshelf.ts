@@ -12,18 +12,26 @@ import { openShelf, closeShelf } from "./shelf.ts";
 import { el } from "./common.ts";
 
 const v = new THREE.Vector3();
-const aim = () => { const l = shelfLook(v); lookAtShelf(true, l.at, l.face, l.d); };
+const aim = () => { const l = shelfLook(v); lookAtShelf(true, l.at, l.face, l.d, l.w); };
 
 // the bar at the top while you're at the shelf
 const bar = el("div", "at-shelf"); bar.hidden = true;
 bar.setAttribute("role", "toolbar"); bar.setAttribute("aria-label", "At the shelf");
 const btn = (label: string, go: () => void, cls = "") => { const b = el("button", "as-btn" + (cls ? " " + cls : ""), label); b.type = "button"; b.onclick = (e) => { e.stopPropagation(); go(); }; return b; };
+// (on a narrow screen, FUN-324: The shelf · Add · Done, the three ways to add behind Add, and no Esc)
+const adds = el("span", "as-adds");
+const more = (on = !bar.classList.contains("more")) => { bar.classList.toggle("more", on); addB.setAttribute("aria-expanded", String(on)); };
+adds.append(
+  btn("+ Add a book", () => { more(false); openUpTo("book"); }),
+  btn("+ Add a project", () => { more(false); openUpTo("project"); }),
+  btn("All of it", () => { more(false); openUpTo("shelf"); }),
+);
+const addB = btn("Add", () => more(), "as-add");
+addB.setAttribute("aria-expanded", "false");
 bar.append(
   el("b", "as-where", "The shelf"),
-  btn("+ Add a book", () => openUpTo("book")),
-  btn("+ Add a project", () => openUpTo("project")),
-  btn("All of it", () => openUpTo("shelf")),
-  btn("Done", () => goShelf(false), "as-done"),
+  adds, addB,
+  btn("Done", () => { more(false); goShelf(false); }, "as-done"),
   el("kbd", "as-kbd", "Esc"),
 );
 document.body.append(bar);
@@ -32,7 +40,7 @@ document.body.append(bar);
 export const atShelf = () => shelfView();
 /** go up close to the shelf, or come away (it puts back what you took out) */
 export function goShelf(on = !shelfView()) {
-  if (!on) { takeOut(null); closeBook(); closeShelf(); toggleUp(false); lookAtShelf(false); bar.hidden = true; return; }
+  if (!on) { takeOut(null); closeBook(); closeShelf(); toggleUp(false); lookAtShelf(false); bar.hidden = true; bar.classList.remove("more"); return; }
   aim(); bar.hidden = false;
 }
 // its card, on the right of what's held (held a little left of the middle, so there's room for it)

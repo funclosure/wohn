@@ -299,3 +299,14 @@ browser's own swipe). It opens on In Progress, or the first column that has card
 …" cut with … if it must), and × is 44 px on a touch screen (the card up close's too). Wider, as before.
 Checked through CDP at 402 × 812, touch: opened on In Progress; Done tapped; a swipe right back to In Review; at 1280 ×
 800 the four columns as before.
+
+## The shelf upright (FUN-324)
+
+At 402 × 812 the shelf's close-up saw a strip 0.6 m across, at the camera's 44°: brown boards, no book or plate, and
+its bar was cut at both ends. On a screen taller than wide the view at the shelf is now wider (66°) and stands back as
+far as what must be seen across needs (`shelfFit`, views.ts): the whole shelf and a little round it, or, with a book or
+plate taken out, what you hold (up to 2.9 m; two fingers still bring it nearer). The bar there reads The shelf · Add ·
+Done: Add opens the three ways to add below it (a book, a project, all of it), 44 px each on touch, and the Esc hint
+isn't shown. A screen wider than tall: as before.
+Checked through CDP at 402 × 812 (the whole shelf with its books in the picture, Add's three) and 1280 × 800 (the same
+framing and bar as before).
