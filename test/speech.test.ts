@@ -2,7 +2,7 @@
 // words go among typed ones, the first part of a reply voice mode reads by itself, and the room's note on a spoken message.
 import { test, expect } from "bun:test";
 import { speakStep, insertWords, speakClock, pickAudioType, HOLD_MS, type Phase } from "../web/src/speech-model.ts";
-import { firstPartEnd, FIRST_PART, SPOKEN_NOTE, unSpoken } from "../server/speakable.ts";
+import { firstPartEnd, FIRST_PART, SPOKEN_NOTE, unSpoken, LEAD_PART } from "../server/speakable.ts";
 
 const run = (events: [string, number][]) => {
   let st: { phase: Phase; since: number } = { phase: "idle", since: 0 };
@@ -60,6 +60,20 @@ test("the room's note on a spoken message: it was spoken, the reply is read alou
   expect(SPOKEN_NOTE).toMatch(/said this aloud/);
   expect(SPOKEN_NOTE).toMatch(/read aloud/);
   expect(SPOKEN_NOTE).toMatch(/mishear/);
+  expect(SPOKEN_NOTE).toMatch(/one short line first/);   // (read aloud at once: FUN-343)
+});
+test("a message spoken before the note's words changed: still left out", () => {
+  const old = "[Spoken in Wohn: the person said this aloud, and your reply will be read aloud to them. Start with a short, plain answer. Speech recognition can mishear words: check with them before doing anything hard to undo.]";
+  const read = { items: [{ who: "you", text: `${old}\nIs it up?` } as { who: string; text: string; spoken?: boolean }], queue: [] };
+  unSpoken(read);
+  expect(read.items[0]).toEqual({ who: "you", text: "Is it up?", spoken: true });
+});
+test("a spoken turn's first line, read at once: its first sentence or two, about 200 letters", () => {
+  const lead = "I'll look at the build log first. It's long, so this takes a minute. Then I'll check the room's own record of the last build, and the tests that ran with it, before saying anything.";
+  const end = firstPartEnd(lead + " " + lead, LEAD_PART);
+  expect(end).toBeLessThanOrEqual(LEAD_PART + 20);
+  expect(lead.slice(0, end).trim()).toMatch(/[.]$/);
+  expect(firstPartEnd("Yes, it's up.", LEAD_PART)).toBe("Yes, it's up.".length);
 });
 test("your spoken line in the chat: the room's note left out, the line marked spoken", () => {
   const read: { items: { who: string; text: string; spoken?: boolean }[]; queue: { text: string }[] } = { items: [{ who: "you", text: `${SPOKEN_NOTE}\nLook at the board` }, { who: "agent", text: "Done." }, { who: "you", text: "typed" }], queue: [{ text: `${SPOKEN_NOTE}\nand then` }] };

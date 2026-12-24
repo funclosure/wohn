@@ -33,17 +33,35 @@ export function setReadAloud(on: boolean) {
 // ---------- voice mode ----------
 let on = false;
 const answering = new Set<string>();                    // sessions a spoken message went to, whose reply is awaited
-let queue: { key: string; text: string; part: "first" | "rest"; at: number }[] = [];
+let queue: { key: string; text: string; part: "lead" | "first" | "rest"; at: number }[] = [];
+const leads = new Map<string, string>();               // the first line read for each spoken turn, so the answer isn't read twice
+/** how long a first line may wait (behind your typing, a question being answered) before it's no longer news */
+const LEAD_KEEP_MS = 6000;
 let rest: { key: string; text: string } | null = null;  // what's left of the last reply read, for "Go on"
 let readingKey: string | null = null;
 const name = (key: string) => sessionOf(key)?.name ?? "Claude";
 
-/** a spoken message went to `key`: voice mode, and its reply is awaited */
-export function voiceSent(key: string) { on = true; answering.add(key); rest = null; paint(); }
-/** the turn after a spoken message ended: its last reply, read aloud (or nothing, when there was none) */
+/** a spoken message went to `key`: voice mode, and its reply is awaited; what was still to be read from before is
+ *  dropped, and a reading stops (a new message makes the old answer old: FUN-343) */
+export function voiceSent(key: string) {
+  on = true; answering.add(key); rest = null; queue = []; leads.delete(key);
+  if (voiceReading()) stopListening();
+  paint();
+}
+/** the session's first words after a spoken message, read at once while it goes on working: short, its first
+ *  sentence or two, nothing after it (FUN-343) */
+export function voiceLead(key: string, text: string) {
+  if (!on || !readAloudOn() || !text.trim() || !answering.has(key)) return;
+  queue.push({ key, text, part: "lead", at: Date.now() });
+  paint(); pump();
+}
+/** the turn after a spoken message ended: its last reply, read aloud (or nothing, when there was none, or when it's
+ *  the first line, already read) */
 export function voiceReply(key: string, text: string) {
   answering.delete(key);
-  if (on && readAloudOn() && text.trim()) queue.push({ key, text, part: "first", at: Date.now() });
+  // (the first line, read or still waiting to be: Codex and Pi only say the turn ended by going idle)
+  const lead = leads.get(key) ?? queue.find((q) => q.key === key && q.part === "lead")?.text.trim(); leads.delete(key);
+  if (on && readAloudOn() && text.trim() && text.trim() !== lead) queue.push({ key, text, part: "first", at: Date.now() });
   paint(); pump();
 }
 /** leave voice mode: nothing more is read, and what's being read stops */
@@ -65,14 +83,16 @@ function busy() {
 let pumpT = 0;
 function pump() {
   clearTimeout(pumpT);
-  queue = queue.filter((q) => Date.now() - q.at < 5 * 60e3);   // (one that waited five minutes isn't read any more)
+  // (one that waited five minutes isn't read any more; a first line, a few seconds: FUN-343)
+  queue = queue.filter((q) => Date.now() - q.at < (q.part === "lead" ? LEAD_KEEP_MS : 5 * 60e3));
   if (!queue.length) return;
   if (voiceReading() || speaking() || busy()) { pumpT = window.setTimeout(pump, 1000); return; }
   const q = queue.shift()!;
   readingKey = q.key;
+  if (q.part === "lead") leads.set(q.key, q.text.trim());
   readAloud(q.text, q.part, (how, more) => {
     readingKey = null;
-    rest = how === "ended" && more ? { key: q.key, text: q.text } : null;
+    rest = how === "ended" && more && q.part !== "lead" ? { key: q.key, text: q.text } : null;
     paint(); pump();
   });
   paint();

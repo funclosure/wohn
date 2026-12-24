@@ -68,7 +68,7 @@ export function unlockPlayer() {
 
 /** voice mode (FUN-333): a reply read by itself, its first part (about 600 letters to a sentence end) or the rest
  *  after it; `done` hears how it ended, and whether there's more to read */
-export function readAloud(text: string, part: "first" | "rest", done: Done) {
+export function readAloud(text: string, part: "lead" | "first" | "rest", done: Done) {
   stopListening();
   const mine: NonNullable<typeof cur> = { btn: null, gen: ++gen, done };
   cur = mine;

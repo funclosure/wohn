@@ -163,3 +163,35 @@ Checked in Chrome with a recorded voice: at 402 × 812 a held Talk sent and was 
 in the room sent and was read with no names shown, ⌥E sent nothing, the left ⌥ showed the names; in a window, an empty
 box sent at once and was read, a draft took the words and sent nothing, the box's microphone held wrote them in, a
 quick click said "Hold to speak".
+
+## Step 6: the first line at once, then the answer (FUN-343)
+
+In voice mode the person waited in silence. Over 11 of their messages, a session's first words came after 5.6 s
+(median), and the reply that ends the turn after 27 s when tools were used (122 s at worst). Hearing words takes 0.4 to
+0.9 s. So the slow part is the session at work, not the voice. A second, quicker model to fill the gap was considered
+and dropped. Instead:
+
+- After a spoken message, the session's first words are read as soon as they're in its record, while it goes on
+  working. Only the first: its other working lines, background notes and helpers' reports stay silent, and so does
+  anything after a typed message.
+- The first line is kept short aloud: the speak route's part `lead` is its first sentence or two, up to about 200
+  letters (`LEAD_PART`), with no "Go on" after it.
+- The answer that ends the turn is read as before. If it's ready while the first line is still being read, it follows
+  that line; it doesn't cut in. When the first words are the whole reply, they're read once.
+- For Claude Code the turn's end comes from the record's `stop_reason: end_turn` (step 4's mark), not from the session
+  going idle. While a spoken message waits, the page looks every 0.5 s instead of 1.5 s. Codex and Pi have no such
+  mark: their first line is read the same way, and the answer once they're idle.
+- A first line held back (the person typing, a question being answered) for more than 6 s is dropped: it's no longer
+  news. A new spoken message drops whatever was still to be read and stops a reading; Esc, × and leaving voice mode
+  work as they do for any reading.
+- The note sent with a spoken message now also asks for one short line first, before anything is looked up, and then a
+  short answer. Its words changed, so a line is now recognised by its opening "[Spoken in Wohn:"; older messages keep
+  the old words and still show without them.
+
+Measured on a scratch room with a stand-in session (first line 2 s after the message, the answer 10 or 14 s after) and
+the stand-in voice service, from letting go of right ⌥:
+
+| | first sound | the answer, after it's written |
+|---|---|---|
+| before (6f4273c) | 12.9 s (the answer) | 2.8 s |
+| after | 2.1 to 2.5 s (the first line) | 0.45 s, or right after the first line when that is still being read |

@@ -44,7 +44,7 @@ import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
 import { homedir, tmpdir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
 import { hear, keyFile, canHear, MAX_BYTES, speak, readerId, READERS } from "./voice.ts";
-import { speakableText, speechLanguage, firstPartEnd, SPOKEN_NOTE, unSpoken } from "./speakable.ts";
+import { speakableText, speechLanguage, firstPartEnd, SPOKEN_NOTE, unSpoken, LEAD_PART } from "./speakable.ts";
 /** what's been asked to be read aloud, by id (FUN-333): the last 64 */
 const toRead = new Map<string, { text: string; language: "en" | "zh" }>();
 import { cleanSetup, cleanFrom, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
@@ -1694,7 +1694,8 @@ const server = Bun.serve<WsData>({
       const whole = speakableText(typeof b?.text === "string" ? b.text.slice(0, 200_000) : "");
       if (!whole) return bad("nothing in it to read aloud", 400);
       // (voice mode: the first part by itself, about 600 letters to a sentence end; "rest" is what follows it: FUN-333)
-      const end = b?.part === "first" || b?.part === "rest" ? firstPartEnd(whole) : whole.length;
+      // (FUN-343: "lead", the first line of a spoken turn, short: its first sentence or two, and nothing after it)
+      const end = b?.part === "lead" ? firstPartEnd(whole, LEAD_PART) : b?.part === "first" || b?.part === "rest" ? firstPartEnd(whole) : whole.length;
       const text = (b?.part === "rest" ? whole.slice(end) : whole.slice(0, end)).trim();
       if (!text) return bad("nothing more in it to read aloud", 400);
       const more = b?.part === "first" && end < whole.length;

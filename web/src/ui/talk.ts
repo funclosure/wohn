@@ -41,7 +41,7 @@ import { pictures } from "./chat/chat.ts";
 import { said, type Item } from "./chat/data.ts";
 import { sending, sendingDone } from "./history.ts";
 import { screenFoot } from "../edges.ts";
-import { voiceHooks, voiceSent, voiceReply } from "./voice.ts";
+import { voiceHooks, voiceSent, voiceReply, voiceLead } from "./voice.ts";
 import { micButton, canSpeak } from "./speech.ts";
 import { insertWords } from "../speech-model.ts";
 
@@ -636,9 +636,12 @@ function follow(key: string, from: number) {
   following.set(key, id);
   const t0 = Date.now();
   let seenBusy = false, got = 0, last = "";
+  // (a spoken message: its first words read at once, and the answer as soon as its record says the turn ended, not
+  // once the session is seen idle; looked at more often meanwhile: FUN-343)
+  const spoken = () => spokenTo.has(key);
   const tick = async () => {
     if (following.get(key) !== id) return;
-    let wait = 1500;
+    let wait = spoken() ? 500 : 1500;
     try {
       const r = await said.tail(key, from);
       from = r.next;
@@ -646,6 +649,9 @@ function follow(key: string, from: number) {
         if (x.who !== "agent") continue;
         got++; last = x.text;
         bubbleSay(key, x.text);
+        if (!spoken()) continue;
+        if (x.ends) { spokenTo.delete(key); voiceReply(key, x.text); }
+        else if (got === 1) voiceLead(key, x.text);
       }
       if (r.status === "busy") seenBusy = true;
       if (r.status === "waiting") {
