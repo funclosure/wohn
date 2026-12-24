@@ -88,6 +88,14 @@ const PICTURE_LINE = /^\s*\[picture: (?:.*\/)?([\w.-]+\.(?:png|jpe?g|gif|webp))\
 
 // Wohn sends a picture to a session it can't type into as a line "[picture: <path in ~/.wohn/pictures>]": show those
 // as pictures. Claude Code's own "[Image #2]" marks go: the pictures themselves are shown.
+
+/** a thinking record whose words are the session talking, not reasoning (FUN-344): Claude Code saves a newer model's
+ *  progress updates as thinking, marked to stay if the reply is cut, in a session that shows thinking as updates.
+ *  Reasoning comes with no words; with words and neither mark (summaries of the thinking, say) it's left out. */
+function saidAloud(rec: any): boolean {
+  return rec?.staysIfReplyIsCut === true || rec?.thinkingDisplay === "updates";
+}
+
 function pictureLines(text: string): { text: string; pics: string[] } {
   const pics: string[] = [];
   const kept = text.split("\n").filter((l) => {
@@ -208,6 +216,10 @@ function itemsOf(rec: any, errors: Set<string>, queue: QueueOp[], pic: (i: numbe
       if (b?.type === "text" && typeof b.text === "string") {
         const t = b.text.trim();
         if (t && t !== "(no content)") out.push({ who: "agent", at, ...cut(t, TEXT_MAX), ...(rec.message?.stop_reason === "end_turn" ? { ends: true } : {}) });
+      } else if (b?.type === "thinking" && typeof b.thinking === "string" && saidAloud(rec)) {
+        // (a working line saved as thinking: newer models give their words between commands as progress updates, FUN-344)
+        const t = b.thinking.trim();
+        if (t) out.push({ who: "agent", at, ...cut(t, TEXT_MAX) });
       } else if (b?.type === "tool_use" && typeof b.name === "string") {
         const file = imageOf(b.name, b.input), shows = showsIn(b.input);
         out.push({ who: "tool", at, text: toolLine(b.name, b.input), ...(typeof b.id === "string" ? { tid: b.id } : {}), ...(errors.has(b.id) ? { error: true } : {}), ...(file ? { file } : {}), ...(shows ? { shows } : {}) });

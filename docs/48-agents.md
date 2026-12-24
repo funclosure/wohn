@@ -1150,3 +1150,22 @@ unformatted.
   back as tool output; Pi has none.
 
 `test/handback.test.ts`, on a made-up transcript and meta file in Claude Code's shapes.
+
+## 21 · Working lines saved as thinking (FUN-344, 2026-12-25)
+
+On the newer Claude models, the words a session writes between its commands come back as progress updates, and
+Claude Code saves them as a `thinking` block with words in it, not as `text`. The room left thinking out, so these
+lines never showed in the conversation, and voice mode never read them as the session's first words (FUN-343). In
+one session, 20 of 110 lines were saved this way.
+
+Reasoning is saved with the same block type. What tells them apart, in Claude Code's records:
+
+- A progress update has words, and its record carries `staysIfReplyIsCut: true`. The session shows thinking as
+  updates (`thinkingDisplay: "updates"` on each record).
+- Reasoning comes with no words (only its signature).
+- If a person turns on summaries of the thinking, those blocks have words too, but neither mark.
+
+So a thinking block with words is read as a working line when its record has `staysIfReplyIsCut: true` or
+`thinkingDisplay: "updates"`; anything else in thinking stays out, rather than show reasoning as speech. Such a line
+never ends a turn. Checked across four of the builder's own transcripts (1,076 thinking records): every one with words
+carried both marks, and none without words did. `test/narration.test.ts` has both shapes, words made up.
