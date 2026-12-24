@@ -364,6 +364,12 @@ putting one away could start a download. On a touch screen now:
 - A Mac: as before.
 Checked through CDP at 402 × 812 and 1280 × 800.
 
+Then (Wohn, 2026-12-24): with their larger buttons, a slip at the bottom left ran over the chat's pill at the right
+once the pill said "1 new". The slips keep clear of the chat (ui/asks.ts): 8 px short of it when that leaves them
+280 px, and with less, beside the folded pill, they stand 8 px above it. Squeezed to about 210 px beside the pill on a
+402-wide phone, their titles were cut to a few letters, so there they stand above it. Beside the open chat card, which
+goes up the screen, as before. A Mac as before (the pill is far from them).
+
 ## A chat's message box with the keyboard up (FUN-337, FUN-338)
 
 On the person's iPhone, from the Home Screen icon, a full-screen chat with the keyboard up: the window ended where iOS's

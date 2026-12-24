@@ -328,14 +328,36 @@ function tuck() {
   // (just above the box, however tall it grows)
   const foot = on ? document.querySelector("#win.w.open .c-foot") : null;
   if (foot !== footSeen) { if (footSeen) footSize.unobserve(footSeen); if (foot) footSize.observe(foot); footSeen = foot; }
-  const bottom = foot ? `${Math.round(innerHeight - foot.getBoundingClientRect().top + 6)}px` : "";
+  let bottom = foot ? `${Math.round(innerHeight - foot.getBoundingClientRect().top + 6)}px` : "", maxWidth = "";
+  if (!on) ({ bottom, maxWidth } = clearOfChat());
   if (host.style.bottom !== bottom) host.style.bottom = bottom;
+  if (host.style.maxWidth !== maxWidth) host.style.maxWidth = maxWidth;
   if (!on && all) host.classList.remove("all");
+  slipsSeen.takeRecords();   // (what it wrote itself doesn't set it going again)
+}
+// ---------- the chat at the foot's right (FUN-336, Wohn's comment): the slips keep clear of it ----------
+// Both sit on the foot's row, the slips from the left and the chat from the right; on a phone a slip ran over the chat's
+// pill once it said "1 new". The slips stop 8 px short of it when that leaves them 280 px (with less, their titles are cut
+// to a few letters); else, beside the folded pill, they stand 8 px above it (beside the open card, which goes up the
+// screen, they stay as they were).
+let chatSeen: HTMLElement | null = null;
+function clearOfChat(): { bottom: string; maxWidth: string } {
+  const none = { bottom: "", maxWidth: "" }, h = document.querySelector<HTMLElement>(".history");
+  if (h && h !== chatSeen) { chatSeen = h; new ResizeObserver(tuckSoon).observe(h); new MutationObserver(tuckSoon).observe(h, { attributes: true, attributeFilter: ["hidden", "class"] }); }
+  if (!h || h.hidden || host.hidden || h.classList.contains("resting") || getComputedStyle(h).visibility === "hidden") return none;
+  const c = h.getBoundingClientRect();
+  if (!c.width || c.bottom < innerHeight - 160) return none;          // (not at the foot)
+  const a = host.getBoundingClientRect(), room = Math.floor(c.left - 8 - a.left);
+  const widest = Math.max(0, ...[...host.children].map((n) => n instanceof HTMLElement && !n.hidden ? n.scrollWidth : 0));
+  if (widest < room) return none;                                      // (capped, the widest is the room itself: kept)
+  if (room >= 280) return { bottom: "", maxWidth: `${room}px` };
+  return h.classList.contains("folded") ? { bottom: `${Math.round(innerHeight - c.top + 8)}px`, maxWidth: "" } : none;
 }
 // (once a frame at most; it writes only what changed, so what it writes doesn't set it going again)
 let tuckAsked = false;
 const tuckSoon = () => { if (tuckAsked) return; tuckAsked = true; requestAnimationFrame(() => { tuckAsked = false; tuck(); }); };
-new MutationObserver(tuckSoon).observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "style", "class"] });
+const slipsSeen = new MutationObserver(tuckSoon);
+slipsSeen.observe(host, { childList: true, subtree: true, attributes: true, attributeFilter: ["hidden", "style", "class"] });
 narrow.addEventListener("change", tuckSoon);
 addEventListener("resize", tuckSoon);
 addEventListener("wohn:window", tuckSoon);
