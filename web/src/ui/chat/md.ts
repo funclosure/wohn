@@ -271,6 +271,19 @@ function closeCut(l: string): string {
   if (odd(/(?<![*\w])\*(?!\*)|(?<!\*)\*(?![*\w])/g, bare.replace(/\*\*/g, ""))) tail = "*" + tail;
   return l + tail;
 }
+/** a message as plain words on one line, for a short version of it (the chat card, FUN-148): no list dashes, headings,
+ *  quote marks, bold or code marks, a mark without its other half included; list items apart by " · " */
+export function plainLine(text: string): string {
+  const out: string[] = [];
+  for (const raw of String(text ?? "").replace(/\r\n?/g, "\n").split("\n")) {
+    if (fence(raw)) continue;
+    const item = /^\s*([-*+•]|\d+[.)])\s+/.test(raw);
+    const l = (heading(raw)?.text ?? raw).replace(QUOTE, "").replace(/^\s*([-*+•]|\d+[.)])\s+(\[[ xX]\]\s+)?/, "")
+      .replace(/(\*\*|__)(?=\S)(.+?)(?<=\S)\1/g, "$2").replace(/\*\*|__/g, "").replace(/`([^`]*)`/g, "$1").replace(/`/g, "").trim();
+    if (l) out.push((item && out.length ? "· " : "") + l);
+  }
+  return out.join(" ").replace(/\s+/g, " ").trim();
+}
 export function gist(text: string, max = 220): { html: string; more: boolean } {
   const lines = String(text ?? "").replace(/\r\n?/g, "\n").split("\n");
   const words: string[] = [];

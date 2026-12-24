@@ -280,3 +280,12 @@ screen on a narrow screen the list wasn't beside the conversation (FUN-301), and
 conversation to another in two taps, and back, with the message being written in the first still there; the dimmed
 part and a swipe close it; with a session waiting, the dot on the room's button and on the head's, not in that
 session's own conversation; at 1280 × 800 no button.
+
+## The chat card's short lines (FUN-148)
+
+Seen on the iPhone in the chat card: "What changed on a touch screen: - **Hit size:** 44 px", a message from another
+session flattened to one line with its marks left in, and "**When it presses ...", cut in the middle of bold words.
+Your lines and other sessions' messages are now shortened as plain words (`plainLine`, md.ts): no list dashes,
+headings, quote, bold or code marks, a mark without its other half included; list items apart by " · ", cut at a
+word. The room's agent's replies were already a gist that closes what it cuts. By night, your name over your lines is
+a lighter amber (#f0b85a): the day's dark amber was hard to read on the night's brown.

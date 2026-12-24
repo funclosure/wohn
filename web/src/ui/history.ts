@@ -16,7 +16,7 @@ import { splitRefs } from "./mention.ts";
 import "./history.css";
 import { el, sessionOf, state, mainKey } from "./common.ts";
 import { said, type Item } from "./chat/data.ts";
-import { gist } from "./chat/md.ts";
+import { gist, plainLine } from "./chat/md.ts";
 import { pasteParts, pastedEl } from "./chat/paste.ts";
 import { openViewer } from "./chat/viewer.ts";
 import { openSession, windowShows } from "./window.ts";
@@ -243,7 +243,8 @@ function draw(foot = false) {
       for (const p of pasteParts(splitRefs(x.text).text)) {     // (without the block for what you named: FUN-251)
         if (left <= 0) break;
         if (p.pasted) { tx.append(pastedEl(p.text, Math.min(left, 70), "pasted h-paste")); left -= 70; }
-        else { tx.append(p.text.length > left ? p.text.slice(0, left - 1) + "…" : p.text, " "); left -= p.text.length; }
+        // (its words without their marks, on one line, so a cut never leaves half a pair: FUN-148)
+        else { const t = plainLine(p.text); tx.append(t.length > left ? t.slice(0, left - 1).replace(/\s+\S*$/, "") + "…" : t, " "); left -= t.length; }
       }
     }
     line.append(tx);
