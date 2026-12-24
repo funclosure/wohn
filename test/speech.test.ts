@@ -61,6 +61,7 @@ test("the room's note on a spoken message: it was spoken, the reply is read alou
   expect(SPOKEN_NOTE).toMatch(/read aloud/);
   expect(SPOKEN_NOTE).toMatch(/mishear/);
   expect(SPOKEN_NOTE).toMatch(/one short line first/);   // (read aloud at once: FUN-343)
+  expect(SPOKEN_NOTE).toMatch(/one short command at most, or none/);   // (a message is saved once its commands are)
 });
 test("a message spoken before the note's words changed: still left out", () => {
   const old = "[Spoken in Wohn: the person said this aloud, and your reply will be read aloud to them. Start with a short, plain answer. Speech recognition can mishear words: check with them before doing anything hard to undo.]";

@@ -65,7 +65,7 @@ export function firstPartEnd(prose: string, max = FIRST_PART): number {
 
 /** the room's note before a message the person spoke in voice mode (FUN-332/333): the session answers for the ear;
  *  one short line first, read aloud as soon as it's written (FUN-343) */
-export const SPOKEN_NOTE = "[Spoken in Wohn: the person said this aloud, and your reply will be read aloud to them. Before looking anything up, write one short line first: what you'll do, or the answer. It's read aloud at once. Then keep the answer short and plain. Speech recognition can mishear words: check with them before doing anything hard to undo.]";
+export const SPOKEN_NOTE = "[Spoken in Wohn: the person said this aloud, and your reply will be read aloud to them. Before looking anything up, write one short line first: what you'll do, or the answer. It's read aloud as soon as your message is saved, and that waits for every command written in the same message, so follow it with one short command at most, or none. Then keep the answer short and plain. Speech recognition can mishear words: check with them before doing anything hard to undo.]";
 /** the note, as it reads now or read before (its words change; an old message keeps the old ones) */
 const NOTE = /^\[Spoken in Wohn:[^\]]*\][ \t]*\n?/;
 /** your line as the chat shows it: the room's note on a spoken message left out, and the line marked spoken */

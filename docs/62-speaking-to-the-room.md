@@ -214,3 +214,12 @@ service itself is quick whatever the length: first bytes in 0.3 to 0.7 s, and so
 sound within 1.2 s). Now an open `bytes=0-` is streamed as it comes, as an ask with no range is, unless that reading's
 two bytes were asked for first. Checked: Safari on the simulated iPhone 17 still asks `bytes=0-1`, then `bytes=0-149253`,
 and played to the end.
+
+**The first line reaches the disk late.** Claude Code saves a message's records only when the whole message is
+written, its commands included: Wohn measured 4.5 s median from a line's own time to its being on disk (8.9 s for
+nine in ten, 12.5 s at worst, over 81 messages with a line and a command). The room passes a line on within 0.6 s,
+so looking more often doesn't help. The note on a spoken message now says why, and asks for the first line with one
+short command after it at most, or none (Wohn's choice, 2026-12-25). Reading the session's screen instead was
+considered. Wohn measured it on its own background session (through `claude logs`, without attaching): the line is
+on the screen about 6 s before it's on disk. So it can work there too; it's built only if, with the note, the first
+line still takes more than about 3 s to be heard.
