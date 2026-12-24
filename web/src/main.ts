@@ -382,8 +382,15 @@ tagHooks.tap = (tagged, x, y) => {
 };
 // (a tap with a finger on a block or its tag opens its conversation, full screen, on its latest; a mouse's turns your
 // talk tag to it, as before: FUN-321. Talking from the room without opening anything: the Talk button, FUN-320)
-let lastPointer = "mouse";
-addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; }, true);
+let lastPointer = "mouse", pressOn: EventTarget | null = null;
+addEventListener("pointerdown", (e) => { lastPointer = e.pointerType; pressOn = e.target; }, true);
+// (a click counts only where its press began: a tap on the room opens a window, a slip, the board or the shelf as it's
+// let go, and the click the browser sends after it would land on whatever just opened under the finger, a picture, a
+// link, a question's answer. So a press begun on the room clicks the room only. A click from the keyboard, or one made
+// in code, has no press: it's left alone. FUN-321)
+addEventListener("click", (e) => {
+  if (pressOn === cv && e.target !== cv && e.detail !== 0) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
 function openFromTouch(s: Session) { if (talking) endSay(true); openSession(s, { full: true, tab: "conversation" }); }
 tagHooks.point = (b, x, y) => pointAt(b, x, y);
 

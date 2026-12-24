@@ -86,3 +86,20 @@ beside your head; turned so one block's name lies over the next), each tap notin
 and as it is now. The usual view: of the block beside your head, 14 taps at its far edge opened it before, 58 now, right
 up to your head. Turned: the lower part of a block whose neighbour's name lies over it opened the neighbour, or
 nothing, before; all of it opens its own now. No tap opened another session.
+
+### The tap that opens a window doesn't click in it (FUN-321, again)
+
+Seen by the room's agent through CDP touch: the window opens as the finger lifts, and the click the browser sends
+after it went to whatever was under the finger by then, inside the window ("pointerdown on canvas · pointerup on canvas
+· click on .c-scroll"). Over a picture, the picture opened large, 3 taps of 3; it could as well have pressed a question's
+answer, a link or Stop.
+
+- A click counts only where its press began: a press begun on the room clicks the room alone, whatever it opened as it
+  was let go (a window, a slip, the board, the shelf). One rule, in main.ts. A click from the keyboard, or made in
+  code, has no press and is left alone.
+
+**Checked** through CDP touch at 402 × 812, a listener on the page noting every click that got through: three taps on a
+block, on the page as it's live, each sent its click into the window (`.c-scroll`); now none does. A tap on × inside the
+window still closes it, and a tap on a name still opens its session. On a simulated iPhone 17, a tap on the block opened
+its window and no click reached it, on the live page as well as now: Safari there seems to drop that click when the
+page changes under the finger, so the case shows in Chrome; the rule holds for both.
