@@ -125,6 +125,22 @@ export function wheel(e: WheelEvent) {
   zoomLet = setTimeout(() => setZoom(clamp(S.zoomRaw, ZOOM_MIN, ZOOM_MAX)), 160);
 }
 
+// two fingers on the room (FUN-319: "When I'm using two fingers, it's zooming the window not the scene"): apart, nearer;
+// together, farther; as the wheel does, with its ends and the give at them. (Toward the room's own middle, as the wheel:
+// the camera keeps its orbit round you, FUN-220.) `scale`: how far apart the fingers are now, to when they came down
+let pinchFrom: { zoom: number; d: number } | null = null;
+export function pinchStart() { pinchFrom = { zoom: S.zoomRaw, d: C.dT }; }
+export function pinchBy(scale: number) {
+  if (!pinchFrom || !(scale > 0)) return;
+  if (C.on) { C.dT = clamp(pinchFrom.d / scale, 0.45, 2.2); return; }
+  if (view !== "second") return;
+  setZoom(pinchFrom.zoom / scale);
+}
+export function pinchEnd() {
+  pinchFrom = null;
+  if (!C.on && view === "second") setZoom(clamp(S.zoomRaw, ZOOM_MIN, ZOOM_MAX));
+}
+
 // (for screenshots: ?cam=x,y,z,tx,ty,tz holds the camera there, looking at that)
 const fixed = (() => { const v = new URLSearchParams(location.search).get("cam")?.split(",").map(Number); return v?.length === 6 && v.every(Number.isFinite) ? v : null; })();
 export function placeCamera(dt: number) {

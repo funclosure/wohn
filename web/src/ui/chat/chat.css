@@ -339,7 +339,8 @@ html.night {
 .pv { position: fixed; inset: 0; z-index: 100; display: none; place-items: center; background: rgba(22, 20, 18, 0.86); cursor: zoom-out; }
 .pv.on { display: grid; }
 .pv:focus { outline: none; }
-.pv img { max-width: 92vw; max-height: 80vh; border-radius: 6px; box-shadow: 0 10px 60px rgba(0, 0, 0, 0.5); }
+.pv img { max-width: 92vw; max-height: 80vh; border-radius: 6px; box-shadow: 0 10px 60px rgba(0, 0, 0, 0.5); touch-action: none; }
+.pv { touch-action: none; }   /* (two fingers bring a picture nearer: its own pinch, chat/viewer.ts, FUN-319) */
 .pv-x { position: absolute; top: 16px; right: 16px; width: 36px; height: 36px; display: grid; place-items: center; padding: 0; border: 0; border-radius: 50%;
   background: color-mix(in srgb, var(--paper-c) 12%, transparent); color: #fff; cursor: pointer; }
 .pv-go { position: absolute; top: 50%; translate: 0 -50%; width: 44px; height: 64px; padding: 0; border: 0; border-radius: 12px; cursor: pointer;

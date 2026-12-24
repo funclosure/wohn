@@ -47,6 +47,7 @@ export function openViewer(items: (string | ViewItem)[], i = 0, h: ViewHooks = {
 }
 function show() {
   const x = list[at];
+  unzoom(); fingers.clear(); moved = false;
   vid.pause();
   if (x.video) { img.hidden = true; img.removeAttribute("src"); vid.hidden = false; vid.src = x.url; void vid.play().catch(() => {}); }
   else { vid.hidden = true; vid.removeAttribute("src"); vid.load(); img.hidden = false; img.src = x.url; img.alt = x.title ?? nameOf(x.url); }
@@ -65,7 +66,40 @@ function close() {
   back = null;
   h.closed?.();
 }
+// (two fingers bring the picture nearer, and one moves it round while it's near; a tap puts it back. The page itself
+// never zooms, so this is the picture's own: FUN-319)
+const fingers = new Map<number, { x: number; y: number }>();
+let z = { s: 1, x: 0, y: 0 }, from: { d: number; s: number; mx: number; my: number; x: number; y: number } | null = null, moved = false;
+const paint = () => { img.style.transform = z.s === 1 && !z.x && !z.y ? "" : `translate(${z.x}px, ${z.y}px) scale(${z.s})`; };
+const unzoom = () => { z = { s: 1, x: 0, y: 0 }; from = null; paint(); };
+const mid = () => { const [a, b] = [...fingers.values()]; return b ? { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) } : { ...a, d: 0 }; };
+const startFrom = () => { const m = mid(); from = { d: Math.max(1, m.d), s: z.s, mx: m.x, my: m.y, x: z.x, y: z.y }; };
+img.addEventListener("pointerdown", (e) => {
+  if (e.pointerType !== "touch") return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  img.setPointerCapture(e.pointerId);
+  if (fingers.size === 2) moved = true;
+  startFrom();
+});
+img.addEventListener("pointermove", (e) => {
+  if (!fingers.has(e.pointerId) || !from) return;
+  fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  const m = mid();
+  if (fingers.size >= 2) z.s = Math.min(5, Math.max(1, from.s * (m.d / from.d)));
+  else if (z.s <= 1) return;
+  if (Math.hypot(m.x - from.mx, m.y - from.my) > 6) moved = true;
+  z.x = from.x + (m.x - from.mx); z.y = from.y + (m.y - from.my);
+  paint();
+});
+const fingerUp = (e: PointerEvent) => {
+  if (!fingers.delete(e.pointerId)) return;
+  if (fingers.size) startFrom(); else { from = null; if (z.s <= 1.02) unzoom(); }
+};
+img.addEventListener("pointerup", fingerUp);
+img.addEventListener("pointercancel", fingerUp);
 box.onclick = (e) => {
+  if (moved) { moved = false; return; }                  // (the end of a pinch or a move, not a tap)
+  if (z.s > 1) { unzoom(); return; }                     // (near: a tap puts it back first)
   if (e.target === vid || foot.contains(e.target as Node)) return;
   if (e.target !== img || list.length < 2) close(); else step(1);
 };

@@ -30,9 +30,12 @@ html.night { --ink-c: #eee4d2; --paper-c: #2a241e; color-scheme: dark; }
 html.night, html.night body { background: #1f1b17; }
 :root { --ink: var(--ink-c); --glass: color-mix(in srgb, var(--paper-c) 62%, transparent); --amber: #c96442; }
 /* (the room's paper, day or night, where the page shows past the room: a phone's edges, as an app: FUN-310) */
+/* (the page itself never zooms, wherever two fingers start: FUN-319; one finger still scrolls what scrolls. The room's
+   canvas takes every touch itself: a pinch there comes nearer) */
+html, body { touch-action: pan-x pan-y; }
 html, body { margin: 0; height: 100%; overflow: hidden; background: #efe6d6;
   font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Helvetica Neue", sans-serif; color: var(--ink); }
-canvas { display: block; cursor: grab; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
+canvas { display: block; cursor: grab; touch-action: none; -webkit-touch-callout: none; -webkit-user-select: none; user-select: none; }
 canvas.dragging { cursor: grabbing; }
 canvas.over { cursor: pointer; }
 canvas.moving { cursor: move; }

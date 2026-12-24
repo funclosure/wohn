@@ -16,7 +16,8 @@ import type { SkyMode, SkyPlace } from "./api.ts";
 import { pickables, sync, stepBlocks, placeTags, dragTo, liftBlock, setDown, putBack, holding, inTray, clearSpot, trayTag, tagHooks, isArriving, arrFocus, sendingNotes, paintSendingNotes, type Block } from "./scene/blocks.ts";
 import { onOut, allOuts, keyNow, noteFor } from "./ui/chat/outbox.ts";
 import { putItThere, leaveIt, renderArrivals } from "./ui/arrivals.ts";
-import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
+import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, pinchStart, pinchBy, pinchEnd, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
+import "./ui/nozoom.ts";
 import { stepMe, setLook, headTop, setSeat, seat, onSeat, setReading, reading, bookHooks } from "./scene/me.ts";
 import { onRead, toggleReadPick, readPickOpen } from "./ui/read.ts";
 import { SOFA_BOXES, sofaThere } from "./scene/sofa.ts";
@@ -234,7 +235,23 @@ function pickUp(e: { clientX: number; clientY: number }) {
   navigator.vibrate?.(8);
 }
 let lastPt = { clientX: 0, clientY: 0 };
+// (fingers on the room, FUN-319: a second one makes it a pinch, nearer and farther; never a tap or a pick-up. A block
+// in hand stays in hand: another finger then does nothing)
+const fingers = new Map<number, { x: number; y: number }>();
+let pinch: { d0: number } | null = null;
+const spread = () => { const [a, b] = [...fingers.values()]; return a && b ? Math.hypot(a.x - b.x, a.y - b.y) : 0; };
 cv.addEventListener("pointerdown", (e) => {
+  if (e.pointerType === "touch") {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (fingers.size > 1) {
+      cv.setPointerCapture(e.pointerId);
+      if (fingers.size === 2 && down && !down.lifted && !pinch) {
+        clearTimeout(holdTimer); down.moved = true; cv.classList.remove("dragging");
+        pinch = { d0: Math.max(1, spread()) }; pinchStart();
+      }
+      return;
+    }
+  }
   lightDoor(false); pointAt(null, 0, 0); pointAtShelf(null); pointAtBookTip(null);
   const h = hitAt(e.clientX, e.clientY);
   const block = (h?.object.userData.block as Block | undefined) ?? null;
@@ -246,6 +263,11 @@ cv.addEventListener("pointerdown", (e) => {
   cv.setPointerCapture(e.pointerId);
 });
 cv.addEventListener("pointermove", (e) => {
+  if (e.pointerType === "touch" && fingers.has(e.pointerId)) {
+    fingers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pinch) { if (fingers.size >= 2) pinchBy(spread() / pinch.d0); return; }
+    if (fingers.size > 1) return;
+  }
   if (!down) {
     const h = hitAt(e.clientX, e.clientY); cv.classList.toggle("over", !!h && !h.object.userData.me);
     lightDoor(!!h?.object.userData.door);
@@ -326,10 +348,25 @@ async function letGo() {
     api.room({ door: open ? "open" : "closed" }).catch((err) => { setDoor(!open); toast(`The door: ${(err as Error).message}`); });
   }
 }
-cv.addEventListener("pointerup", letGo);
+/** a finger (or the mouse) let go: from a pinch to one finger, it looks round from where it is now (no jump, no tap) */
+function fingerUp(e: PointerEvent) {
+  const was = fingers.delete(e.pointerId);
+  if (pinch) {
+    if (fingers.size >= 2) return;
+    pinchEnd(); pinch = null;
+    if (fingers.size === 1) {
+      const [p] = [...fingers.values()];
+      if (down) { down.x = p.x; down.y = p.y; down.moved = true; }
+      turnStart();
+      return;
+    }
+  } else if (was && fingers.size > 0) return;          // (one of several, not a pinch: the first one's still down)
+  void letGo();
+}
+cv.addEventListener("pointerup", fingerUp);
 cv.addEventListener("contextmenu", (e) => e.preventDefault());   // (a long press is a pick-up, not a menu)
 cv.addEventListener("pointerleave", () => { lightDoor(false); pointAt(null, 0, 0); pointAtShelf(null); pointAtPlate(null); pointAtBook(null); pointAtBookTip(null); });
-cv.addEventListener("pointercancel", letGo);
+cv.addEventListener("pointercancel", fingerUp);
 cv.addEventListener("wheel", (e) => { e.preventDefault(); wheel(e); }, { passive: false });
 trayTag.onclick = () => openTray();
 // a block's tag does what its block does: a tap aims your talk at it, a pointer over it shows its card
