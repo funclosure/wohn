@@ -55,6 +55,35 @@ test("Enter is lost: not reported typed, and not typed again", () => {
   expect(r.submitted).toEqual([]);
 }, 40000);
 
+// ---------- an Enter that doesn't take on a very busy Mac (FUN-317) ----------
+test("the first Enter doesn't take: pressed once more, as the line is just as it was typed, and it goes in once", () => {
+  const r = run(["say", "the first enter is lost"], { FAKE_LOSE_FIRST_ENTER: "1" });
+  expect(r.out?.error).toBeUndefined();
+  expect(r.submitted).toEqual(["the first enter is lost"]);
+  expect(r.err).toMatch(/Enter pressed once more/);
+}, 40000);
+
+test("the first Enter is taken late, after the wait: the second finds its prompt empty, and the line goes in once", () => {
+  const r = run(["say", "taken late"], { FAKE_FIRST_ENTER_LATE_MS: "5000" });
+  expect(r.out?.error).toBeUndefined();
+  expect(r.submitted).toEqual(["taken late"]);
+}, 40000);
+
+test("a question comes up while Enter hasn't taken: nothing pressed into it, nothing sent, and said so", () => {
+  const r = run(["say", "not into a question"], { FAKE_LOSE_FIRST_ENTER: "1", FAKE_QUESTION_MS: "2500", FAKE_QUESTION: `${screens}/question.txt` });
+  expect(r.out?.error).toMatch(/may not have gone in/);
+  expect(r.answered).toEqual([]);
+  expect(r.submitted).toEqual([]);
+  expect(r.err).not.toMatch(/Enter pressed once more/);
+}, 40000);
+
+test("other words in its prompt by then: no second Enter (only the line as it was typed gets one)", () => {
+  // (Enter never takes, and someone's words are added to the line meanwhile: they'd be sent with it)
+  const r = run(["say", "mine alone"], { FAKE_LOSE_ENTER: "1", FAKE_ADD_AFTER_MS: "2000", FAKE_ADD: " and theirs" });
+  expect(r.out?.error).toMatch(/may not have gone in/);
+  expect(r.err).not.toMatch(/Enter pressed once more/);
+}, 40000);
+
 // ---------- Claude Code as it is now (2.1.357), and the next one ----------
 import { promptOf, showsLine, holdsLine } from "../server/agents/claude/dialog.ts";
 import { Screen } from "../server/screen.ts";

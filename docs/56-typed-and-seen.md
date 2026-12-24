@@ -85,3 +85,28 @@ resolved (`serverRequest/resolved`), or says so after 5 s.
 - `test/held.test.ts`, on scratch servers: a wake that fails (Try again, then taken back), a wake that throws, a line
   that doesn't go in after it woke, and a restart while words are held (they go in once, and the one that was going in
   isn't sent again). The old server failed all four.
+
+## An Enter that doesn't take (FUN-317, 2026-12-24)
+
+Seen at a load of 60 to 70 (another session was rendering a video): a line from the room's agent stood typed in a
+session's prompt, Enter didn't take, and it said so ("Enter was pressed, but the line is still in its prompt"). It went
+in only when someone pressed Enter again by hand. A message from the person, or a comment from a ticket, would have
+waited the same way, just when the Mac was busiest.
+
+Now, when the wait for Enter is up and the line is still there, the screen is read once more. If its prompt is drawn,
+no question is on it, and the prompt holds just what was typed, exactly as when Enter was pressed (a long paste folded
+as "[Pasted text #1 …]" or pictures pasted after it are compared as they stood), Enter is pressed once more and it
+waits again; the log says so. An Enter that comes late finds the prompt empty by then, where another does nothing.
+Never when anything else is in the prompt (someone's words would go with it) or a question is up (Enter would answer
+it), and never with a prompt drawn in a way Wohn doesn't know. Only after that is it said that the line may not have
+gone in.
+
+A numbered list in what the session said above isn't a question: a question takes the prompt's place, so with the
+prompt drawn and no question recognised, there's nothing for Enter to answer.
+
+`test/typing-seen.test.ts`, through the stand-in session (new: `FAKE_LOSE_FIRST_ENTER`, `FAKE_FIRST_ENTER_LATE_MS`,
+`FAKE_ADD`; Enter on an empty prompt does nothing there now, as in Claude Code):
+- the first Enter lost: Enter once more, and the line goes in once;
+- the first Enter taken after the wait: the second finds the prompt empty, and the line goes in once;
+- a question up by the time the wait is over: nothing pressed into it, nothing sent, said so;
+- someone's words added to the line meanwhile: no second Enter, said so.

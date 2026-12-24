@@ -22,7 +22,11 @@ async function typeOnce(id: string, text: string, pictures: string[]) {
 //   1. its prompt drawn (up to 15 s), no question on its screen, and nothing typed in it already (a suggestion in grey
 //      is fine: typing replaces it): else nothing is typed, and it says so;
 //   2. the line typed, then seen in its prompt, its start and its end (wherever it wraps), pictures pasted after;
-//   3. Enter, then the line seen gone from its prompt: only then is it typed.
+//   3. Enter, then the line seen gone from its prompt: only then is it typed. On a very busy Mac the Enter may not take
+//      (FUN-317): if, when the wait is up, its prompt holds just what was typed, exactly as when Enter was pressed, and
+//      no question is on its screen, Enter is pressed once more, and it waits again. Never when anything else is in its
+//      prompt or a question is up, where Enter would answer it; an Enter that comes late finds the prompt empty, where
+//      another does nothing.
 // What can't be confirmed is said plainly and never typed a second time by itself.
 // A prompt drawn in a way not known here (the next Claude Code, say) doesn't stop every line: once its screen has stopped
 // changing, with no question and no list of choices on it, the line is typed, and goes on only if it shows up on the
@@ -95,13 +99,25 @@ async function typeIn(p: AttachPane, text: string, pictures: string[], id = p.id
   }
   // 3. Enter, and seen taken: the line gone from its prompt (a suggestion in grey may come back there; that's not it)
   const before = await p.read(), was2 = promptOf(before) ?? "";
-  await p.key("enter");
-  const taken = await until(p, (sc) => {
+  const gone = (sc: string[]) => {
     if (blind) return sc.join("\n") !== before.join("\n") ? true : null;
     const now = promptOf(sc);
     if (now === null) return null;
     return (tail ? !holdsLine(now, text) : now !== was2) ? true : null;
-  }, TAKE_MS);
+  };
+  await p.key("enter");
+  let taken = await until(p, gone, TAKE_MS);
+  if (!taken && !blind && tail) {
+    // (still there: once more, only if it's just as it was when Enter was pressed and nothing is asking)
+    const sc = await p.read(), now = promptOf(sc);
+    // (a question takes its prompt's place, so with its prompt drawn and no question there's nothing for Enter to answer;
+    // a numbered list in what it said above is not one)
+    if (!dialogOf(sc) && now !== null && holdsLine(now, text) && now.replace(/\s+/g, "") === was2.replace(/\s+/g, "")) {
+      console.error(`wohn: Enter didn't take in ${id} in ${TAKE_MS / 1000} s, and the line was still in its prompt as typed: Enter pressed once more`);
+      await p.key("enter");
+      taken = await until(p, gone, TAKE_MS);
+    }
+  }
   if (!taken) throw new Error("Enter was pressed, but the line is still in its prompt: it may not have gone in. Look at its terminal before trying again");
   if (blind) console.error(`wohn: typed into ${id} without recognising its prompt (its screen is drawn in a way Wohn doesn't know yet): seen on its screen, Enter seen to change it`);
 }

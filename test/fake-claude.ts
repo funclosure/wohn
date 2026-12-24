@@ -14,6 +14,11 @@
 //                    written to FAKE_ANSWERED
 //   FAKE_NEVER       it never draws anything
 //   FAKE_LOSE_ENTER  Enter does nothing
+//   FAKE_LOSE_FIRST_ENTER  the first Enter does nothing; the next ones work (FUN-317)
+//   FAKE_FIRST_ENTER_LATE_MS  the first Enter is read this long after it came, and what came after it waits behind it
+//                    (a Mac so busy that the line is taken after Wohn stopped waiting: FUN-317)
+//   FAKE_ADD_AFTER_MS, FAKE_ADD  this long after it started, these words are added to its prompt (someone typing)
+// (Enter on an empty prompt does nothing, as in Claude Code)
 //   FAKE_DRAFT       words someone typed in its prompt already (not faint)
 //   FAKE_EAT_FIRST   the first character typed is lost
 //   FAKE_PROMPT      a prompt drawn in a way Wohn doesn't know: the screen's line that starts with this is where what's
@@ -27,7 +32,7 @@ const env = process.env, ms = (k: string) => Number(env[k]) || 0;
 const fileOf = (f?: string) => (f ? readFileSync(f, "utf8") : "");
 const RULE = /^\s*─{4,}(?:\s.*\S\s+─+)?\s*$/, PROMPT = /^\s*❯/, SURVEY = /1:\s*Bad.*0:\s*Dismiss/;
 
-let screen = fileOf(env.FAKE_SCREEN), drawn = false, question = false, input = env.FAKE_DRAFT ?? "", eaten = false;
+let screen = fileOf(env.FAKE_SCREEN), drawn = false, question = false, input = env.FAKE_DRAFT ?? "", eaten = false, enters = 0;
 const early: string[] = [];
 const promptAt = (t: string) => t.split("\n").findIndex((l, i, a) => env.FAKE_PROMPT ? l.startsWith(env.FAKE_PROMPT) : PROMPT.test(l) && RULE.test(a[i - 1] ?? ""));
 const answer = (s: string) => { if (env.FAKE_ANSWERED) appendFileSync(env.FAKE_ANSWERED, JSON.stringify(s) + "\n"); };
@@ -54,7 +59,12 @@ function take(s: string) {
     if (s.startsWith("\x1b[200~", i)) { const end = s.indexOf("\x1b[201~", i); input += s.slice(i + 6, end < 0 ? s.length : end); i = end < 0 ? s.length : end + 6; continue; }
     if (s.startsWith("\x1b\r", i)) { input += "\n"; i += 2; continue; }
     const c = s[i++];
-    if (c === "\r") { if (env.FAKE_LOSE_ENTER) continue; if (env.FAKE_SUBMITTED) appendFileSync(env.FAKE_SUBMITTED, JSON.stringify(input) + "\n"); input = ""; }
+    if (c === "\r") {
+      if (env.FAKE_LOSE_ENTER || (env.FAKE_LOSE_FIRST_ENTER && enters++ === 0)) continue;
+      if (!input) continue;                              // (nothing to send)
+      if (env.FAKE_SUBMITTED) appendFileSync(env.FAKE_SUBMITTED, JSON.stringify(input) + "\n");
+      input = "";
+    }
     else if (c === "\x1b") continue;
     else if (c >= " ") {
       if (env.FAKE_EAT_FIRST && !eaten) { eaten = true; continue; }
@@ -65,10 +75,12 @@ function take(s: string) {
   render();
 }
 // (read one after another, each FAKE_SLOW_MS after it came)
-let queue = Promise.resolve();
+let queue = Promise.resolve(), firstEnterSeen = false;
 function got(s: string) {
   if (!drawn) { if (env.FAKE_EARLY === "buffer") early.push(s); return; }
-  queue = queue.then(async () => { if (ms("FAKE_SLOW_MS")) await Bun.sleep(ms("FAKE_SLOW_MS")); take(s); });
+  const late = ms("FAKE_FIRST_ENTER_LATE_MS") && s.includes("\r") && !firstEnterSeen ? ms("FAKE_FIRST_ENTER_LATE_MS") : 0;
+  if (s.includes("\r")) firstEnterSeen = true;
+  queue = queue.then(async () => { if (ms("FAKE_SLOW_MS")) await Bun.sleep(ms("FAKE_SLOW_MS")); if (late) await Bun.sleep(late); take(s); });
 }
 process.stdin.setRawMode?.(true);
 process.stdin.on("data", (b: Buffer) => {
@@ -78,5 +90,6 @@ process.stdin.on("data", (b: Buffer) => {
 const start = () => { drawn = true; render(); for (const s of early.splice(0)) got(s); };
 if (ms("FAKE_LATE_MS")) setTimeout(start, ms("FAKE_LATE_MS")); else start();
 if (ms("FAKE_QUESTION_MS")) setTimeout(() => { question = true; render(); }, ms("FAKE_QUESTION_MS"));
+if (ms("FAKE_ADD_AFTER_MS")) setTimeout(() => { input += env.FAKE_ADD ?? ""; render(); }, ms("FAKE_ADD_AFTER_MS"));
 process.on("SIGHUP", () => process.exit(0));
 setTimeout(() => process.exit(0), 40000);
