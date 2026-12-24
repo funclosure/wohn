@@ -766,4 +766,10 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
 /* Listen under the reply that ends a turn; under a working line ("Filing it now.") only while the pointer is over it, on
    a Mac, and not at all on touch. One being read keeps it (FUN-333, Wohn's comment) */
 .c-m.claude:not(.turn-end) > .listen:not([data-st="playing"], [data-st="paused"], [data-st="loading"]) { display: none; }
-@media (hover: hover) { .c-m.claude:not(.turn-end):hover > .listen:not([hidden]) { display: inline-flex; } }
+/* (over the line's right end, taking no room: nothing below moves as the pointer passes) */
+@media (hover: hover) {
+  .c-m.claude:not(.turn-end) { position: relative; }
+  .c-m.claude:not(.turn-end):hover > .listen:not([hidden]), .c-m.claude:not(.turn-end) > .listen[data-st]:not([data-st=""]) {
+    display: inline-flex; position: absolute; right: 0; bottom: -2px; margin: 0;
+    background: var(--w-paper, var(--paper-c)); box-shadow: 0 0 0 4px var(--w-paper, var(--paper-c)); }
+}

@@ -64,8 +64,8 @@ sentences, English and Mandarin, were made for the choice (Matilda, Sarah, Georg
 - **Listen** on any reply: at the foot of each of Claude's replies in a window, and a small speaker on its lines in
   the room's chat card. In a window it stands under the reply that ends a turn (the last of Claude's lines before your
   next one, or before the end once it's no longer working); under a working line ("Filing it now.") only while the
-  pointer is over it on a Mac, and not on touch (Wohn, 2026-12-24: 16 of them in one stretch). One being read keeps
-  its button. It reads the reply whole; again pauses, again goes on. One thing reads at a time: another
+  pointer is over it on a Mac, laid over the line's right end so nothing below moves, and not on touch (Wohn,
+  2026-12-24: 16 of them in one stretch). One being read keeps its button. It reads the reply whole; again pauses, again goes on. One thing reads at a time: another
   Listen stops it, and so does opening the microphone. Only where the room has a key.
 - **What's read** is the prose (`server/speakable.ts`): no code, tables or pictures; no paths, addresses, file names or
   commit hashes; markdown's marks dropped, links by their words; up to 5,000 characters, cut at a sentence end.
