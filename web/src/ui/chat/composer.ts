@@ -78,6 +78,9 @@ try {
   }
 } catch {}
 
+/** a touch screen with no keyboard brought to it (touchonly.ts) */
+const touchOnly = () => document.documentElement.classList.contains("touch-only");
+
 export interface Pic { type: string; url: string; data: string }   // url: a data URL to show; data: its base64
 export const PIC_TYPES = /^image\/(png|jpeg|gif|webp)$/;
 export const MAX_PICS = 6;
@@ -169,12 +172,14 @@ export class Composer {
       this.refresh();
     });
     this.input.addEventListener("input", () => { this.saveDraft(); this.refresh(); });
+    this.input.addEventListener("focus", () => { this.input.enterKeyHint = touchOnly() ? "enter" : "send"; });
     let width = 0;
     new ResizeObserver(() => { if (this.el.clientWidth !== width) { width = this.el.clientWidth; this.refresh(); } }).observe(this.el);
     this.input.addEventListener("keydown", (e) => {
       if (e.isComposing || e.keyCode === 229) return;
       if (this.mentions.key(e)) return;
-      if (e.key === "Enter" && !e.shiftKey && !e.altKey) { e.preventDefault(); this.send(); }
+      // (a touch screen with no keyboard: Return is a new line, the arrow sends; a real keyboard sends with Enter: FUN-338)
+      if (e.key === "Enter" && !e.shiftKey && !e.altKey && !touchOnly()) { e.preventDefault(); this.send(); }
       else if (e.key === "Escape") { e.preventDefault(); if (!this.askEl.hidden) this.askEl.hidden = true; else this.onEscape(); }
     });
     this.input.addEventListener("paste", (e) => {
@@ -279,7 +284,7 @@ export class Composer {
     this.refresh();
   }
   private refresh() {
-    grow(this.input, Math.max(120, innerHeight * 0.32));
+    grow(this.input, touchOnly() ? 124 : Math.max(120, innerHeight * 0.32));   // (on a phone: five lines, then it scrolls)
     // (a video still going up: Send works, and the message goes once it's up, FUN-293)
     const going = this.vids.some((v) => !v.path);
     this.sendB.disabled = !!this.blocked || (!this.input.value.trim() && !this.pics.length && !this.vids.length);

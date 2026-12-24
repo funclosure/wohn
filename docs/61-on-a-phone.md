@@ -363,3 +363,27 @@ putting one away could start a download. On a touch screen now:
 - **The slips:** ↓ and × are 40 px each with 17 px between them.
 - A Mac: as before.
 Checked through CDP at 402 × 812 and 1280 × 800.
+
+## A chat's message box with the keyboard up (FUN-337, FUN-338)
+
+On the person's iPhone, from the Home Screen icon, a full-screen chat with the keyboard up: the window ended where iOS's
+visible part ends, and below it, through iOS's see-through bar (∧ ∨ ✓) and keys, the room showed. The page also took
+the keyboard for down, so the home bar's 34 pt stayed under the message box, and the picture button (44 high) stood
+6 pt over the text and the arrow (32 high).
+- **Keyboard up or not** is told by how much shorter the visible part is than the page at its tallest in this
+  orientation: iOS can make the page itself as short for a moment, and a page measured only against itself missed it.
+  It's looked at again when the page's size settles and when a field gains or loses focus (ui/keyboard.ts).
+- **The window's paper** goes on down behind iOS's bar and keys while the keyboard is up (copies of the window's paper
+  below it), so nothing of the room shows between; what's in it still fits above the keys.
+- **Under the box:** no home bar with the keyboard up. In Safari 10 px to its address pill; from an icon none, since iOS
+  already leaves about 12 pt between what's visible and its bar.
+- **The row, on a touch screen:** the picture, the text's line and the arrow 44 high with one middle; the picture's icon
+  over the hint's first letter, 14 px from the words; with more lines the buttons stay at the last line.
+- **Return (FUN-338):** while the page is touch-only, Return in a session's message box is a new line and its key shows
+  the return arrow; ↑ sends. The box grows to five lines, then scrolls. A # or @ list open: Return picks from it. A real
+  keyboard (a Mac, an iPad's) sends with Enter as before. The room's one-line Talk is unchanged.
+- **Not changed:** the band under the clock on their picture is about 28% darker than the head behind it; the simulated
+  iPhone draws the head's own colour there, so it looks like iOS's own darkening under the clock, not the page.
+Checked on the simulated iPhone 17 (iOS 27.2) with its real keyboard, in Safari and from a Home Screen icon: nothing of
+the room under the chat, the row one middle at 44, Return a new line, seven lines kept to five with the buttons at the
+last, 10 px (Safari) and about 12 pt (icon) to iOS's bar.

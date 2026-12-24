@@ -300,6 +300,14 @@ html.night {
 .c-send { background: var(--w-ink); color: var(--paper-c); }
 .c-send:hover:not(:disabled) { background: color-mix(in srgb, var(--ink-c) 88%, transparent); color: var(--paper-c); }
 .c-send:disabled { background: var(--w-wash); color: color-mix(in srgb, var(--ink-c) 30%, transparent); cursor: default; }
+/* (a touch screen: the picture, the line and the arrow one row of 44 px with one middle; the picture's icon over the
+   hint's first letter, close to the words; with more lines the buttons stay at the last one: FUN-337) */
+@media (pointer: coarse) {
+  html .c-compose .c-row { gap: 0; }
+  html .c-compose .c-add { width: 36px; height: 44px; justify-items: start; padding-left: 8px; }
+  html .c-compose textarea { height: 44px; min-height: 44px; padding: 12px 6px 12px 4px; }
+  html .c-compose .c-send { width: 44px; height: 44px; border-radius: 12px; }
+}
 .c-hint { font-size: 11px; color: var(--w-faint); padding: 3px 8px 1px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .c-thumbs { display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 4px 3px; }
 .c-thumbs:empty { display: none; }

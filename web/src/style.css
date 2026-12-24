@@ -367,6 +367,12 @@ html.touch-only .history { bottom: calc(66px + var(--foot)); }
 /* (a window full screen: its own paper goes up behind the clock, its head under it, its message box over the home bar) */
 html #win.w.full { box-sizing: border-box; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
 html #win.full .c-foot { padding-bottom: calc(16px + var(--foot)); }
+/* (with the keyboard up: no home bar under the box, 10 px to iOS's bar over the keys; and the window's paper goes on
+   down behind that bar and the keys, which are see-through, so the room doesn't show between: FUN-337) */
+html.keyboard #win.full .c-foot { padding-bottom: 10px; }
+/* (from a Home Screen icon iOS already leaves 12 px between what's visible and its bar) */
+@media (display-mode: standalone) { html.keyboard #win.full .c-foot { padding-bottom: 0; } }
+html.keyboard #win.w.full { box-shadow: 0 calc(var(--vv-h, 100vh) - 1px) 0 0 var(--w-paper), 0 calc(2 * var(--vv-h, 100vh) - 2px) 0 0 var(--w-paper); }
 html .pv-x { top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); }
 html .pv-foot { bottom: calc(14px + var(--foot)); }
 html .board-card { max-height: min(640px, calc(100vh - 40px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }
