@@ -762,3 +762,8 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
 @media (prefers-reduced-motion: reduce) { .side-scrim, .side-sheet > .w-side { transition: none; } }
 .side-sheet .w-row { min-height: 44px; box-sizing: border-box; padding-top: 9px; padding-bottom: 9px; }
 .side-sheet .w-find { min-height: 40px; }
+
+/* Listen under the reply that ends a turn; under a working line ("Filing it now.") only while the pointer is over it, on
+   a Mac, and not at all on touch. One being read keeps it (FUN-333, Wohn's comment) */
+.c-m.claude:not(.turn-end) > .listen:not([data-st="playing"], [data-st="paused"], [data-st="loading"]) { display: none; }
+@media (hover: hover) { .c-m.claude:not(.turn-end):hover > .listen:not([hidden]) { display: inline-flex; } }

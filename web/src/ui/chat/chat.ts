@@ -431,7 +431,18 @@ export class Chat {
     if (live) {
       if (!this.stick) { this.newCount += shown; this.updateLatest(); }
     }
+    this.markEnds();
     if (this.stick) this.toBottom(false);
+  }
+  /** the reply that ends each turn: the last of Claude's lines before your next one, or before the end once it's no
+   *  longer working. Listen shows under those; under its working lines ("Filing it now.") only on hover (FUN-333) */
+  private markEnds() {
+    let last: Element | null = null;
+    for (const n of this.itemsEl.children) {
+      if (n.matches(".c-m.claude")) { n.classList.remove("turn-end"); last = n; }
+      else if (n.matches(".c-m.you, .c-m.peer")) { last?.classList.add("turn-end"); last = null; }
+    }
+    if (last && this.status !== "busy") last.classList.add("turn-end");
   }
   private prepend(items: Item[]) {
     const frag = document.createDocumentFragment(), end: End = { day: null, who: null };
@@ -441,6 +452,7 @@ export class Chat {
     const h = this.scroller.scrollHeight, top = this.scroller.scrollTop;
     this.itemsEl.prepend(frag);
     this.shown += items.length;
+    this.markEnds();
     this.scroller.scrollTop = top + (this.scroller.scrollHeight - h);     // what you were reading stays put
   }
 
@@ -603,6 +615,7 @@ export class Chat {
   // ---------- working, waiting ----------
   private setStatus(status: Status, waitingFor: string | null, pending: Pending | null) {
     if (status === "busy" && this.status !== "busy") this.busySince = Date.now();
+    if ((status === "busy") !== (this.status === "busy")) queueMicrotask(() => this.markEnds());
     this.status = status; this.waitingFor = waitingFor; this.pending = status === "waiting" ? pending : null;
     // working: the last line says so, with how long this turn has taken; asleep (FUN-206), that it's waking: what you
     // send now goes in once it's up
