@@ -28,7 +28,12 @@ export function chips<K>(host: HTMLElement, entries: readonly (readonly [K, stri
 const toastEl = $("#toast");
 let toastT: ReturnType<typeof setTimeout> | undefined;
 export function toast(text: string) {
-  toastEl.textContent = text; toastEl.classList.add("on");
+  toastEl.textContent = text;
+  // (over the windows, and clear of an open window's header and its buttons when that sits at the top: a full window,
+  // or the phone's; FUN-343)
+  const head = document.querySelector("#win.open .w-head")?.getBoundingClientRect();
+  toastEl.style.top = head && head.height && head.top < 40 ? `${Math.round(head.bottom + 8)}px` : "";
+  toastEl.classList.add("on");
   clearTimeout(toastT); toastT = setTimeout(() => toastEl.classList.remove("on"), 2800);
 }
 
