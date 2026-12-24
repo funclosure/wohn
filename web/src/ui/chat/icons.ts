@@ -15,6 +15,7 @@ export const ICON = {
   terminal: svg('<rect x="2.5" y="4" width="15" height="12" rx="2.5"/><path d="M6 8.5l2.5 2-2.5 2M10.5 12.5h3.5"/>'),
   stop: svg('<rect x="5" y="5" width="10" height="10" rx="2"/>'),
   play: svg('<path d="M7 5.5v9l7.5-4.5z"/>'),
+  pause: svg('<path d="M7.5 5v10M12.5 5v10"/>'),
   shell: svg('<path d="M5 7l3 3-3 3M10 13.5h5"/>'),
   chat: svg('<path d="M4.5 4h11a2 2 0 0 1 2 2v6.5a2 2 0 0 1-2 2H9l-3.5 2.5v-2.5h-1a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2z"/>'),
   down: svg('<path d="M10 4.5V15M5 10.5l5 5 5-5"/>'),

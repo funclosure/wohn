@@ -11,9 +11,30 @@ const SPEAKER = '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3.5 7.5h3
 
 const player = new Audio();
 player.preload = "auto";
+// ---------- speed (FUN-348): 1×, 1.25×, 1.5×, the player's own rate (the voice's pitch kept), remembered ----------
+const RATE = "wohn.readRate", RATES = [1, 1.25, 1.5];
+let rate = RATES.includes(Number(localStorage.getItem(RATE))) ? Number(localStorage.getItem(RATE)) : 1;
+// (a new reading on the player starts at its default rate, so both are set)
+const setPlayerRate = () => { player.defaultPlaybackRate = rate; player.playbackRate = rate; };
+// (faster without the voice going higher: Safari's own name for it as well)
+player.preservesPitch = true;
+(player as HTMLAudioElement & { webkitPreservesPitch?: boolean }).webkitPreservesPitch = true;
+setPlayerRate();
+player.addEventListener("loadedmetadata", () => { if (player.playbackRate !== rate) setPlayerRate(); });
+/** how fast it reads */
+export const readRate = () => rate;
+/** the next speed, round: 1×, 1.25×, 1.5×; at once on what's being read too */
+export function nextReadRate() {
+  rate = RATES[(RATES.indexOf(rate) + 1) % RATES.length];
+  localStorage.setItem(RATE, String(rate));
+  setPlayerRate();
+  tell();
+}
 // (btn null: voice mode reading a reply by itself, ui/voice.ts; `done` hears how it ended)
 type Done = (how: "ended" | "stopped" | "failed", more: boolean) => void;
-let cur: { btn: HTMLElement | null; gen: number; done?: Done; more?: boolean } | null = null, gen = 0;
+// (paused: by the person, Pause on the voice line or the Listen button, or a quick tap of right ⌥; kept even while the
+// reading is still on its way, so it doesn't start by itself: FUN-348)
+let cur: { btn: HTMLElement | null; gen: number; done?: Done; more?: boolean; paused?: boolean } | null = null, gen = 0;
 
 /** a moment of silence, as a WAV, to unlock the player in the tap (iOS) */
 const silence = (() => {
@@ -39,6 +60,7 @@ function paint(btn: HTMLElement | null, st: "" | "loading" | "playing" | "paused
 /** stop whatever is being read (another Listen, or the microphone opening) */
 export function stopListening() {
   gen++;
+  clearTimeout(pausedT);
   player.pause();
   const was = cur;
   cur = null;
@@ -46,6 +68,7 @@ export function stopListening() {
 }
 /** a reading's end, told to whoever asked for it */
 function ended(how: "ended" | "failed", why = "") {
+  clearTimeout(pausedT);
   const was = cur;
   cur = null;
   if (!was) return;
@@ -56,10 +79,38 @@ function ended(how: "ended" | "failed", why = "") {
 const watchers = new Set<() => void>();
 export function onReading(fn: () => void) { watchers.add(fn); }
 function tell() { for (const f of watchers) f(); }
-/** anything being read: voice mode's reading or a Listen's, and whether it plays yet (FUN-346: Stop, Esc) */
-export const anyReading = () => (cur ? { voice: !cur.btn, playing: player.src !== silence && !player.paused } : null);
-/** voice mode reading a reply by itself (not a Listen button), and whether it's playing or still being fetched */
-export const voiceReading = () => (cur && !cur.btn ? (player.src !== silence && !player.paused ? "playing" : "loading") : null);
+const playing = () => player.src !== silence && !player.paused;
+/** anything being read: voice mode's reading or a Listen's; whether it plays yet, or is paused (FUN-346, FUN-348) */
+export const anyReading = () => (cur ? { voice: !cur.btn, playing: !cur.paused && playing(), paused: !!cur.paused } : null);
+/** voice mode reading a reply by itself (not a Listen button): playing, paused, or still being fetched */
+export const voiceReading = () => (cur && !cur.btn ? (cur.paused ? "paused" : playing() ? "playing" : "loading") : null);
+
+// ---------- pause and play (FUN-348): from the same place; paused ten minutes, it closes by itself ----------
+const PAUSED_MAX_MS = 10 * 60e3;
+let pausedT = 0;
+function pausedNow() {
+  clearTimeout(pausedT);
+  pausedT = window.setTimeout(() => { if (cur?.paused) stopListening(); }, PAUSED_MAX_MS);
+}
+/** pause what's being read (or, still on its way, keep it from starting) */
+export function pauseReading() {
+  if (!cur || cur.paused) return;
+  cur.paused = true;
+  if (player.src !== silence) player.pause();
+  pausedNow();
+  paint(cur.btn, "paused");
+}
+/** go on from where it was paused (or start it, if it came while paused) */
+export function playReading() {
+  if (!cur?.paused) return;
+  cur.paused = false;
+  clearTimeout(pausedT);
+  if (player.src === silence) { paint(cur.btn, "loading"); return; }   // (still on its way: it plays when it comes)
+  const mine = cur;
+  void player.play().then(() => heard(), (e) => { if (cur === mine && !refusedBy(e, "reading")) ended("failed", "This browser wouldn't play it: try again"); });
+}
+/** pause, or play if paused */
+export const toggleReading = () => (cur?.paused ? playReading() : pauseReading());
 
 /** in a tap that will want sound later (Talk, in voice mode): a moment of silence on the one player, so iOS lets it
  *  play the reply when it comes, long after the tap. Nothing if something is being read. */
@@ -119,24 +170,26 @@ export function readAloud(text: string, part: "lead" | "first" | "rest", done: D
     } catch { if (cur === mine) ended("failed"); return; }
     if (cur !== mine || mine.gen !== gen) return;
     player.src = `/api/speak/${id}`;
+    if (mine.paused) { tell(); return; }                   // (paused while it came: it waits for Play)
     // (refused, a page with no click or key in it yet: kept, and played at the next one)
     void player.play().then(() => heard(), (e) => { if (cur === mine && !refusedBy(e, "reading")) ended("failed"); });
   })();
 }
 
-player.addEventListener("playing", () => { if (cur && player.src !== silence) paint(cur.btn, "playing"); });
-player.addEventListener("pause", () => { if (cur && player.src !== silence && !player.ended) paint(cur.btn, "paused"); });
+player.addEventListener("playing", () => { if (cur && player.src !== silence) { cur.paused = false; clearTimeout(pausedT); paint(cur.btn, "playing"); } });
+// (paused from outside the page too: the system's own media keys, a call coming in)
+player.addEventListener("pause", () => { if (cur && player.src !== silence && !player.ended && !cur.paused) { cur.paused = true; pausedNow(); paint(cur.btn, "paused"); } });
 player.addEventListener("ended", () => { if (cur && player.src !== silence) ended("ended"); });
 player.addEventListener("error", () => { if (cur && player.src !== silence) ended("failed", "The reading didn't play: try again"); });
 
 async function toggle(btn: HTMLElement, text: string) {
   if (cur?.btn === btn) {
-    if (btn.dataset.st === "playing") { player.pause(); return; }
-    if (btn.dataset.st === "paused") { void player.play().catch(() => {}); return; }
+    if (cur.paused) { playReading(); return; }
+    if (btn.dataset.st === "playing") { pauseReading(); return; }
     stopListening(); return;                                  // (getting it: a second tap lets it go)
   }
   stopListening();
-  const mine = { btn, gen: ++gen };
+  const mine: NonNullable<typeof cur> = { btn, gen: ++gen };
   cur = mine;
   paint(btn, "loading");
   player.src = silence; void player.play().catch(() => {});  // (in the tap: iOS lets this player play later)
@@ -152,6 +205,7 @@ async function toggle(btn: HTMLElement, text: string) {
   }
   if (cur !== mine || mine.gen !== gen) return;
   player.src = `/api/speak/${id}`;
+  if (mine.paused) { tell(); return; }
   void player.play().catch(() => { if (cur === mine) ended("failed", "This browser wouldn't play it: tap Listen again"); });
 }
 

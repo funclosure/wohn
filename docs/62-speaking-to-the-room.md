@@ -271,3 +271,31 @@ Checked on the scratch room in Chrome at 1374 × 759 (full screen, a smaller win
 402 × 812 as a phone: Esc stops and the window stays, the answer written 20 s later isn't fetched, the next Esc closes
 the window; Stop between the two keeps the answer silent; a quick tap stops a Listen without the note; the next
 spoken message is read.
+
+## Step 8: pause, play, speed and close, as icons (FUN-348)
+
+After using Stop, the person: "the stop button cannot resume … I should have a pause button and play button, and also a
+close." And: "can we adjust the speed of the speech?"
+
+- **The line's buttons are icons now:** pause, which is play while paused and goes on from the same place; the speed;
+  and close (×), which is what Stop was: this reply is over, the answer still to come included, voice mode stays on.
+  Labels for VoiceOver and as pointer tips: Pause, Play, Speed 1.25×, Close (Esc). On touch each is 44 px, 6 px apart.
+  The line stays while paused and says "Paused". The same three in the room's pill, where they stand in for the × that
+  leaves voice mode till the reply is over; clicking the pill's words pauses and plays too.
+- **Paused on the first line when the answer comes:** the answer waits (it isn't even asked of the voice service) and
+  follows once Play has finished the first line. A new spoken message ends a paused reading, as a playing one. Paused
+  ten minutes, it closes by itself. Paused while still on its way, it doesn't start till Play.
+- **The speed:** 1×, 1.25×, 1.5×, the next at each press, at once, mid-reading. It's the player's own rate with the
+  pitch kept (preservesPitch, and webkitPreservesPitch for Safari), not a new reading from the service: kept readings
+  stay good and nothing more is paid. Remembered on the device (localStorage `wohn.readRate`), for Listen too. The
+  default rate is set as well, as a new source puts the rate back to it. Slower would be one more figure in the list.
+- **Right ⌥:** a reading pauses as the key goes down. Let go quickly, and it was pause or play: a playing reading
+  stays paused, a paused one plays on; no note. Held, it stops the reading and listens, as before. ⌥ with a letter
+  (typing) puts it back as it was.
+- Listen's own button under the reply shows the same state as the line (both are drawn from the one player).
+
+Checked on the scratch room in Chrome (full screen, a smaller window, the room under Talk's line and in its pill, and
+402 × 812 as a phone): paused at 1.66 s, played on from 1.66 s; the answer written while paused wasn't fetched till the
+first line ended, then read; the speed changed mid-reading and held over a reload; a quick tap paused, another played
+on, a hold stopped. In Safari on a simulated iPhone 17, the same reply read in 8.66 s at 1× and 5.42 s at 1.5× (a new
+source, the speed remembered): the rate holds. The pitch is kept by the setting; not listened to here.

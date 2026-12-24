@@ -12,7 +12,8 @@
 // off. The session is told a message was spoken (the server's note), so it starts with a short, plain answer.
 import { $, el, sessionOf } from "./common.ts";
 import { canSpeak, speech, speaking, onSpeech, pressSpeak, tapSpeak, cancelSpeak, micSvg, refreshSpeech, speakBoxes, speakAlt, type Speaker } from "./speech.ts";
-import { readAloud, stopListening, voiceReading, onReading, unlockPlayer, soundRefused, hearRefused, anyReading } from "./listen.ts";
+import { readAloud, stopListening, voiceReading, onReading, unlockPlayer, soundRefused, hearRefused, anyReading, toggleReading, readRate, nextReadRate } from "./listen.ts";
+import { ICON } from "./chat/icons.ts";
 import { speakClock } from "../speech-model.ts";
 
 /** what talk.ts does for voice mode: send words spoken to whom Talk is turned to; open the line to type; whether your
@@ -114,7 +115,8 @@ function pump() {
 }
 onReading(() => paint());
 
-// ---------- Stop (FUN-346): over the message box, or over Talk's line; Esc stops the voice first ----------
+// ---------- the voice line (FUN-346, FUN-348): pause and play, speed, close; over the message box, or under Talk's
+// line, or in the pill. Esc closes first ----------
 /** the session whose answer is still to be read after its first line was (the voice will speak again) */
 const comingFrom = () => (on ? [...answering].find((k) => leads.has(k) && !silenced.has(k)) ?? null : null);
 /** whether there's a voice to stop: a reading playing or on its way, or an answer to come after a first line */
@@ -129,11 +131,36 @@ export function stopVoice() {
 }
 // (the bar: where the eyes are while a window is open or Talk's line is, both of which cover the room's pill. Laid over
 // the page, just over the message box or the line, so it takes no room and moves nothing)
+/** the three buttons, as icons (and the speed as its figure): one set on the bar, one in the pill */
+function controls(cls: string) {
+  const box = el("span", `vs-ctl ${cls}`);
+  const b = (c: string) => { const x = el("button", `vs-b ${c}`) as HTMLButtonElement; x.type = "button"; box.append(x); return x; };
+  const pp = b("vs-pp"), speed = b("vs-rate"), close = b("vs-x");
+  close.innerHTML = ICON.close;
+  pp.onclick = (e) => { e.stopPropagation(); toggleReading(); };
+  speed.onclick = (e) => { e.stopPropagation(); nextReadRate(); };
+  close.onclick = (e) => { e.stopPropagation(); stopVoice(); };
+  for (const x of [pp, speed, close]) x.addEventListener("pointerdown", (e) => e.stopPropagation());
+  const label = (x: HTMLElement, t: string) => { if (x.title !== t) { x.title = t; x.setAttribute("aria-label", t); } };
+  return {
+    box,
+    paint(reading: ReturnType<typeof anyReading>) {
+      pp.hidden = speed.hidden = !reading;
+      if (reading) {
+        const p = reading.paused ? "play" : "pause";
+        if (pp.dataset.is !== p) { pp.dataset.is = p; pp.innerHTML = p === "play" ? ICON.play : ICON.pause; }
+        label(pp, p === "play" ? "Play" : "Pause");
+        const r = readRate(), f = `${r}×`;
+        if (speed.textContent !== f) speed.textContent = f;
+        label(speed, `Speed ${f}`);
+      }
+      label(close, touchOnly() ? "Close" : "Close (Esc)");
+    },
+  };
+}
 const bar = el("div", "vstop"); bar.hidden = true;
-const barWho = el("span", "vs-who"), barStop = el("button", "vs-stop");
-barStop.type = "button"; barStop.innerHTML = 'Stop<kbd class="vs-esc">esc</kbd>'; barStop.title = "Stop the voice (Esc)";
-barStop.onclick = () => stopVoice();
-bar.append(barWho, barStop);
+const barWho = el("span", "vs-who"), barCtl = controls("vs-on-bar");
+bar.append(barWho, barCtl.box);
 document.body.append(bar);
 let barRaf = 0;
 /** where the bar goes: just over the open window's message box (and over the cards shown just above it, on the
@@ -163,11 +190,18 @@ function placeBar() {
   bar.style.bottom = at.bottom !== undefined ? `${Math.round(at.bottom)}px` : "";
   barRaf = requestAnimationFrame(placeBar);             // (it follows the box as it grows, or the line as it moves)
 }
+/** what the voice line says: reading whose reply, paused, on its way, or an answer still to come */
+function voiceWords(r: ReturnType<typeof anyReading>, coming: string | null) {
+  const from = r?.voice ? name(readingKey ?? "") : null;
+  if (r?.paused) return "Paused";
+  if (r) return r.playing ? (from ? `Reading ${from}'s reply` : "Reading aloud") : from ? `Getting ${from}'s reply…` : "Getting it…";
+  return coming ? `${name(coming)}'s answer will be read` : "";
+}
 function paintBar() {
-  const r = anyReading(), from = r?.voice ? readingKey : null, coming = comingFrom();
+  const r = anyReading(), coming = comingFrom();
   const show = !!(r || coming);
-  const who = r ? (r.voice ? (r.playing ? `Reading ${name(from ?? "")}'s reply` : `Getting ${name(from ?? "")}'s reply…`) : "Reading aloud")
-    : coming ? `${name(coming)}'s answer will be read` : "";
+  const who = voiceWords(r, coming);
+  barCtl.paint(r);
   if (barWho.textContent !== who) barWho.textContent = who;
   if (bar.hidden === show) bar.hidden = !show;
   if (show && !barRaf) placeBar();
@@ -194,6 +228,7 @@ const mic = el("button", "kh vt-mic"), micClock = el("span", "vt-clock");
 mic.type = "button"; mic.innerHTML = micSvg(); mic.append(el("span", "vt-label", "Talk"), micClock);
 const stateEl = el("button", "kh vt-state"); stateEl.type = "button";
 const xB = el("button", "kh vt-x"); xB.type = "button"; xB.innerHTML = '<svg viewBox="0 0 12 12" aria-hidden="true"><path d="M3 3l6 6M9 3l-6 6"/></svg>';
+const pillCtl = controls("vs-in-pill");
 const kbB = el("button", "kh vt-kb"); kbB.type = "button"; kbB.title = "Type instead"; kbB.setAttribute("aria-label", "Type instead");
 kbB.innerHTML = '<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="2.5" y="5.5" width="15" height="9.5" rx="2"/><path d="M5.5 8.5h.01M8.5 8.5h.01M11.5 8.5h.01M14.5 8.5h.01M6.5 12h7"/></svg>';
 
@@ -207,7 +242,7 @@ kbB.onclick = () => voiceHooks.type();
 xB.onclick = () => { if (speaking() && speech().owner === talker) cancelSpeak(); else leaveVoice(); };
 stateEl.onclick = () => {
   if (soundRefused()) { hearRefused(); return; }
-  if (voiceReading() || comingFrom()) { stopVoice(); return; }
+  if (voiceReading()) { toggleReading(); return; }      // (the words themselves: pause or play, as the button)
   if (rest) { const r = rest; rest = null; readingKey = r.key; readAloud(r.text, "rest", (how, more) => { readingKey = null; rest = how === "ended" && more ? r : null; paint(); }); paint(); }
 };
 
@@ -240,7 +275,7 @@ function boxSpeaker(): Speaker | null {
 }
 
 function paint() {
-  if (!mic.isConnected) hint.prepend(mic, stateEl, xB, kbB);   // (the pill's own buttons are drawn in menu.ts, which may come after)
+  if (!mic.isConnected) hint.prepend(mic, stateEl, pillCtl.box, xB, kbB);   // (the pill's own buttons are drawn in menu.ts, which may come after)
   const can = canSpeak();
   hint.classList.toggle("can-speak", can);
   const s = speech(), mine = s.owner === talker && speaking();
@@ -263,19 +298,24 @@ function paint() {
   if (mine) say = t ? "" : ph === "hearing" ? "Writing it down…" : `Listening ${micClock.textContent} · ${ph === "holding" ? letGo : "press again to send"}${!toLine && soundRefused() ? " · then click to hear the reply" : ""}`;
   // (the browser refused sound: the reading is kept for the next click or key, FUN-343)
   else if (on && soundRefused() && (reading || answering.size)) say = t ? "Tap to hear it" : reading ? "Click anywhere to hear it" : `${name([...answering][0])} is answering · click anywhere to hear it`;
-  else if (on && reading) say = reading === "loading" ? (t ? "Getting it…" : `Getting ${name(readingKey ?? "")}'s reply…`) : t ? "Reading" : "Reading · click to stop";
-  else if (on && comingFrom()) say = t ? "Stop" : `${name(comingFrom()!)}'s answer will be read · click to stop`;
+  else if (on && reading) say = t ? (reading === "paused" ? "Paused" : reading === "loading" ? "Getting it…" : "Reading") : voiceWords(anyReading(), null);
+  else if (on && comingFrom()) say = t ? "Answer to come" : voiceWords(null, comingFrom());
   else if (on && rest) say = "Go on ›";
   else if (on && answering.size) say = t ? "Answering…" : `${name([...answering][0])} is answering…`;
   else if (on) say = t ? "Voice" : "Voice · hold right ⌥ to speak";
-  const stitle = soundRefused() && on ? "The browser held the sound back: click to hear it" : reading ? "Stop the reading" : rest ? "Read the rest of the reply" : on ? "Voice mode: what you say with Talk is sent when you end, and the reply is read aloud" : "";
+  const stitle = soundRefused() && on ? "The browser held the sound back: click to hear it" : reading ? (reading === "paused" ? "Play" : "Pause") : rest ? "Read the rest of the reply" : on ? "Voice mode: what you say with Talk is sent when you end, and the reply is read aloud" : "";
   if (stateEl.title !== stitle) stateEl.title = stitle;
   stateEl.hidden = !say;
   if (stateEl.textContent !== say) stateEl.textContent = say;
   stateEl.classList.toggle("vt-live", mine && listening);
-  stateEl.disabled = !(on && (reading || rest || soundRefused() || comingFrom()));
+  stateEl.disabled = !(on && (reading || rest || soundRefused()));
   paintBar();
-  xB.hidden = !(mine || on);
+  // (the pill's own: pause or play, speed, close, in voice mode while it reads or will; then its × is Close, and the
+  // one that leaves voice mode waits till the reply is over)
+  const ctl = on && !mine && !soundRefused() && (!!reading || !!comingFrom());
+  pillCtl.box.hidden = !ctl;
+  if (ctl) pillCtl.paint(reading ? anyReading() : null);
+  xB.hidden = !(mine || on) || ctl;
   const xt = mine ? "Throw it away: nothing is sent" : "Leave voice mode";
   if (xB.title !== xt) { xB.title = xt; xB.setAttribute("aria-label", xt); }
   hint.classList.toggle("voice", on || mine);

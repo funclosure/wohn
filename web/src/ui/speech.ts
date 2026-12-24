@@ -8,8 +8,8 @@
 // Offered only where the room has a speech key and the page may record (a secure context). Opening the microphone stops
 // a reading (Listen), and the microphone is let go before anything is read again.
 import { state, toast } from "./common.ts";
-import { stopListening, anyReading } from "./listen.ts";
-import { speakStep, pickAudioType, SPEAK_BITS, SPEAK_SECONDS_MAX, TOO_SHORT_MS, type Phase, type SpeakEvent } from "../speech-model.ts";
+import { stopListening, anyReading, pauseReading, playReading } from "./listen.ts";
+import { speakStep, pickAudioType, SPEAK_BITS, SPEAK_SECONDS_MAX, TOO_SHORT_MS, HOLD_MS, type Phase, type SpeakEvent } from "../speech-model.ts";
 
 /** who a recording is for: `send` (Talk, voice mode) or `write` (a message box); `words` takes what was heard */
 export interface Speaker { key: string; mode: "send" | "write"; words(w: string): void }
@@ -81,18 +81,28 @@ function step(event: SpeakEvent, who: Speaker | null = owner) {
   if (next.act === "start" && who) start(who);
   else if (next.act === "stop") stop();
   else if (next.act === "discard") discard();
-  // (a quick tap that stopped a reading did what was meant: no note then, FUN-346)
-  if (next.short && !stoppedReading) toast("Hold to speak: hold, say it, let go");
+  // (a reading when it was pressed, paused at the press: a quick tap was pause or play, and says nothing; a hold, or
+  // anything else that opened the microphone, stops it, as before: FUN-348)
+  if (held && (st.phase === "idle" || st.phase === "hearing")) {
+    const h = held; held = null;
+    const quick = performance.now() - h.at < HOLD_MS;
+    if (next.short) { if (h.wasPaused) playReading(); }
+    else if (quick && event === "cancel") { if (!h.wasPaused) playReading(); }   // (⌥ with a letter: it was typing)
+    else stopListening();
+  }
+  else if (next.short) toast("Hold to speak: hold, say it, let go");
   if (st.phase === "idle" || st.phase === "hearing") letGo?.();
   tell();
 }
 
 const TOLD = "wohn.speech.told";
-let stoppedReading = false;
+let held: { at: number; wasPaused: boolean } | null = null;
 async function start(who: Speaker) {
   owner = who;
-  stoppedReading = !!anyReading();
-  stopListening();                                       // (a reading stops as the microphone opens: FUN-333)
+  // (a reading pauses as the microphone opens, and stops once it's held: FUN-333, FUN-348)
+  const r = anyReading();
+  held = r ? { at: performance.now(), wasPaused: r.paused } : null;
+  if (r) pauseReading();
   if (!localStorage.getItem(TOLD)) { localStorage.setItem(TOLD, "1"); toast("What you say goes to ElevenLabs to be written down."); }
   const g = ++gen;
   opening = true; askedAt = performance.now(); tell();
@@ -101,7 +111,11 @@ async function start(who: Speaker) {
   catch (e) {
     opening = false;
     if (g !== gen && lateFor !== g) return;
-    if (g === gen) { st = { phase: "idle", since: 0 }; owner = null; letGo?.(); tell(); }
+    if (g === gen) {
+      st = { phase: "idle", since: 0 }; owner = null; letGo?.();
+      if (held) { if (!held.wasPaused) playReading(); held = null; }   // (no microphone: the reading goes on)
+      tell();
+    }
     const n = (e as Error).name;
     toast(n === "NotAllowedError" || n === "SecurityError" ? "The microphone isn't allowed: allow it for this page in the browser's settings, and try again"
       : n === "NotFoundError" ? "No microphone found" : `The microphone didn't open (${n || (e as Error).message})`);
