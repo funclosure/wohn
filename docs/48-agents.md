@@ -1119,3 +1119,34 @@ its efforts under it where it has them.
   "→ <model> from its next turn" meanwhile. A thread's model is read from `thread/read`, `thread/start` and
   `thread/settings/updated`. Tested on a scratch Codex home with a stand-in model: Codex's own record has the new model
   after the next turn.
+
+## 20 · A helper's report back (FUN-340, 2026-12-24)
+
+The person, with a picture of the room's agent's conversation: "we need to improve the format of <agent-message …>
+[Subagent hand-back]". A helper's report (a subagent the session started with Agent) stood at the right in a bubble of
+the person's own, as if they had said it: the tag, the harness's frame of seven lines, then the report with its marks
+unformatted.
+
+- **How it comes:** Claude Code hands the report to the session as a line from the person: a queued command
+  (`attachment` of type `queued_command`, `isMeta`, origin `peer`) while the session works, or a turn of its own. Its text
+  is `<agent-message from="<the helper's id>">`, the frame ("[Subagent hand-back] The text below is the final report …
+  The report follows:"), and the report with every line indented by two spaces.
+- **Read as the helper's** (`server/agents/claude/transcript.ts`, `reportOf`): a line of its own kind, `report`, only
+  when the tag starts the text and the frame follows it, so a message of the person's that quotes the tag stays
+  theirs. The frame and the indent are left out. It's never the person's: not in the room's chat card, a handover's
+  last lines, "last said", or the queue.
+- **Named** by what the helper was asked to do: Claude Code keeps each helper's description, and the Agent step that
+  started it, beside the transcript (`<session>/subagents/agent-<id>.meta.json`). Not there: "A helper".
+- **Shown** on Claude's side, where it came in, as one line in the steps' type: "“Read the two voice pages”
+  reported back · its first words"; opened, the report as a reply is drawn (markdown). It comes in where it arrived
+  rather than under its Agent step, which for a helper in the background is often a turn or more above: there the
+  person would miss it. The same in a window on the phone (a taller line to tap).
+- **The Agent step's own result** ("Async agent launched …", or that the report was delivered as a message) was
+  never shown: the chat shows tool calls, not their results.
+- **Checked with it:** the lead-in "Another Claude session sent a message while you were working:" before a
+  `<cross-session-message>` is now read as that session's message too, and a `<system-reminder id="…">` with an
+  attribute is left out as the plain one is. A task notice marked meta still shows as its note.
+- **Codex and Pi:** Codex's helpers are threads of their own, already left out of the room, and their results come
+  back as tool output; Pi has none.
+
+`test/handback.test.ts`, on a made-up transcript and meta file in Claude Code's shapes.

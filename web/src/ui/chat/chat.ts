@@ -359,6 +359,13 @@ export class Chat {
         continue;
       }
       run = null;
+      // a helper's report back (FUN-340): on Claude's side, one line that opens to the report, never yours
+      if (it.who === "report") {
+        if (end.who !== "tool" && end.who !== "agent") into.append(this.claudeHead(it));
+        into.append(reportEl(it));
+        end.who = "tool";
+        continue;
+      }
       if (it.who === "agent") {
         if (end.who !== "tool" && end.who !== "agent") into.append(this.claudeHead(it));
         const m = el("div", "c-m claude md");
@@ -749,6 +756,20 @@ export class Chat {
   }
 }
 
+/** a helper's report: "“what it was asked” reported back · its first words", folded; opened, the report formatted */
+function reportEl(it: Item): HTMLElement {
+  const d = el("details", "c-report") as HTMLDetailsElement;
+  if (it.at) d.dataset.at = it.at;
+  if (it.tid) d.dataset.tid = it.tid;
+  const sum = el("summary");
+  const start = it.text.replace(/[*_`#>\[\]]/g, "").replace(/\s+/g, " ").trim().slice(0, 160);
+  sum.append(it.from ? el("b", "", `“${it.from}”`) : el("b", "", "A helper"), " reported back", el("span", "c-report-start", start ? ` · ${start}` : ""));
+  const body = el("div", "c-report-body md");
+  body.innerHTML = markdown(it.text);
+  if (it.cut) body.append(el("div", "c-cut", "Cut here: the rest is in the transcript."));
+  d.append(sum, withCopy(body));
+  return d;
+}
 function addTool(run: HTMLElement, it: Item) {
   let list = run.querySelector<HTMLElement>(".c-tool-list");
   if (!list) { list = el("div", "c-tool-list"); run.append(list); }

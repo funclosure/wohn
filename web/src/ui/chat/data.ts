@@ -3,7 +3,7 @@
 import type { Status } from "../../api.ts";
 import type { ShownCard } from "../shown-card.ts";
 
-export type Who = "you" | "agent" | "peer" | "tool" | "note";   // agent: the session's own
+export type Who = "you" | "agent" | "peer" | "tool" | "note" | "report";   // agent: the session's own; report: a helper's, back (FUN-340)
 export interface Item { who: Who; text: string; at?: string; from?: string; pics?: string[]; gone?: string[]; tid?: string; error?: boolean; cut?: boolean; cards?: ShownCard[] }
 export interface QueueOp { op: "enqueue" | "dequeue" | "remove"; text: string; from?: string }
 export interface Question { header?: string; question: string; multi?: boolean; options: { label: string; description?: string }[] }

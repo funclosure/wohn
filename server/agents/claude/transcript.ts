@@ -5,14 +5,15 @@
 //
 // Pictures are left in the file: an item says where its line starts (`at`), and /api/picture reads the picture from
 // there when the page asks for it.
-import { openSync, readSync, closeSync, fstatSync } from "node:fs";
+import { openSync, readSync, closeSync, fstatSync, readFileSync } from "node:fs";
 
-export type Who = "you" | "agent" | "peer" | "tool" | "note";   // agent: the session's own agent (docs/48 §2)
+export type Who = "you" | "agent" | "peer" | "tool" | "note" | "report";   // agent: the session's own agent (docs/48 §2); report: a helper's, back (FUN-340)
 export interface Said {
   who: Who;
   text: string;
   at?: string;                  // when (ISO), from the record
-  from?: string;                // a peer message: the other session's name
+  from?: string;                // a peer message: the other session's name; a report: what its helper was asked to do
+  agent?: string;               // a report: its helper's id, until it's named (readPage, readTail)
   pics?: string[];              // pictures, as URLs the page can load
   gone?: string[];              // pictures a reply named that are no longer there, as it named them (FUN-275)
   tid?: string;                 // a tool call's id (its result can come in a later read)
@@ -81,7 +82,7 @@ function* linesBackward(fd: number, end: number): Generator<{ line: string | nul
 }
 
 const cut = (s: string, max: number) => (s.length > max ? { text: s.slice(0, max).trimEnd() + "…", cut: true } : { text: s });
-const tidy = (s: string) => s.replace(/<system-reminder>[\s\S]*?<\/system-reminder>/g, "").trim();
+const tidy = (s: string) => s.replace(/<system-reminder\b[^>]*>[\s\S]*?<\/system-reminder>/g, "").trim();   // (with an id too: FUN-340)
 const PICTURE_LINE = /^\s*\[picture: (?:.*\/)?([\w.-]+\.(?:png|jpe?g|gif|webp))\]\s*$/;
 
 // Wohn sends a picture to a session it can't type into as a line "[picture: <path in ~/.wohn/pictures>]": show those
@@ -96,24 +97,44 @@ function pictureLines(text: string): { text: string; pics: string[] } {
   return { text: kept.join("\n").replace(/\[Image #\d+\]/g, "").trim(), pics };
 }
 
+// A helper's report back (FUN-340): Claude Code hands it to the session as a line from the person, wrapped in
+// <agent-message from="<its id>"> with its own frame first ("[Subagent hand-back] The text below is the final report …
+// The report follows:") and every line of the report indented by two spaces. It's the helper's, never the person's: a
+// line of its own, the frame and the indent left out. Only at the very start, with its frame: a message of the
+// person's that quotes the tag stays theirs.
+const HANDBACK = /^\s*<agent-message\b([^>]*)>\s*(\[Subagent hand-back\][\s\S]*?)(?:<\/agent-message>|$)/;
+export function reportOf(s: string): { agent?: string; text: string } | null {
+  const m = HANDBACK.exec(s);
+  if (!m) return null;
+  const agent = /from="([^"]*)"/.exec(m[1])?.[1];
+  let body = m[2];
+  const at = body.indexOf("The report follows:");
+  body = at >= 0 ? body.slice(at + "The report follows:".length) : body.replace(/^\[Subagent hand-back\][^\n]*\n?/, "");
+  body = body.replace(/^\n+/, "").replace(/^ {2}/gm, "");
+  return { ...(agent ? { agent } : {}), text: tidy(body).trim() };
+}
+
 function userText(s: string, meta: boolean, at?: string): Said[] {
-  // As a turn it has the lead-in; in the queue (sent while the session worked) it doesn't.
-  const peer = /^(?:Another Claude session sent a message:\s*)?<cross-session-message\b([^>]*)>([\s\S]*?)<\/cross-session-message>/.exec(s);
+  const report = reportOf(s);
+  if (report) return [{ who: "report", at, ...cut(report.text, TEXT_MAX), ...(report.agent ? { agent: report.agent } : {}) }];
+  // As a turn it has the lead-in; in the queue (sent while the session worked) it doesn't; sent while it worked, the
+  // lead-in says so (FUN-340)
+  const peer = /^(?:Another Claude session sent a message(?: while you were working)?:\s*)?<cross-session-message\b([^>]*)>([\s\S]*?)<\/cross-session-message>/.exec(s);
   if (peer) {
     const from = /from-name="([^"]*)"/.exec(peer[1])?.[1] || "another session";
     const p = pictureLines(peer[2].trim());
     return [{ who: "peer", from, at, ...cut(p.text, TEXT_MAX), ...(p.pics.length ? { pics: p.pics } : {}) }];
+  }
+  const task = /^\s*<task-notification>([\s\S]*?)<\/task-notification>/.exec(s);
+  if (task) {
+    const summary = /<summary>([\s\S]*?)<\/summary>/.exec(task[1])?.[1]?.trim();
+    return [{ who: "note", at, ...cut(summary ? `Background task: ${summary}` : "Background task update", TOOL_MAX * 2) }];
   }
   if (meta) return [];                                                  // picture notes, skill bodies, reminders
   if (/^\s*\[Request interrupted by user(?: for tool use)?\]\s*$/.test(s)) return [{ who: "note", at, text: "Interrupted" }];
   if (/^\s*<(local-command-(stdout|stderr|caveat)|bash-(stdout|stderr))>/.test(s)) return [];
   const bash = /^\s*<bash-input>([\s\S]*?)<\/bash-input>/.exec(s);
   if (bash) return [{ who: "you", at, ...cut("! " + bash[1].trim(), TEXT_MAX) }];
-  const task = /^\s*<task-notification>([\s\S]*?)<\/task-notification>/.exec(s);
-  if (task) {
-    const summary = /<summary>([\s\S]*?)<\/summary>/.exec(task[1])?.[1]?.trim();
-    return [{ who: "note", at, ...cut(summary ? `Background task: ${summary}` : "Background task update", TOOL_MAX * 2) }];
-  }
   const cmd = /<command-name>([^<]*)<\/command-name>/.exec(s);
   if (cmd) {
     const args = /<command-args>([\s\S]*?)<\/command-args>/.exec(s)?.[1]?.trim() ?? "";
@@ -178,7 +199,8 @@ function itemsOf(rec: any, errors: Set<string>, queue: QueueOp[], pic: (i: numbe
     }
     return [];
   }
-  if (rec.type === "attachment" && rec.attachment?.type === "queued_command") return promptItems(rec.attachment.prompt, false, at, errors, pic);
+  // (one marked meta is the harness's, not the person's: a helper's report is still read from it, as such: FUN-340)
+  if (rec.type === "attachment" && rec.attachment?.type === "queued_command") return promptItems(rec.attachment.prompt, !!(rec.isMeta || rec.attachment.isMeta), at, errors, pic);
   if (rec.type === "assistant" && Array.isArray(c)) {
     const out: Said[] = [];
     for (const b of c) {
@@ -193,6 +215,32 @@ function itemsOf(rec: any, errors: Set<string>, queue: QueueOp[], pic: (i: numbe
     return out;
   }
   return [];
+}
+
+// A report's helper by name (FUN-340): Claude Code keeps each one's description, and the Agent step that started it,
+// beside the session's transcript (<session>/subagents/agent-<id>.meta.json). Kept once read; a file not there yet is
+// asked for again next time.
+const helpers = new Map<string, { name?: string; tid?: string }>();
+function helperOf(path: string, id: string) {
+  if (!/^[\w-]{1,64}$/.test(id)) return {};
+  const f = `${path.replace(/\.jsonl$/, "")}/subagents/agent-${id}.meta.json`;
+  const had = helpers.get(f);
+  if (had) return had;
+  try {
+    const m = JSON.parse(readFileSync(f, "utf8"));
+    const h = { ...(typeof m.description === "string" && m.description.trim() ? { name: m.description.trim() } : {}), ...(typeof m.toolUseId === "string" ? { tid: m.toolUseId } : {}) };
+    if (helpers.size > 500) helpers.clear();
+    helpers.set(f, h);
+    return h;
+  } catch { return {}; }
+}
+function named(items: Said[], path: string): Said[] {
+  for (const it of items) {
+    if (it.who !== "report") continue;
+    if (it.agent) { const h = helperOf(path, it.agent); if (h.name) it.from = h.name; if (h.tid) it.tid = h.tid; }
+    delete it.agent;
+  }
+  return items;
 }
 
 const picUrl = (key: string, at: number) => (i: number) => `/api/picture?key=${encodeURIComponent(key)}&at=${at}&i=${i}`;
@@ -246,7 +294,7 @@ export function readPage(path: string, key: string, o: { before?: number | null;
       }
       if ((count >= limit && turn) || count >= limit * 3 || end - start >= budget) break;
     }
-    return { items: pages.reverse().flat(), queue: queues.reverse().flat(), older: older === 0 ? null : older, next: tail };
+    return { items: named(pages.reverse().flat(), path), queue: queues.reverse().flat(), older: older === 0 ? null : older, next: tail };
   } finally { closeSync(fd); }
 }
 
@@ -284,7 +332,7 @@ export function readTail(path: string, key: string, after: number, budget = 8 <<
       start = nl + 1;
     }
     for (const it of items) if (it.tid && errors.has(it.tid)) it.error = true;
-    return { items, queue, next: from + last + 1, errors: [...errors], more: from + len < size };
+    return { items: named(items, path), queue, next: from + last + 1, errors: [...errors], more: from + len < size };
   } finally { closeSync(fd); }
 }
 

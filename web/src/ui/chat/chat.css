@@ -243,6 +243,16 @@ html.night {
 .c-tool, .c-tool-sum { font: 12px/1.6 var(--w-mono); color: var(--w-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .c-tool::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--w-sage); margin: 0 9px 1px 1px; vertical-align: middle; }
 .c-tool.error::before { background: var(--w-alert); }
+/* a helper's report back (FUN-340): a step's line, folded; opened, the report as a reply is drawn */
+.c-report { margin: 3px 0 9px; }
+.c-report > summary { list-style: none; cursor: pointer; font: 12px/1.6 var(--w-mono); color: var(--w-quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.c-report > summary::-webkit-details-marker { display: none; }
+.c-report > summary::before { content: "↩"; display: inline-block; width: 8px; margin: 0 9px 0 0; color: var(--w-sage); }
+.c-report > summary b { font-weight: 600; color: var(--w-ink); }
+.c-report > summary:hover { color: var(--w-ink); }
+.c-report[open] > summary .c-report-start { display: none; }
+@media (pointer: coarse) { .c-report > summary { padding: 10px 0; } }
+.c-report-body { margin: 6px 0 0 17px; padding: 2px 0 2px 12px; border-left: 2px solid var(--w-line); }
 .c-tool-sum { display: flex; align-items: center; gap: 8px; width: 100%; padding: 1px 0; border: 0; background: none; text-align: left; cursor: pointer; }
 .c-tool-sum:hover { color: var(--w-ink); }
 .c-tool-n { flex: none; font: 600 11px/1.6 var(--w-ui); background: var(--w-wash); border-radius: 6px; padding: 0 7px 0 6px; color: var(--w-quiet); }
