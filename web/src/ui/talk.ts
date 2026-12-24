@@ -40,6 +40,7 @@ import { bubbleSay, bubbleWorking, bubbleNote, bubbleClear, onBubbleOpen, replyH
 import { pictures } from "./chat/chat.ts";
 import { said, type Item } from "./chat/data.ts";
 import { sending, sendingDone } from "./history.ts";
+import { screenFoot } from "../edges.ts";
 
 const PIC_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3.2" y="4.6" width="13.6" height="10.8" rx="2.2"/><circle cx="7.6" cy="8.6" r="1.3"/><path d="M3.6 13.9l3.9-3.3 2.9 2.4 2.2-1.8 3.8 3.1"/></svg>`;
 const LONG_SVG = `<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M11.8 3.5h4.7v4.7M16.5 3.5l-5 5M8.2 16.5H3.5v-4.7M3.5 16.5l5-5"/></svg>`;
@@ -524,7 +525,8 @@ function placeMe() {
   } else dock(false);
   // (Wayside: typing while your figure is out of view, the tag comes to the foot of the screen, its foot 64 px up;
   // docked, where the keys' hint is, which hides while you type. The foot is above a phone's keyboard: FUN-322)
-  const foot = visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
+  // (over a phone's home bar: FUN-330)
+  const foot = screenFoot();
   let x = over && !docked ? over.x : innerWidth / 2;
   let y = over && !docked ? Math.min(over.y, foot - 14) : docked && withTag ? foot - 14 : foot - 64;
   // the middle of your name is over you; the words grow to its right, so nothing moves as you type

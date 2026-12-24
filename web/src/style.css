@@ -345,3 +345,28 @@ body .tag.sending.has-doing .nm { font-size: 10.5px; opacity: .75; }
 }
 .m-touch-line { display: none !important; }
 @media (pointer: coarse) { .m-touch-line { display: flex !important; } }
+
+/* ---------- the phone's edges (FUN-330) ----------
+   From the Home Screen the page goes up under the clock (viewport-fit=cover; index.html). What you tap or read keeps
+   clear of the clock and the home bar by the phone's own insets, which are 0 everywhere else (in Safari's own window
+   and on a Mac nothing moves). --foot is the home bar's inset, less the strip iOS leaves below such a page, which it lies
+   in (edges.ts). `html` first: these come before the sheets that place each thing. */
+:root { --foot: max(0px, env(safe-area-inset-bottom, 0px) - var(--gap-ios, 0px)); }
+html.keyboard { --foot: 0px; }
+html .t-long-card { bottom: calc(52px + var(--kb, 0px) + var(--foot)); }
+html #meBtn { top: calc(14px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); }
+html #menu { top: calc(58px + env(safe-area-inset-top, 0px)); left: calc(14px + env(safe-area-inset-left, 0px)); }
+html .at-shelf { top: calc(14px + env(safe-area-inset-top, 0px)); }
+html #keyHint { bottom: calc(14px + var(--foot)); }
+html .sky-corner { bottom: calc(12px + var(--foot)); right: calc(14px + env(safe-area-inset-right, 0px)); }
+html .asks { left: calc(14px + env(safe-area-inset-left, 0px)); bottom: calc(58px + var(--foot)); }
+html .history { right: calc(14px + env(safe-area-inset-right, 0px)); bottom: calc(58px + var(--foot)); }
+@media (max-width: 560px) { html .asks { bottom: calc(68px + var(--foot)); } }
+/* (the chat card 8 px over Talk, which is 44 px high on a touch screen) */
+html.touch-only .history { bottom: calc(66px + var(--foot)); }
+/* (a window full screen: its own paper goes up behind the clock, its head under it, its message box over the home bar) */
+html #win.w.full { box-sizing: border-box; padding: env(safe-area-inset-top, 0px) env(safe-area-inset-right, 0px) 0 env(safe-area-inset-left, 0px); }
+html #win.full .c-foot { padding-bottom: calc(16px + var(--foot)); }
+html .pv-x { top: calc(16px + env(safe-area-inset-top, 0px)); right: calc(16px + env(safe-area-inset-right, 0px)); }
+html .pv-foot { bottom: calc(14px + var(--foot)); }
+html .board-card { max-height: min(640px, calc(100vh - 40px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px))); }

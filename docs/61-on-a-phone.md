@@ -231,3 +231,29 @@ at its sides cut, a name running off the edge ("de prototype page brief").
 head at the desk's near edge instead of in its middle, every name inside the screen; turned, the wide view as before.
 The list opened from the menu by touch: no caret; its search tapped: the caret there. (A block at the very edge of the
 desk couldn't be set in the scratch room, which keeps blocks to its rows.)
+
+## From the Home Screen, the room up under the clock (FUN-330)
+
+Opened from its Home Screen icon, Wohn started below a cream band with the clock in it, and the chat card sat on Talk.
+
+- **Up under the clock:** `viewport-fit=cover` and `apple-mobile-web-app-status-bar-style` `black-translucent`
+  (index.html). The room and a full-screen window's paper go up behind the clock; iOS gives the clock dark or light
+  figures by what's under it, so it reads over the room by night and over pale paper (seen on the simulated iPhone 17,
+  iOS 27.2).
+- **Clear of the edges by the phone's insets** (style.css, "the phone's edges"): the name button and its menu, the
+  shelf's bar, a picture's ×, a full-screen window's head below the clock; Talk, the light, the slips, the chat card,
+  the longer box, a picture's buttons and a window's message box above the home bar; sideways, by the left and right
+  insets. The insets are 0 in Safari's own window and on a Mac, where nothing moves (checked: Talk 14 from the foot,
+  the light 12, the slips 58, as before).
+- **The chat card 8 px over Talk** on a touch screen (Talk is 44 px high there).
+- **A strip iOS leaves:** with `black-translucent`, iOS 27 still makes the page as tall as the screen less the clock's
+  band (812 of 874 on the iPhone 17), from the top. Below it is a 62 pt strip the page can't draw on: a bare page
+  showed the same, a fixed box 874 px tall cut at 812. The strip takes the page's background colour and follows it as it
+  changes, so `edges.ts` gives the page's background the colour of what's just above the strip: three points of the
+  room's bottom row, read just after it's drawn, twice a second; a window's paper when one is full screen. The home
+  bar's inset lies in that strip, so what's at the foot doesn't step up for it twice (`--foot`). This only happens
+  when it's that (from the Home Screen, under the clock, the screen taller by the clock's band exactly), so a phone
+  where iOS has it right, Safari, an iPad or a Mac are left alone.
+- **An icon keeps the style it was added with:** on the simulator, an icon added from the old page opened the new one
+  (it reloaded) still below the clock. **To have it, the icon has to be removed and added again** from Safari.
+- The loading screen is unchanged: iOS's own launch (black now, grey before), then the cream cover with the mark.

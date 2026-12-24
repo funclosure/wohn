@@ -10,6 +10,7 @@ import { blocks } from "../../scene/blocks.ts";
 import { el } from "../common.ts";
 import { gist } from "./md.ts";
 import { drawBars } from "../statusline.ts";
+import { screenFoot } from "../../edges.ts";
 
 const layer = el("div", "bb-layer");
 const lines = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -127,7 +128,7 @@ function layout() {
   for (const sel of [".t-me.on", "#say.open", ".t-long-card:not([hidden])", "#menu.open", "#meBtn", "#history:not([hidden])"]) { const n = document.querySelector(sel); const r = n && rectOf(n, 6); if (r) fixed.push(r); }
   const placed: R[] = [];
   // (above a phone's keyboard: the last reply is seen over it, FUN-322)
-  const W = innerWidth, H = visualViewport ? visualViewport.offsetTop + visualViewport.height : innerHeight;
+  const W = innerWidth, H = screenFoot();
   // a narrow screen while you talk: one column over your head, the reply, under it your lines, under them your tag,
   // none over another (they're each near the screen's width: side by side they lay over each other, FUN-322). Short of
   // height (the keyboard up), your older lines go first, then the reply is cut to the room left, with Read all

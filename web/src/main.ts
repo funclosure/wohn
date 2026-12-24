@@ -55,6 +55,7 @@ import { pointAtShelf, openShelf, closeShelf, shelfOpen, renderShelf } from "./u
 import { showNumbers, numbersOn, jumpTo, toggleJump, jumpOpen, renderJump, openTray, DRAG_TYPE } from "./ui/jump.ts";
 import "./ui/rich.ts";
 import "./ui/panels.ts";
+import { stripUnder } from "./edges.ts";
 
 document.body.prepend(renderer.domElement);
 const q = new URLSearchParams(location.search);
@@ -490,7 +491,7 @@ function frame(now: number) {
   // (nothing between the camera and you: your head, your chest, what the view looks at; FUN-173)
   headTop(seeHead); seeHead.y -= 0.17; seeChest.copy(seeHead).setY(seeHead.y - 0.32);
   stepOcclusion(dt, view === "second", [seeHead, seeChest, viewAim()]);
-  renderer.render(scene, camera); afterFrame(night); stepDress(); stepMenu(); stepHistory(); afterRender(); placeTags(); stepSight(now);
+  renderer.render(scene, camera); stripUnder(renderer); afterFrame(night); stepDress(); stepMenu(); stepHistory(); afterRender(); placeTags(); stepSight(now);
   // your line over your head, in second person (in first person you're the eye: it stays over where you type)
   if (view === "second") {
     const p = headTop(hv).project(camera);
