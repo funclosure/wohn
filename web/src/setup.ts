@@ -12,7 +12,7 @@ export type BoardSource =
  *  put on the desk at a free spot by itself, as before */
 /** voice (FUN-332): the file the person's ElevenLabs key is in, a path (never the key itself); read by the server only,
  *  and never sent to the page */
-export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>>; playground?: string; arrivals?: "auto"; voice?: string }
+export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>>; playground?: string; arrivals?: "auto"; voice?: string; reader?: string }
 
 /** the room's keys, and what each does by default (the person's own `keys` in room.json win) */
 export const KEYS_DEFAULT = { fullChat: "f", whiteboard: "w", menu: "e", dress: "d", zen: "z", sofa: "s", read: "r", snap: "p", shelf: "b", view: "v", board: "t" } as const;
@@ -69,6 +69,8 @@ export function cleanSetup(raw: unknown): Setup {
   const playground = pg === "none" || /^[\w.-]+\/[\w.-]+$/.test(pg) || /^(https:\/\/|git@)\S+$/.test(pg) || /^(~|\/)/.test(pg) ? pg.slice(0, 300) : undefined;
   const vc = typeof r.voice === "string" ? r.voice.trim() : "";
   const voice = /^(~|\/)[^\0\n]{0,299}$/.test(vc) ? vc : undefined;
-  return { board, keys, ...(playground ? { playground } : {}), ...(r.arrivals === "auto" ? { arrivals: "auto" as const } : {}), ...(voice ? { voice } : {}) };
+  // (reader, FUN-333: the voice that reads replies aloud, by name or an ElevenLabs voice id)
+  const reader = typeof r.reader === "string" && /^[A-Za-z0-9]{2,32}$/.test(r.reader.trim()) ? r.reader.trim() : undefined;
+  return { board, keys, ...(playground ? { playground } : {}), ...(r.arrivals === "auto" ? { arrivals: "auto" as const } : {}), ...(voice ? { voice } : {}), ...(reader ? { reader } : {}) };
 }
 export const keyFor = (s: Setup | undefined, a: KeyAction) => s?.keys?.[a] ?? KEYS_DEFAULT[a];

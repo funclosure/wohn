@@ -1,0 +1,22 @@
+/* Listen on a reply (ui/listen.ts, FUN-333): quiet at its foot, a finger's size on touch */
+.listen { display: inline-flex; align-items: center; gap: 5px; margin-top: 6px; padding: 3px 9px 3px 7px; border: 0; border-radius: 999px;
+  background: none; color: var(--w-quiet, color-mix(in srgb, var(--ink-c) 62%, transparent)); font: 500 12px/1 var(--w-ui, system-ui);
+  cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.listen[hidden] { display: none; }
+.listen:hover, .listen:focus-visible { background: color-mix(in srgb, var(--ink-c) 7%, transparent); color: var(--w-ink, var(--ink-c)); }
+.listen svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; }
+.listen .l-pause { display: none; }
+.listen[data-st="playing"] .l-wave { display: none; }
+.listen[data-st="playing"] .l-pause { display: inline; }
+.listen[data-st="playing"], .listen[data-st="paused"] { color: var(--w-lamp-ink, #8a5a06); background: color-mix(in srgb, #e6a23c 14%, transparent); }
+.listen[data-st="loading"] { opacity: 0.7; }
+.listen[data-st="loading"] svg { animation: l-wait 1s ease-in-out infinite; }
+@keyframes l-wait { 50% { opacity: 0.35; } }
+/* the room's card: the speaker only, beside the line */
+.listen.small { margin: 0 0 0 4px; padding: 2px; vertical-align: -3px; }
+.listen.small .l-label { display: none; }
+.listen.small[data-st="paused"] .l-label, .listen.small[data-st="playing"] .l-label { display: none; }
+@media (pointer: coarse) {
+  .listen { min-height: 44px; padding: 0 12px 0 10px; margin-top: 2px; font-size: 13px; }
+  .listen.small { min-height: 0; padding: 0; width: 32px; height: 32px; justify-content: center; vertical-align: middle; }
+}

@@ -5,8 +5,10 @@
 // to the page, written to a log, or put in an error. No key: no voice, and the page shows nothing of it.
 // The recording: held in memory for its one request, sent on, and let go; never written. It's up to MAX_BYTES.
 // Tests use a stand-in for the service (WOHN_VOICE_URL), never a real key.
-import { readFileSync } from "node:fs";
+import { createHash } from "node:crypto";
+import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
+import { join } from "node:path";
 
 export const HEAR_MODEL = "scribe_v3";
 /** the most a recording may be: about two minutes of speech as a page records it, with room to spare */
@@ -69,3 +71,57 @@ async function refusal(res: Response): Promise<string> {
 }
 /** (the key never goes out in what's said back, even if a service were to repeat it) */
 const scrub = (s: string, key: string) => s.split(key).join("[key]");
+
+// ---------- hearing the reply (FUN-333, step 2) ----------
+// A reply read aloud by ElevenLabs' text-to-speech, v4 Turbo: under a second to the first sound, and Mandarin as well
+// as English (Flash reads Mandarin badly). Each reading streams to the page as it comes and is kept whole in a cache
+// outside the room's folder (that one is kept in git), by what was read, in which voice and language: again costs
+// nothing. Tests use a stand-in (WOHN_VOICE_TTS_URL), never a real key.
+export const SPEAK_MODEL = "eleven_v4_turbo";
+/** the voices offered, by name; the person picks one (`wohn setup reader <name>`), the first is the default */
+export const READERS: Record<string, string> = { matilda: "XrExE9yKIg1WjnnlVkGX", sarah: "EXAVITQu4vr4xnSDxMaL", george: "JBFqnCBsd6RMkjVDRZzb" };
+/** the most one reading sends, in characters */
+export const SPEAK_MAX = 5000;
+const TTS = () => process.env.WOHN_VOICE_TTS_URL || "https://api.elevenlabs.io/v1/text-to-speech";
+/** where readings are kept: WOHN_VOICE_CACHE, else the system's cache folder */
+export function voiceCache(): string {
+  if (process.env.WOHN_VOICE_CACHE) return process.env.WOHN_VOICE_CACHE;
+  if (process.platform === "darwin") return join(homedir(), "Library", "Caches", "wohn", "voice");
+  return join(process.env.XDG_CACHE_HOME || join(homedir(), ".cache"), "wohn", "voice");
+}
+/** a voice's id by its name, or the id itself; the default when it's neither */
+export const readerId = (name: string | undefined) => {
+  const n = (name ?? "").trim().toLowerCase();
+  return READERS[n] ?? (/^[A-Za-z0-9]{16,32}$/.test(name ?? "") ? name! : Object.values(READERS)[0]);
+};
+const MP3 = { "Content-Type": "audio/mpeg", "Cache-Control": "private, max-age=31536000, immutable" };
+
+/** a text read aloud, as an mp3 response: from the cache when it's been read before, else streamed as it comes */
+export async function speak(file: string | null, text: string, language: "en" | "zh", reader?: string): Promise<Response> {
+  const key = readKey(file);
+  if (!key) return Response.json({ error: "no voice here: the room has no speech key (wohn setup voice <file>)" }, { status: 404 });
+  text = text.trim().slice(0, SPEAK_MAX);
+  if (!text) return Response.json({ error: "nothing to read" }, { status: 400 });
+  const voice = readerId(reader), dir = voiceCache();
+  const kept = join(dir, createHash("sha256").update(`${SPEAK_MODEL}\n${voice}\n${language}\n${text}`).digest("hex") + ".mp3");
+  if (existsSync(kept)) return new Response(readFileSync(kept), { headers: { ...MP3, "X-Wohn-Kept": "1" } });
+  let res: Response;
+  try {
+    res = await fetch(`${TTS()}/${voice}/stream?output_format=mp3_44100_128`, {
+      method: "POST", signal: AbortSignal.timeout(120_000),
+      headers: { "xi-api-key": key, "Content-Type": "application/json", Accept: "audio/mpeg" },
+      body: JSON.stringify({ text, model_id: SPEAK_MODEL, language_code: language }),
+    });
+  } catch (e) { return Response.json({ error: scrub(`the voice service couldn't be reached (${(e as Error).name})`, key) }, { status: 502 }); }
+  if (!res.ok || !res.body) return Response.json({ error: scrub(await refusal(res), key) }, { status: res.status === 429 ? 429 : 502 });
+  // (one branch plays; the other is kept once whole, even if the page stops listening: it's been paid for)
+  const [play, keep] = res.body.tee();
+  void (async () => {
+    const chunks: Uint8Array[] = [];
+    for await (const c of keep) chunks.push(c);
+    mkdirSync(dir, { recursive: true });
+    writeFileSync(kept + ".part", Buffer.concat(chunks));
+    renameSync(kept + ".part", kept);
+  })().catch(() => {});
+  return new Response(play, { headers: MP3 });
+}

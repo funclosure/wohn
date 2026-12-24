@@ -6,6 +6,7 @@
 // (/api/hear), which has it written down and gives the words back; nothing is sent anywhere else, nothing is kept.
 import "./mictest.css";
 import { el, state } from "./common.ts";
+import { stopListening } from "./listen.ts";
 
 const TYPES = ["audio/webm;codecs=opus", "audio/mp4", "audio/ogg;codecs=opus", "audio/webm"];
 const HOLD_MS = 300, MAX_S = 120, LOG = "wohn.mictest";
@@ -67,6 +68,7 @@ btn.addEventListener("contextmenu", (e) => e.preventDefault());
 addEventListener("keydown", (e) => { if (!card.hidden && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); if (phase === "idle") toggleMicTest(false); else cancel(); } }, true);
 
 async function start() {
+  stopListening();                                            // (the microphone opening stops a reading: FUN-333)
   phase = "opening"; paint(); said.textContent = "";
   const t = performance.now();
   let stream: MediaStream;

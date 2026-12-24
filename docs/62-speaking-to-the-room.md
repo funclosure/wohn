@@ -24,6 +24,7 @@ read aloud, with an ElevenLabs key the person already has.
 2. Put it alone in a file outside the room's folder, readable only by you: `chmod 600 ~/.config/elevenlabs.key`.
 3. `wohn setup voice ~/.config/elevenlabs.key` (or `WOHN_VOICE_KEY_FILE` in the server's environment).
    `wohn setup` says `voice: on` once the file can be read; `wohn setup voice none` turns it off.
+4. Who reads replies aloud: `wohn setup reader matilda|sarah|george`, or any ElevenLabs voice id (`default`: Matilda).
 
 Each clip costs a little on the person's ElevenLabs account.
 
@@ -45,3 +46,29 @@ WebKit had trouble with each.) So the first thing shipped is the smallest that r
 Not yet: Chinese comes back as the service writes it (Simplified); turning it to Traditional needs a converter, a
 dependency to ask for. Talk listening, the microphone in a window's message box, and a key to hold on a Mac come once
 the microphone is known to work on the phone.
+
+## Step 2: hearing the reply (FUN-333)
+
+Read aloud by ElevenLabs' text-to-speech, **v4 Turbo**: under a second to the first sound, and Mandarin read well
+(Flash reads it badly, as found by ear before). The voice is the person's pick: three samples of the same two
+sentences, English and Mandarin, were made for the choice (Matilda, Sarah, George); another can be named by its id.
+
+- **Listen** on any reply: at the foot of each of Claude's replies in a window, and a small speaker on its lines in
+  the room's chat card. It reads the reply whole; again pauses, again goes on. One thing reads at a time: another
+  Listen stops it, and so does opening the microphone. Only where the room has a key.
+- **What's read** is the prose (`server/speakable.ts`): no code, tables or pictures; no paths, addresses, file names or
+  commit hashes; markdown's marks dropped, links by their words; up to 5,000 characters, cut at a sentence end.
+- **The language** is the reply's: Mandarin when Chinese makes up a fifth of its letters, else English.
+- **iOS plays sound only from a tap.** The page has one player; the tap on Listen plays a moment of silence on it,
+  then the reading follows on the same player when the server has it (POST `/api/speak` with the text gives an id;
+  GET `/api/speak/<id>` streams the reading, as an audio element can only GET). With the phone locked or the app in
+  the background iOS may stop it; that's not promised either way.
+- **Kept:** each reading is kept whole once it has come (even if the page stopped listening: it's been paid for), by
+  what was read, the voice and the language, in the system's cache folder (`~/Library/Caches/wohn/voice` on a Mac,
+  `~/.cache/wohn/voice` elsewhere, or `WOHN_VOICE_CACHE`), never in the room's folder, which is kept in git. Again
+  costs nothing.
+
+`server/voice.ts` (`speak`), `server/speakable.ts`, `web/src/ui/listen.ts`; tests on a stand-in (`test/speak.test.ts`).
+
+Not yet: reading the first part of a reply by itself when you spoke rather than typed, and the switch "Read replies
+aloud" beside Bell: they come with Talk listening, after the microphone is known to work on the phone.

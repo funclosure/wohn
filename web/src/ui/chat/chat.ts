@@ -21,6 +21,7 @@ import { openViewer } from "./viewer.ts";
 import { shownCard } from "../shown-card.ts";
 import { videoLines, videoBox, videoThumb, vidsOf, leftOf } from "./videos.ts";
 import "./chat.css";
+import { listenBtn } from "../listen.ts";
 
 const timeFmt = new Intl.DateTimeFormat(undefined, { hour: "2-digit", minute: "2-digit" });
 const dayFmt = new Intl.DateTimeFormat(undefined, { weekday: "long", month: "long", day: "numeric" });
@@ -362,6 +363,7 @@ export class Chat {
         m.innerHTML = markdown(it.text);
         withCopy(m);
         if (it.cut) m.append(el("div", "c-cut", "Cut here: the rest is in the transcript."));
+        { const said = it.text; if (said.trim()) m.append(listenBtn(() => said)); }   // (read aloud, whole: FUN-333)
         if (it.pics?.length) m.append(pictures(it.pics, "c-pics c-said-pics", true));   // (pictures the reply named: FUN-256)
         // (one it named that's no longer there, quietly: FUN-275)
         for (const g of it.gone ?? []) m.append(el("div", "c-pic-gone", `${g.split("/").pop()}: no longer there`));

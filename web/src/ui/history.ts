@@ -17,6 +17,7 @@ import "./history.css";
 import { el, sessionOf, state, mainKey } from "./common.ts";
 import { said, type Item } from "./chat/data.ts";
 import { gist, plainLine } from "./chat/md.ts";
+import { listenBtn } from "./listen.ts";
 import { pasteParts, pastedEl } from "./chat/paste.ts";
 import { openViewer } from "./chat/viewer.ts";
 import { openSession, windowShows } from "./window.ts";
@@ -248,6 +249,7 @@ function draw(foot = false) {
       }
     }
     line.append(tx);
+    if (x.who === "agent" && x.text.trim()) { const said = x.text; line.append(listenBtn(() => said, "h-listen", true)); }   // (FUN-333)
     if (x.pics?.length) {
       const pics = el("span", "h-pics");
       x.pics.slice(0, 4).forEach((u, i) => {

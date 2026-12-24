@@ -43,7 +43,10 @@ import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cl
 import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
 import { homedir, tmpdir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
-import { hear, keyFile, canHear, MAX_BYTES } from "./voice.ts";
+import { hear, keyFile, canHear, MAX_BYTES, speak, readerId, READERS } from "./voice.ts";
+import { speakableText, speechLanguage } from "./speakable.ts";
+/** what's been asked to be read aloud, by id (FUN-333): the last 64 */
+const toRead = new Map<string, { text: string; language: "en" | "zh" }>();
 import { cleanSetup, cleanFrom, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
 import { readFileSync, existsSync as exists } from "node:fs";
 import { ensureHome, watchHome, commit, history, undo, homeNow } from "./home.ts";
@@ -1256,10 +1259,12 @@ const server = Bun.serve<WsData>({
         const arrivals = "arrivals" in b ? b.arrivals : cur.arrivals;   // (FUN-279: ask, or auto)
         const voice = "voice" in b ? (b.voice === "none" ? undefined : b.voice) : cur.voice;   // (FUN-332: the key file's path)
         if ("voice" in b && b.voice !== "none" && !cleanSetup({ voice: b.voice }).voice) return bad("setup voice <file> (a path from / or ~) | none");
-        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg, arrivals, voice });
+        const reader = "reader" in b ? (b.reader === "default" ? undefined : b.reader) : cur.reader;   // (FUN-333: who reads replies aloud)
+        if ("reader" in b && b.reader !== "default" && !cleanSetup({ reader: b.reader }).reader) return bad(`setup reader ${Object.keys(READERS).join("|")}|<voice id>|default`);
+        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg, arrivals, voice, reader });
         // (a letter another action has: this one keeps the key it had, not Wohn's)
         const clash = Object.keys(asked).filter((a) => a in KEYS_DEFAULT && asked[a] !== KEYS_DEFAULT[a as KeyAction] && next.keys[a as KeyAction] !== asked[a]);
-        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg, arrivals, voice }); }
+        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg, arrivals, voice, reader }); }
         getWorld().setup = next;
         await saveWorld(); publish(true);
         if ("playground" in b) void refreshPlayground(next.playground, getWorld().playground?.dir ?? null, () => publish(true));
@@ -1678,6 +1683,24 @@ const server = Bun.serve<WsData>({
       const audio = new Uint8Array(await req.arrayBuffer());
       const r = await hear(keyFile(setupNow().voice), audio, req.headers.get("content-type") ?? "");
       return "error" in r ? bad(r.error, r.status) : Response.json(r);
+    }
+    // a reply read aloud (FUN-333): its text in, an id back; then the reading itself, streamed, by that id (an audio
+    // element can only GET, and iOS plays only from a tap, so the page unlocks its player in the tap and plays this)
+    if (p === "/api/speak" && req.method === "POST") {
+      const b = await json(req);
+      const text = speakableText(typeof b?.text === "string" ? b.text.slice(0, 200_000) : "");
+      if (!text) return bad("nothing in it to read aloud", 400);
+      if (!canHear(keyFile(setupNow().voice))) return bad("no voice here: the room has no speech key (wohn setup voice <file>)", 404);
+      const language = speechLanguage(text), reader = readerId(setupNow().reader);
+      const id = new Bun.CryptoHasher("sha256").update(`${reader}\n${language}\n${text}`).digest("hex").slice(0, 32);
+      toRead.delete(id); toRead.set(id, { text, language });
+      while (toRead.size > 64) toRead.delete(toRead.keys().next().value!);
+      return Response.json({ id, language, chars: text.length });
+    }
+    if (p.startsWith("/api/speak/") && req.method === "GET") {
+      const r = toRead.get(p.slice("/api/speak/".length));
+      if (!r) return bad("that reading isn't here any more: ask for it again", 404);
+      return speak(keyFile(setupNow().voice), r.text, r.language, setupNow().reader);
     }
     // a video in a message, of any practical size (FUN-315): in pieces that go on where a dropped connection left off
     if (p === "/api/upload/start" && req.method === "POST") {
