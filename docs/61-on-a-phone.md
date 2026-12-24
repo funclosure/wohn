@@ -299,6 +299,10 @@ browser's own swipe). It opens on In Progress, or the first column that has card
 …" cut with … if it must), and × is 44 px on a touch screen (the card up close's too). Wider, as before.
 Checked through CDP at 402 × 812, touch: opened on In Progress; Done tapped; a swipe right back to In Review; at 1280 ×
 800 the four columns as before.
+Seen by Wohn on the live room with 20 cards In Review: the row of names was squeezed by the long column, cut through
+the middle. It and the heading now keep their height (flex: none), and a column stops a swipe (scroll-snap-stop), so a
+quick flick goes one column. Checked with 37 scratch cards: the names whole; two swipes right from In Review went to
+In Progress, then Todo.
 
 ## The shelf upright (FUN-324)
 

@@ -60,19 +60,19 @@
 .b-tabs { display: none; }
 @media (max-width: 560px) {
   .board-card { width: calc(100vw - 24px); max-height: calc(100vh - 40px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); }
-  .b-head { flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 8px 4px 16px; min-width: 0; }
+  .b-head { flex: none; flex-wrap: nowrap; align-items: center; gap: 8px; padding: 8px 8px 4px 16px; min-width: 0; }
   .b-head b { flex: none; }
   .b-when { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .b-open { flex: none; }
   .b-x { flex: none; margin-left: 0; }
-  .b-tabs { display: flex; gap: 4px; padding: 4px 10px 6px; overflow-x: auto; scrollbar-width: none; }
+  .b-tabs { flex: none; display: flex; gap: 4px; padding: 4px 10px 6px; overflow-x: auto; scrollbar-width: none; }
   .b-tab { flex: 1 0 auto; min-height: 44px; display: flex; align-items: center; justify-content: center; gap: 5px; padding: 0 9px; border: 0;
     border-radius: 10px; background: rgba(255, 248, 235, 0.35); color: #2b1f14; font: 600 12.5px/1.2 var(--w-ui); white-space: nowrap; cursor: pointer; }
   .b-tab.on { background: rgba(251, 246, 234, 0.95); box-shadow: 0 1px 3px rgba(40, 25, 10, 0.2); }
   .b-tab-n { font-weight: 500; color: rgba(43, 31, 20, 0.6); }
   .b-cols { flex: 1 1 auto; min-height: 0; display: flex; gap: 0; padding: 4px 0 16px; overflow-x: auto; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
   .b-cols::-webkit-scrollbar, .b-tabs::-webkit-scrollbar { display: none; }
-  .b-col { flex: 0 0 100%; box-sizing: border-box; padding: 0 14px; scroll-snap-align: start; overflow-y: auto; }
+  .b-col { flex: 0 0 100%; box-sizing: border-box; padding: 0 14px; scroll-snap-align: start; scroll-snap-stop: always; overflow-y: auto; }
   .b-col-h { display: none; }
 }
 @media (pointer: coarse) { html .b-x { width: 44px; height: 44px; } }
