@@ -89,3 +89,22 @@ differ as much.)
 **The land and the room's textures** (about 0.2 s each) stay as they are: they're in the first picture (the view out
 of the window, the walls), so building them after the cover lifts would show the room without them for a moment, and
 building them under the cover gains nothing, as the page is as busy.
+
+## Plain paper after all (FUN-329, 2026-12-24)
+
+On his iPhone the person chose the plain one: "I think I like the plain one instead of blurry one". His picture showed
+the blurred room under a cream status bar, so the page looked cut in two, and a lighter square with hard edges round the
+mark (its drop-shadow, which iOS drew as a box). So B, on every device and every time:
+
+- Warm paper with Wohn's mark in the middle, dark at night; the paper is the status bar's colour (the theme colour, set
+  from the same guess), so a phone shows one piece from top to bottom.
+- The mark comes in at once, in 0.2 s, not after a second: on plain paper nothing else says it's loading. No shadow.
+- The rest stays: the light for the hour (`wohn:nights`, `wohn:night`), the 0.4 s fade into the room, "taking a while"
+  after 8 s with Reload, the failures said, reduced motion (the mark just there, no fade).
+- The blurred picture is gone: its code in index.html and ui/still.ts, and what a device kept (`wohn:still:day`,
+  `wohn:still:night`) is removed at the next load.
+
+**Checked**, with the room's code held back 5 s so the cover stays up: at 402 × 812 and 1440 × 900, by day and by night,
+plain paper (#efe6d6, or #1f1b17 at night) the theme colour's own, the mark in by 0.4 s with no filter, no blurred
+layers; a device that had both pictures had neither after; the light notes kept. On a simulated iPhone 17 in Safari, a
+picture every 0.4 s as it loaded: paper from the status bar down, the mark in the middle, clean edges, no square.
