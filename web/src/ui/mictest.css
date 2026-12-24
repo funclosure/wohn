@@ -1,0 +1,22 @@
+/* Trying the microphone (mictest.ts, FUN-332) */
+.mt-card { position: fixed; z-index: 30; left: 50%; top: calc(64px + env(safe-area-inset-top, 0px)); transform: translateX(-50%);
+  width: min(360px, calc(100vw - 24px)); box-sizing: border-box; display: grid; justify-items: center; gap: 8px; padding: 12px 16px 16px;
+  border-radius: 16px; background: var(--w-card); color: var(--w-ink); font: 13px/1.4 var(--w-ui); box-shadow: 0 10px 40px rgba(0, 0, 0, 0.25); }
+.mt-card[hidden] { display: none; }
+.mt-head { justify-self: stretch; display: flex; align-items: center; justify-content: space-between; font-size: 14px; }
+.mt-x { width: 44px; height: 44px; margin: -6px -10px -6px 0; border: 0; background: none; color: var(--w-quiet); font-size: 22px; cursor: pointer; }
+.mt-where, .mt-note { justify-self: stretch; font-size: 12px; color: var(--w-quiet); }
+.mt-btn { width: 84px; height: 84px; margin-top: 6px; border-radius: 50%; border: 0; display: grid; place-items: center; cursor: pointer;
+  background: color-mix(in srgb, var(--w-ink) 8%, transparent); color: var(--w-ink); touch-action: none; -webkit-tap-highlight-color: transparent; outline: none; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.mt-btn svg { width: 34px; height: 34px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+.mt-card[data-phase="on"] .mt-btn { background: var(--w-lamp); color: #fff; }
+.mt-card[data-phase="opening"] .mt-btn, .mt-card[data-phase="hearing"] .mt-btn { opacity: .6; }
+.mt-clock { min-height: 18px; font-variant-numeric: tabular-nums; font-weight: 600; }
+.mt-meter { width: 60%; height: 4px; border-radius: 2px; background: color-mix(in srgb, var(--w-ink) 10%, transparent); overflow: hidden; }
+.mt-meter i { display: block; height: 100%; width: 0; background: var(--w-lamp); transition: width .08s; }
+.mt-status { text-align: center; color: var(--w-quiet); }
+.mt-said { justify-self: stretch; font-size: 15px; line-height: 1.45; white-space: pre-wrap; }
+.mt-said:empty { display: none; }
+.mt-log { justify-self: stretch; display: grid; gap: 2px; font-size: 11px; color: var(--w-quiet); max-height: 30vh; overflow-y: auto; }
+.mt-log-h { font-weight: 600; margin-top: 4px; }
+.mt-btn:focus-visible { box-shadow: 0 0 0 2px var(--w-lamp); }

@@ -620,6 +620,10 @@ switch (cmd) {
     } else if (args[0] === "arrivals") {                // (a new session: waits at the tray for the person to place it, or goes on the desk by itself: FUN-279)
       if (!["ask", "auto"].includes(args[1])) { console.error("wohn: setup arrivals ask|auto   (ask: a new session waits at the tray's edge for the person to place it; auto: it goes on the desk by itself)"); process.exit(1); }
       body = { arrivals: args[1] };
+    } else if (args[0] === "voice") {                   // (speaking to the room: the file the ElevenLabs key is in, FUN-332)
+      const v = args[1];
+      if (!v || !(v === "none" || /^(~|\/)/.test(v))) { console.error("wohn: setup voice <file> | none   (the file your ElevenLabs key is in; Wohn reads it on the server only, never copies or shows it)"); process.exit(1); }
+      body = { voice: v };
     } else if (args[0] === "name") {                    // (the room's agent's name: FUN-217)
       const name = args.slice(1).join(" ").trim();
       if (!name || name.length > 40) { console.error("wohn: setup name <name> (1 to 40 characters)"); process.exit(1); }
@@ -640,6 +644,7 @@ switch (cmd) {
     console.log(`board: ${b.source === "posted" ? "as the main session posts it" : b.source === "none" ? "none (not on the wall)" : b.source === "file" ? `the file ${b.file}, read by Wohn` : b.source === "github" ? `GitHub issues in ${b.repo}` : `the Linear project ${b.project}`}`);
     console.log(`  ${r.how}`);
     console.log(`arrivals: ${r.setup.arrivals === "auto" ? "auto (a new session goes on the desk by itself)" : "ask (a new session waits at the tray's edge for the person to place it)"}   (wohn setup arrivals ask|auto)`);
+    console.log(`voice: ${r.setup.voice ? `${r.voice ? "on" : "off: the key file can't be read"} (the key in ${r.setup.voice})` : "off"}   (wohn setup voice <file> | none)`);
     console.log(`playground: ${r.setup.playground === "none" ? "none" : r.setup.playground ?? "funclosure/wohn-playground (Wohn's own)"}   (wohn playground lists it)`);
     console.log("keys:");
     for (const [a, k] of Object.entries(KEYS_DEFAULT)) { const mine = r.setup.keys[a]; console.log(`  ${(mine ?? k).toUpperCase()}  ${(KEY_SAYS as any)[a]}${mine ? `   (yours; Wohn's is ${k.toUpperCase()})` : ""}`); }
@@ -734,7 +739,7 @@ function usage(code = cmd ? 1 : 0, of?: string): never {
        (from, to: a note's id or x,y; --colour clay|black|red|blue|green, --thick) | undraw <drawing id | last>
      | page [stop|status]   (a headless page of the room, so parts build and wohn see works with no one at it)
      | own <part> | unown <part>   (make a built-in yours: a copy in parts/ to change; or go back to the built-in)
-     | setup | setup board linear <project> | github <owner/repo> | file [board.md] | none | posted | setup key <action> [letter] | setup name <name> | setup agent claude|codex|pi [--yes] [--handover "<note>"] | loop [start "<plan>" [--stall <min>] [--warned] | end "<result>"]
+     | setup | setup board linear <project> | github <owner/repo> | file [board.md] | none | posted | setup key <action> [letter] | setup name <name> | setup voice <file>|none | setup agent claude|codex|pi [--yes] [--handover "<note>"] | loop [start "<plan>" [--stall <min>] [--warned] | end "<result>"]
      | rename <session> <name> | block <session> [#rrggbb | own] [mark]   (its block's colour, its screen)
      | parts [--diff <part>]   (your own parts, in parts/ in the room's folder, and whether each built)
      | history [n] | undo | home [folder]   (the room's folder, kept in git: its changes, taking the last back, where it is)`;

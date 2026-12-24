@@ -62,6 +62,8 @@ blinking when it needs you.
 - When a session asks a question or wants a permission, a slip comes up with a soft bell. Answer it there.
 - Start new ones by asking the room's agent ("start a session in ~/code/my-app to fix the tests"), or with
   `wohn new <name> [folder]`.
+- To speak instead of typing, give the room your own ElevenLabs key's file: `wohn setup voice <file>`
+  (`docs/62-speaking-to-the-room.md`). The key stays on the server.
 
 Codex and Pi work too, once their CLIs are installed and signed in: `wohn new <name> [folder] --agent codex`. You can
 also run the room's agent itself on one: `wohn setup agent codex`. See the README's Agents section.

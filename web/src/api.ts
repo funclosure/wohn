@@ -85,6 +85,7 @@ export interface Room {
   main: { name: string; key: string | null; note: string | null; off?: boolean };
   parts?: { name: string; v: number }[];
   interior?: unknown;
+  voice?: boolean;                       // the room can write down what is said (FUN-332): a key on the server
   setup?: unknown;                       // where the board's cards come from, the person's own keys (FUN-212: web/src/setup.ts)
   interiorNotes?: string[];                    // the room itself as the person has it (FUN-211: web/src/interior.ts)   // the person's own parts, in the room's folder (FUN-209)
   me?: { look?: Fig; name?: string };

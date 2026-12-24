@@ -146,6 +146,11 @@ test("a change needs POST and JSON: text/plain and form posts are refused; an up
   expect(await ask(port, { ...page(), "Content-Type": "text/plain" }, { method: "POST", path: piece, body: "x" })).toBe(415);
   expect(await ask(port, { ...page(), "Content-Type": "application/octet-stream" }, { method: "POST", path: "/api/say", body: "x" })).toBe(415);
   expect(await ask(port, { ...page(), "Content-Type": "application/octet-stream" }, { method: "POST", path: "/api/upload/../say", body: "x" })).toBe(415);
+  // (a recording to write down, FUN-332: sound only, from the room's own page)
+  expect(await ask(port, { ...page(), "Content-Type": "audio/mp4" }, { method: "POST", path: "/api/hear", body: "x" })).toBe(200);
+  expect(await ask(port, { ...page(), "Content-Type": "application/json" }, { method: "POST", path: "/api/hear", body: "{}" })).toBe(415);
+  expect(await ask(port, { ...page(), "Content-Type": "text/plain" }, { method: "POST", path: "/api/hear", body: "x" })).toBe(415);
+  expect(await ask(port, { ...page(), "Content-Type": "audio/mp4" }, { method: "POST", path: "/api/say", body: "x" })).toBe(415);
   expect(await ask(port, page(), { method: "DELETE" })).toBe(405);
   expect(await ask(port, page(), { method: "PUT", body: "{}" })).toBe(405);
 });

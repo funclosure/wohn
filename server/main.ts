@@ -43,6 +43,7 @@ import { loadWorld, getWorld, place, arrive, freeSpot, saveWorld, cleanPlace, cl
 import { keepsAsleep, FIRST_LOOK_BACK_MS } from "./sleepers.ts";
 import { homedir, tmpdir } from "node:os";
 import { cleanInterior, layout } from "../web/src/interior.ts";
+import { hear, keyFile, canHear, MAX_BYTES } from "./voice.ts";
 import { cleanSetup, cleanFrom, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
 import { readFileSync, existsSync as exists } from "node:fs";
 import { ensureHome, watchHome, commit, history, undo, homeNow } from "./home.ts";
@@ -200,7 +201,8 @@ function room() {
     // (what's held for a sleeper, and what of it wasn't sent and why: shown where it was sent, FUN-299)
     ...(w.held?.length ? { held: w.held.map(({ line: _l, pics, ...h }) => ({ ...h, pics: pics.map((x) => x.split("/").pop()!) })) } : {}),
     board: boardNow(),                                   // (from where the setup says: FUN-212)
-    setup: setupNow(),
+    setup: (({ voice: _v, ...s }) => s)(setupNow()),     // (the key file's path stays here: FUN-332)
+    ...(canHear(keyFile(setupNow().voice)) ? { voice: true } : {}),   // (the room can hear: the page learns only that)
     dress: designOf(w.dress),
     trusts: trustsNow().map((t) => (trustBy.has(t.id) ? { ...t, by: trustBy.get(t.id) } : t)),   // (by: the session whose `wohn new` asks it: FUN-264)
     shelf: shelfNow(),
@@ -1252,10 +1254,12 @@ const server = Bun.serve<WsData>({
         }
         const pg = "playground" in b ? b.playground : cur.playground;   // (FUN-262: where its things to try come from)
         const arrivals = "arrivals" in b ? b.arrivals : cur.arrivals;   // (FUN-279: ask, or auto)
-        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg, arrivals });
+        const voice = "voice" in b ? (b.voice === "none" ? undefined : b.voice) : cur.voice;   // (FUN-332: the key file's path)
+        if ("voice" in b && b.voice !== "none" && !cleanSetup({ voice: b.voice }).voice) return bad("setup voice <file> (a path from / or ~) | none");
+        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg, arrivals, voice });
         // (a letter another action has: this one keeps the key it had, not Wohn's)
         const clash = Object.keys(asked).filter((a) => a in KEYS_DEFAULT && asked[a] !== KEYS_DEFAULT[a as KeyAction] && next.keys[a as KeyAction] !== asked[a]);
-        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg, arrivals }); }
+        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg, arrivals, voice }); }
         getWorld().setup = next;
         await saveWorld(); publish(true);
         if ("playground" in b) void refreshPlayground(next.playground, getWorld().playground?.dir ?? null, () => publish(true));
@@ -1263,7 +1267,7 @@ const server = Bun.serve<WsData>({
         writeBrief(getWorld().main.cwd).catch(() => {});
       }
       const w = getWorld(), m = mainNow();
-      return Response.json({ setup: setupNow(), how: boardLine(), name: w.main.name, was: w.main.was ?? [], model: w.main.model ?? null,
+      return Response.json({ setup: setupNow(), voice: canHear(keyFile(setupNow().voice)), how: boardLine(), name: w.main.name, was: w.main.was ?? [], model: w.main.model ?? null,
         agent: mainAgent().id, agents: agents.filter((a) => a.roomAgent).map((a) => ({ id: a.id, name: a.name })),
         ...(m && m.name !== w.main.name ? { renaming: `It carries on as ${w.main.name} once its turn is over (the same conversation).` } : {}) });
     }
@@ -1666,6 +1670,14 @@ const server = Bun.serve<WsData>({
       }
       const pic = await picture(s, { file: q.get("file") ?? undefined, at: q.has("at") ? Number(q.get("at")) : undefined, i: Number(q.get("i")) || 0 });
       return pic ? new Response(pic.bytes, { headers: { "content-type": pic.type, "cache-control": "private, max-age=86400" } }) : bad("no such picture", 404);
+    }
+    // what was said, written down (FUN-332): the recording in the body, held in memory for this request only
+    if (p === "/api/hear" && req.method === "POST") {
+      const len = Number(req.headers.get("content-length") ?? 0);
+      if (len > MAX_BYTES) return bad("too long a recording", 413);
+      const audio = new Uint8Array(await req.arrayBuffer());
+      const r = await hear(keyFile(setupNow().voice), audio, req.headers.get("content-type") ?? "");
+      return "error" in r ? bad(r.error, r.status) : Response.json(r);
     }
     // a video in a message, of any practical size (FUN-315): in pieces that go on where a dropped connection left off
     if (p === "/api/upload/start" && req.method === "POST") {

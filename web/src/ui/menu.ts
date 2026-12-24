@@ -17,6 +17,7 @@ import { toggleZen } from "./zen.ts";
 import { snap } from "./snap.ts";
 import { goShelf } from "./atshelf.ts";
 import { toggleReadPick } from "./read.ts";
+import { toggleMicTest, canTryMic } from "./mictest.ts";
 
 const btn = $("#meBtn"), card = $("#menu");
 export const menuOpen = () => card.classList.contains("open");
@@ -63,6 +64,7 @@ const ICON: Record<string, string> = {
   claude: '<path d="M10 3v14M3 10h14M5 5l10 10M15 5 5 15"/>',
   tray: '<path d="M3 11l2-6h10l2 6v5H3zM3 11h4l1 2h4l1-2h4"/>',
   more: '<path d="M5 10h.01M10 10h.01M15 10h.01" stroke-width="2.6"/>',
+  mic: '<rect x="7.5" y="2.5" width="5" height="9" rx="2.5"/><path d="M4.5 9.5a5.5 5.5 0 0 0 11 0M10 15v2.5"/>',
 };
 const ico = (k: string) => { const i = el("span", "m-ico"); i.innerHTML = `<svg viewBox="0 0 20 20" aria-hidden="true">${ICON[k]}</svg>`; return i; };
 /** a line: its picture and name; then on the right what it has (a switch, a value), and its key */
@@ -105,6 +107,8 @@ card.append(top, moreCard, you,
   line("zen", "Zen: just the room", [], "⌘.", away(() => toggleZen(true))),        // (FUN-183)
   line("clicks", "Key clicks", [clickSw]),
   line("bell", "Bell", [bellSw]),
+  // (speaking to the room, its first step: try the microphone, where the room can hear, FUN-332)
+  Object.assign(line("mic", "Try the microphone", [el("span", "m-chev", "›")], "", away(() => toggleMicTest(true))), { className: "m-row m-link m-mic" }),
   el("div", "m-group", "The room"),
   line("dress", "Dress the room", [], "D", away(() => toggleDress(true))),         // (FUN-176)
   line("shelf", "The shelf", [], "B", away(() => goShelf(true))),                 // (FUN-192; up close in the room: FUN-214)
@@ -132,6 +136,7 @@ export function render() {
   const m = r?.sessions.find((s) => s.main);
   mainVal.textContent = m ? `${r!.main.name} · ${m.status === "busy" ? "working" : needsYou(m) ? "needs you" : "idle"}` : `${r?.main.name ?? "Wohn"} · off`;
   mainBtn.hidden = !!m || !r?.main.off;
+  const mic = card.querySelector<HTMLElement>(".m-mic"); if (mic) mic.hidden = !canTryMic();
   const tray = r?.sessions.filter((s) => !s.place) ?? [];
   const waiting = tray.filter(needsYou).length;
   trayVal.textContent = `${tray.length}${waiting ? ` · ${waiting} waiting` : ""}`;
