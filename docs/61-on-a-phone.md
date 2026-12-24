@@ -68,3 +68,21 @@ the Wohn tag opened its conversation full screen with no keyboard; a tap in the 
 just above it and the head with × still on the screen; typed, ↑ sent it ("Sending…"); × went back to the room, the
 keyboard gone. Two taps from the room to typing. (After ↑ the keyboard goes down, as the tap takes the caret out of the
 box; whether it should stay up for the next line is for the phone round to say.)
+
+### The block under your finger (FUN-321, again)
+
+Checked by the room's agent on the live room: the name tags opened their sessions, but two blocks didn't. One beside
+your head opened nothing, 5 taps of 5: `hitAt()` takes the first thing the ray meets, and your figure's invisible box
+(`meHit`, wider than the figure drawn) was nearer, and a tap on yourself opens nothing. And the lower part of another
+block opened a third session, whose name lay over it, now that a name can be tapped. A mouse missed the same way.
+
+- Your box counts only where you're drawn (`figureOn` in scene/me.ts: the ray meets the figure itself); elsewhere it's
+  passed over, and what's behind it wins: the block beside your head.
+- A name lying over another session's block gives way to the block under the finger (or the pointer); a name over
+  nothing, or over its own block, is its own.
+
+**Checked** with taps on a grid at 402 × 812, through CDP touch, in a scratch room laid out the same way (a block
+beside your head; turned so one block's name lies over the next), each tap noting what it opened, the page as it's live
+and as it is now. The usual view: of the block beside your head, 14 taps at its far edge opened it before, 58 now, right
+up to your head. Turned: the lower part of a block whose neighbour's name lies over it opened the neighbour, or
+nothing, before; all of it opens its own now. No tap opened another session.

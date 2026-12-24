@@ -235,7 +235,7 @@ export function paintSendingNotes() {
   }
 }
 /** what a tap on a block's tag, and a pointer over it, do: set by main.ts, as for the block itself */
-export const tagHooks: { tap: (b: Block) => void; point: (b: Block | null, x: number, y: number) => void } = { tap: () => {}, point: () => {} };
+export const tagHooks: { tap: (b: Block, x: number, y: number) => void; point: (b: Block | null, x: number, y: number) => void } = { tap: () => {}, point: () => {} };
 export const pickables: THREE.Object3D[] = [];
 const tagsEl = document.getElementById("tags")!;
 
@@ -285,7 +285,7 @@ function build(s: Session): Block {
   // (its tag: a tap on it is a tap on the block, a pointer over it the block's card; main.ts says what they do. A press
   // doesn't take the focus, so typing to another goes on to this one as a tap on its block does)
   tag.addEventListener("mousedown", (e) => e.preventDefault());
-  tag.addEventListener("click", (e) => { e.stopPropagation(); tagHooks.tap(b); });
+  tag.addEventListener("click", (e) => { e.stopPropagation(); tagHooks.tap(b, e.clientX, e.clientY); });
   tag.addEventListener("pointermove", (e) => { if (e.pointerType === "mouse") tagHooks.point(b, e.clientX, e.clientY); });
   tag.addEventListener("pointerleave", () => tagHooks.point(null, 0, 0));
   return b;

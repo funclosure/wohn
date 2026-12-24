@@ -228,6 +228,16 @@ export function setLook(f: Fig) {
   pose(0.016);
 }
 
+/** whether a ray meets you as you're drawn: your box (meHit) is wider than you, and beside your head it would take
+ *  a tap meant for the block behind it (FUN-321: "wohn-builder's block → nothing, 5 of 5") */
+export function figureOn(ray: THREE.Raycaster): boolean {
+  if (!fig) return false;
+  return ray.intersectObject(fig.root, true).some((h) => {
+    for (let o: THREE.Object3D | null = h.object; o; o = o.parent) if (!o.visible) return false;
+    return true;
+  });
+}
+
 let all = true;
 /** second person: all of you; first person: your hands and the keyboard */
 export function showMe(a: boolean) {

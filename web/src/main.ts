@@ -19,7 +19,7 @@ import { putItThere, leaveIt, renderArrivals } from "./ui/arrivals.ts";
 import { placeCamera, viewAim, lookAtMe, setView, startView, turnStart, turnBy, turnEnd, wheel, pinchStart, pinchBy, pinchEnd, view, viewLabels, blockers, type ViewName } from "./scene/views.ts";
 import "./ui/nozoom.ts";
 import "./ui/keyboard.ts";
-import { stepMe, setLook, headTop, setSeat, seat, onSeat, setReading, reading, bookHooks } from "./scene/me.ts";
+import { stepMe, setLook, headTop, setSeat, seat, onSeat, setReading, reading, bookHooks, figureOn } from "./scene/me.ts";
 import { onRead, toggleReadPick, readPickOpen } from "./ui/read.ts";
 import { SOFA_BOXES, sofaThere } from "./scene/sofa.ts";
 import { stepKeyboard } from "./scene/keyboard.ts";
@@ -206,7 +206,9 @@ function hitAt(x: number, y: number) {
   ray.setFromCamera(ndc, camera);
   // (a part dressed away, as a clock taken down, is hidden, not gone; a door faded to a ghost, between the camera and
   // you, is looked past)
-  const hits = ray.intersectObjects(pickables, false).filter((h) => h.object.visible && !h.object.parent?.userData.faded);
+  let hits = ray.intersectObjects(pickables, false).filter((h) => h.object.visible && !h.object.parent?.userData.faded);
+  // (your box counts only where you're drawn: elsewhere it's what's behind it, the block beside your head, FUN-321)
+  if (hits[0]?.object.userData.me && !figureOn(ray)) hits = hits.filter((h) => !h.object.userData.me);
   // (a new block waiting at the tray's edge is small and sits behind the big ones' reach: under the pointer, it wins)
   return hits.find((h) => { const b = h.object.userData.block as Block | undefined; return !!b && isArriving(b); }) ?? hits[0] ?? null;
 }
@@ -372,7 +374,12 @@ cv.addEventListener("pointercancel", fingerUp);
 cv.addEventListener("wheel", (e) => { e.preventDefault(); wheel(e); }, { passive: false });
 trayTag.onclick = () => openTray();
 // a block's tag does what its block does: a tap aims your talk at it, a pointer over it shows its card
-tagHooks.tap = (b) => { if (holding()) return; if (isArriving(b)) void putItThere(b.s.key); else if (lastPointer === "touch") openFromTouch(b.s); else aimAt(b.s.key); };
+tagHooks.tap = (tagged, x, y) => {
+  if (holding()) return;
+  // (a name lying over another session's block: the block under the finger wins, FUN-321)
+  const under = hitAt(x, y)?.object.userData.block as Block | undefined, b = under && under !== tagged && !isArriving(tagged) ? under : tagged;
+  if (isArriving(b)) void putItThere(b.s.key); else if (lastPointer === "touch") openFromTouch(b.s); else aimAt(b.s.key);
+};
 // (a tap with a finger on a block or its tag opens its conversation, full screen, on its latest; a mouse's turns your
 // talk tag to it, as before: FUN-321. Talking from the room without opening anything: the Talk button, FUN-320)
 let lastPointer = "mouse";
