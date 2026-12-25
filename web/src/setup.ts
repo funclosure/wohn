@@ -12,7 +12,9 @@ export type BoardSource =
  *  put on the desk at a free spot by itself, as before */
 /** voice (FUN-332): the file the person's ElevenLabs key is in, a path (never the key itself); read by the server only,
  *  and never sent to the page */
-export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>>; playground?: string; arrivals?: "auto"; voice?: string; reader?: string }
+/** languages (FUN-355): the ones the person speaks to the room, as ISO 639-1 codes ("en", "zh"), theirs first; unset,
+ *  any. A line heard as another is written down again with theirs named */
+export interface Setup { board: BoardSource; keys: Partial<Record<KeyAction, string>>; playground?: string; arrivals?: "auto"; voice?: string; reader?: string; languages?: string[] }
 
 /** the room's keys, and what each does by default (the person's own `keys` in room.json win) */
 export const KEYS_DEFAULT = { fullChat: "f", whiteboard: "w", menu: "e", dress: "d", zen: "z", sofa: "s", read: "r", snap: "p", shelf: "b", view: "v", board: "t" } as const;
@@ -71,6 +73,13 @@ export function cleanSetup(raw: unknown): Setup {
   const voice = /^(~|\/)[^\0\n]{0,299}$/.test(vc) ? vc : undefined;
   // (reader, FUN-333: the voice that reads replies aloud, by name or an ElevenLabs voice id)
   const reader = typeof r.reader === "string" && /^[A-Za-z0-9]{2,32}$/.test(r.reader.trim()) ? r.reader.trim() : undefined;
-  return { board, keys, ...(playground ? { playground } : {}), ...(r.arrivals === "auto" ? { arrivals: "auto" as const } : {}), ...(voice ? { voice } : {}), ...(reader ? { reader } : {}) };
+  const languages = cleanLanguages(r.languages);
+  return { board, keys, ...(playground ? { playground } : {}), ...(r.arrivals === "auto" ? { arrivals: "auto" as const } : {}), ...(voice ? { voice } : {}), ...(reader ? { reader } : {}), ...(languages ? { languages } : {}) };
+}
+/** the person's languages: "en,zh", or a list; two or three letters each, up to six, each once; none, undefined */
+export function cleanLanguages(raw: unknown): string[] | undefined {
+  const list = (Array.isArray(raw) ? raw : typeof raw === "string" ? raw.split(/[\s,]+/) : []).map((x) => String(x).trim().toLowerCase()).filter((x) => /^[a-z]{2,3}$/.test(x));
+  const once = [...new Set(list)].slice(0, 6);
+  return once.length ? once : undefined;
 }
 export const keyFor = (s: Setup | undefined, a: KeyAction) => s?.keys?.[a] ?? KEYS_DEFAULT[a];

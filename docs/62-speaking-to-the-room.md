@@ -306,3 +306,20 @@ first line ended, then read; the speed changed mid-reading and held over a reloa
 on, a hold stopped. Through reading, pause, play and the three speeds, the buttons' middles didn't move by a pixel,
 in a full-screen window, on the phone, under Talk's line and in the pill. In Safari on a simulated iPhone 17, the same reply read in 8.66 s at 1× and 5.42 s at 1.5× (a new
 source, the speed remembered): the rate holds. The pitch is kept by the setting; not listened to here.
+
+## Step 9: the person's languages (FUN-355)
+
+A short spoken line came back as "Tá bien, gracias.": the service guesses each line's language by itself, and a few
+words give it little to go by.
+
+- **A setting:** `wohn setup languages en,zh` (theirs first; two- or three-letter codes; `any`, unset, as before). It
+  lives in the room's setup with the voice's other settings; `wohn setup` shows it.
+- **Written down again only when it's needed:** the first ask is as before, with nothing named, so the usual line
+  costs one ask. When it comes back in a language that isn't one of theirs, the same recording (still the same bytes
+  in memory, for that one request) goes once more with theirs named: the likeliest as `language_code` (by the letters
+  the first try came back in: Han characters, Chinese; Latin letters, the first of theirs written in them) and the
+  others as `secondary_language_codes`, which Scribe v3 takes. A mixed line (English words in a Chinese sentence)
+  comes back as one of theirs, and stays. If the second ask fails, the first words still come back.
+- **Codes:** the service answers in two letters or three ("en", "eng", "cmn"); both are brought to two to compare.
+- **Words to expect:** the service takes a list (`keyterms`, up to 1,000, at 20% more per request). Not added: the
+  ticket asked for it only if names or words come out wrong often; the sessions' names would be the list.

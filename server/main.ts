@@ -48,7 +48,7 @@ import { lookForFirstLine } from "./agents/claude/firstline.ts";
 import { speakableText, speechLanguage, firstPartEnd, SPOKEN_NOTE, unSpoken, LEAD_PART } from "./speakable.ts";
 /** what's been asked to be read aloud, by id (FUN-333): the last 64 */
 const toRead = new Map<string, { text: string; language: "en" | "zh" }>();
-import { cleanSetup, cleanFrom, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
+import { cleanSetup, cleanFrom, cleanLanguages, KEYS_DEFAULT, type KeyAction } from "../web/src/setup.ts";
 import { readFileSync, existsSync as exists } from "node:fs";
 import { ensureHome, watchHome, commit, history, undo, homeNow } from "./home.ts";
 import { partsNow, partJs, partState, partName, own, unown, ownedState, builtinDiff } from "./parts.ts";
@@ -1262,10 +1262,13 @@ const server = Bun.serve<WsData>({
         if ("voice" in b && b.voice !== "none" && !cleanSetup({ voice: b.voice }).voice) return bad("setup voice <file> (a path from / or ~) | none");
         const reader = "reader" in b ? (b.reader === "default" ? undefined : b.reader) : cur.reader;   // (FUN-333: who reads replies aloud)
         if ("reader" in b && b.reader !== "default" && !cleanSetup({ reader: b.reader }).reader) return bad(`setup reader ${Object.keys(READERS).join("|")}|<voice id>|default`);
-        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg, arrivals, voice, reader });
+        // (FUN-355: the languages the person speaks to the room; any, unset)
+        const languages = "languages" in b ? (b.languages === "any" ? undefined : cleanLanguages(b.languages)) : cur.languages;
+        if ("languages" in b && b.languages !== "any" && !languages) return bad("setup languages en,zh (two- or three-letter codes) | any");
+        let next = cleanSetup({ board: b.board ?? cur.board, keys: { ...cur.keys, ...asked }, playground: pg, arrivals, voice, reader, languages });
         // (a letter another action has: this one keeps the key it had, not Wohn's)
         const clash = Object.keys(asked).filter((a) => a in KEYS_DEFAULT && asked[a] !== KEYS_DEFAULT[a as KeyAction] && next.keys[a as KeyAction] !== asked[a]);
-        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg, arrivals, voice, reader }); }
+        if (clash.length) { const keep = { ...asked }; for (const a of clash) delete keep[a]; next = cleanSetup({ board: next.board, keys: { ...cur.keys, ...keep }, playground: pg, arrivals, voice, reader, languages }); }
         getWorld().setup = next;
         await saveWorld(); publish(true);
         if ("playground" in b) void refreshPlayground(next.playground, getWorld().playground?.dir ?? null, () => publish(true));
@@ -1693,7 +1696,7 @@ const server = Bun.serve<WsData>({
       const len = Number(req.headers.get("content-length") ?? 0);
       if (len > MAX_BYTES) return bad("too long a recording", 413);
       const audio = new Uint8Array(await req.arrayBuffer());
-      const r = await hear(keyFile(setupNow().voice), audio, req.headers.get("content-type") ?? "");
+      const r = await hear(keyFile(setupNow().voice), audio, req.headers.get("content-type") ?? "", setupNow().languages);
       return "error" in r ? bad(r.error, r.status) : Response.json(r);
     }
     // a reply read aloud (FUN-333): its text in, an id back; then the reading itself, streamed, by that id (an audio

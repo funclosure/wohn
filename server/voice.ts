@@ -32,10 +32,42 @@ const AUDIO_EXT: Record<string, string> = { "audio/webm": "webm", "audio/mp4": "
 export const audioKind = (type: string) => type.split(";")[0].trim().toLowerCase();
 export const isAudio = (type: string) => audioKind(type) in AUDIO_EXT;
 
-export type Heard = { text: string; language: string | null; ms: number } | { error: string; status: number };
+export type Heard = { text: string; language: string | null; ms: number; again?: string } | { error: string; status: number };
 
-/** a recording's words: its bytes, in memory, to the service and back */
-export async function hear(file: string | null, audio: Uint8Array, type: string): Promise<Heard> {
+// ---------- the person's languages (FUN-355) ----------
+// A short line gives the service little to guess its language by ("Tá bien, gracias" for a few English words). When the
+// room knows the languages the person speaks (`wohn setup languages en,zh`) and a line comes back in another, it's
+// written down once more with theirs named: the likeliest first (by the letters the first try came back in), the
+// others as ones that may be in it too. Only then: the usual line costs one ask, as before; a mixed line (English words
+// in a Chinese sentence) comes back as one of theirs, and stays. The recording is still the same bytes in memory.
+const LANG3: Record<string, string> = { eng: "en", cmn: "zh", zho: "zh", chi: "zh", spa: "es", fra: "fr", fre: "fr", deu: "de", ger: "de", jpn: "ja", kor: "ko", por: "pt", ita: "it", rus: "ru", nld: "nl", dut: "nl", vie: "vi", tha: "th", ind: "id", tur: "tr", pol: "pl", ara: "ar", hin: "hi", glg: "gl", cat: "ca" };
+/** a language code as two letters where there are two ("eng", "en-US", "EN" → "en"; "cmn", "zho" → "zh") */
+export const langOf = (code: string | null | undefined) => { const c = (code ?? "").trim().toLowerCase().split(/[-_]/)[0]; return LANG3[c] ?? c; };
+/** which of the person's languages to name first, from the letters the first try came back in */
+export function likeliest(mine: string[], text: string): string {
+  const has = (l: string) => mine.includes(l) ? l : null;
+  if (/\p{Script=Han}/u.test(text)) return has("zh") ?? has("ja") ?? mine[0];
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(text)) return has("ja") ?? mine[0];
+  if (/\p{Script=Hangul}/u.test(text)) return has("ko") ?? mine[0];
+  if (/\p{Script=Cyrillic}/u.test(text)) return has("ru") ?? has("uk") ?? mine[0];
+  // (Latin letters, or none: the first of theirs written in them, else their first)
+  return mine.find((l) => !["zh", "ja", "ko", "ru", "uk", "ar", "hi", "th"].includes(l)) ?? mine[0];
+}
+
+/** a recording's words: its bytes, in memory, to the service and back; once more with the person's languages named
+ *  when it came back as another (FUN-355) */
+export async function hear(file: string | null, audio: Uint8Array, type: string, languages?: string[]): Promise<Heard> {
+  const first = await hearOnce(file, audio, type);
+  const mine = (languages ?? []).map(langOf).filter(Boolean);
+  if ("error" in first || !mine.length || !first.text || !first.language || mine.includes(langOf(first.language))) return first;
+  const named = likeliest(mine, first.text);
+  const again = await hearOnce(file, audio, type, { language: named, also: mine.filter((l) => l !== named) });
+  // (the second try failed: the first is still words, said as heard)
+  if ("error" in again) return first;
+  return { ...again, ms: first.ms + again.ms, again: langOf(first.language) };
+}
+
+async function hearOnce(file: string | null, audio: Uint8Array, type: string, lang?: { language: string; also: string[] }): Promise<Heard> {
   const key = readKey(file);
   if (!key) return { error: "no voice here: the room has no speech key (wohn setup voice <file>)", status: 404 };
   if (!audio.length) return { error: "nothing was recorded", status: 400 };
@@ -44,6 +76,7 @@ export async function hear(file: string | null, audio: Uint8Array, type: string)
   const form = new FormData();
   form.append("model_id", HEAR_MODEL);
   form.append("tag_audio_events", "false");                  // ("(laughter)" isn't the person's words)
+  if (lang) { form.append("language_code", lang.language); for (const l of lang.also) form.append("secondary_language_codes", l); }
   form.append("file", new Blob([audio], { type: kind }), `said.${AUDIO_EXT[kind] ?? "webm"}`);
   const t0 = performance.now();
   let res: Response;
