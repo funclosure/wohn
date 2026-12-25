@@ -402,7 +402,7 @@ export function patch(g, ctx) { ctx.defaults(); }
 
 /* ---------- the clothes: real thread, near ---------- */
 
-var LAID_PATCH = { cardiL: .86, cardiR: .86, cardiF: .86, choreL: .78, choreR: .78, trenchL: .93, trenchR: .93, overBib: 1, apronBib: -1, apronPocket: -1, apronSkirt: -1 };
+var LAID_PATCH = { cardiL: .86, cardiR: .86, cardiF: .86, choreL: .78, choreR: .78, chorePocketL: 1, chorePocketR: 1, chorePocketC: 1, trenchL: .93, trenchR: .93, overBib: 1, apronBib: -1, apronPocket: -1, apronSkirt: -1 };
 function nameOf(m) { var g = m.geometry; return (g && g.userData && g.userData.name) || (g && g.type) || ''; }
 function isBox(m) { var n = nameOf(m); return n === 'rbox' || n === 'RoundedBoxGeometry'; }
 

@@ -955,12 +955,15 @@ function dress(body, lk, k) {
     add(once('choreL', function () { return laid([[-.07, .385], [-.008, .42], [-.08, .452], [-.02, .463]], .006, .005); }), cc, 0, 0, 0, body);
     add(once('choreR', function () { return laid([[.008, .42], [.07, .385], [.02, .463], [.08, .452]], .006, .005); }), cc, 0, 0, 0, body);
     add(S.stand, cc, 0, 0, 0, body);
-    add(new THREE.BoxGeometry(.024, .4, .003), k.coat, 0, .215, frontZ(.215) + .001, body).rotation.x = -.018;
+    /* the button strip and the pockets laid on the body's curve: flat ones sank into it in places */
+    add(once('choreStrip', function () { return laid([[-.012, .016], [.012, .016], [-.012, .416], [.012, .416]], .0035, .0025, { nu: 6, nv: 40 }); }), k.coat, 0, 0, 0, body);
     var dm = M(0x4a433d, { bumpScale: .002 });
-    [.395, .305, .215, .125].forEach(function (y) { var b = add(S.button, dm, 0, y, frontZ(y) + .0045, body); b.rotation.x = Math.PI / 2; });
-    [-1, 1].forEach(function (sd) { var x = sd * .088; add(rbox(.076, .076, .008, .01), k.coat, x, .095, frontZ(.095, x) + .001, body).rotation.y = sd * .17; });
-    add(rbox(.048, .054, .007, .008), k.coat, .072, .3, frontZ(.3, .072) + .001, body).rotation.y = .13;
-    pencil(body, k, .082, .338, frontZ(.33, .082) + .003, -.12);
+    [.395, .305, .215, .125].forEach(function (y) { var b = add(S.button, dm, 0, y, frontZ(y) + .0055, body); b.rotation.x = Math.PI / 2; });
+    [['chorePocketL', -.121, .057, .068, .076], ['chorePocketR', .053, .057, .068, .076], ['chorePocketC', .05, .273, .045, .054]].forEach(function (q) {
+      var x0 = q[1], y0 = q[2], x1 = x0 + q[3], y1 = y0 + q[4];
+      add(once(q[0], function () { return laid([[x0, y0], [x1, y0], [x0, y1], [x1, y1]], .005, .004, { nu: 14, nv: 14 }); }), k.coat, 0, 0, 0, body);
+    });
+    pencil(body, k, .078, .349, frontZ(.34, .078) + .0015, -.12);
   } else if (fit === 'puffer') {
     /* a puffer: quilted in rings (its body), a collar standing all the way up, a zip down a placket */
     var pm = k.P(k.coatC, { side: THREE.DoubleSide });
