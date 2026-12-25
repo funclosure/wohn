@@ -293,9 +293,16 @@ close." And: "can we adjust the speed of the speech?"
   stays paused, a paused one plays on; no note. Held, it stops the reading and listens, as before. ⌥ with a letter
   (typing) puts it back as it was.
 - Listen's own button under the reply shows the same state as the line (both are drawn from the one player).
+- **The buttons stay under the finger** (found by Wohn on the live room: "Reading aloud" became "Paused", the centred
+  line shrank, and the button slid 22 px, so a second press in the same place missed). The words keep the widest
+  they've been while a reading lasts (a floor, measured in their font, as the pill's may be hidden behind Talk's line
+  when it's taken; short of the screen less its buttons, so a phone still shortens them), and the speed button is as
+  wide as "1.25×". And pressing the line no longer takes the focus: under Talk's line, the first press closed that
+  line (it closes when its words lose the focus), and the line went with it.
 
 Checked on the scratch room in Chrome (full screen, a smaller window, the room under Talk's line and in its pill, and
 402 × 812 as a phone): paused at 1.66 s, played on from 1.66 s; the answer written while paused wasn't fetched till the
 first line ended, then read; the speed changed mid-reading and held over a reload; a quick tap paused, another played
-on, a hold stopped. In Safari on a simulated iPhone 17, the same reply read in 8.66 s at 1× and 5.42 s at 1.5× (a new
+on, a hold stopped. Through reading, pause, play and the three speeds, the buttons' middles didn't move by a pixel,
+in a full-screen window, on the phone, under Talk's line and in the pill. In Safari on a simulated iPhone 17, the same reply read in 8.66 s at 1× and 5.42 s at 1.5× (a new
 source, the speed remembered): the rate holds. The pitch is kept by the setting; not listened to here.

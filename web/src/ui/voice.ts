@@ -140,7 +140,8 @@ function controls(cls: string) {
   pp.onclick = (e) => { e.stopPropagation(); toggleReading(); };
   speed.onclick = (e) => { e.stopPropagation(); nextReadRate(); };
   close.onclick = (e) => { e.stopPropagation(); stopVoice(); };
-  for (const x of [pp, speed, close]) x.addEventListener("pointerdown", (e) => e.stopPropagation());
+  // (pressed without taking the focus: Talk's line, which closes when its words lose it, stays open)
+  for (const t of ["pointerdown", "mousedown"]) box.addEventListener(t, (e) => { e.stopPropagation(); e.preventDefault(); });
   const label = (x: HTMLElement, t: string) => { if (x.title !== t) { x.title = t; x.setAttribute("aria-label", t); } };
   return {
     box,
@@ -161,6 +162,7 @@ function controls(cls: string) {
 const bar = el("div", "vstop"); bar.hidden = true;
 const barWho = el("span", "vs-who"), barCtl = controls("vs-on-bar");
 bar.append(barWho, barCtl.box);
+for (const t of ["pointerdown", "mousedown"]) bar.addEventListener(t, (e) => { e.stopPropagation(); e.preventDefault(); });
 document.body.append(bar);
 let barRaf = 0;
 /** where the bar goes: just over the open window's message box (and over the cards shown just above it, on the
@@ -197,6 +199,20 @@ function voiceWords(r: ReturnType<typeof anyReading>, coming: string | null) {
   if (r) return r.playing ? (from ? `Reading ${from}'s reply` : "Reading aloud") : from ? `Getting ${from}'s reply…` : "Getting it…";
   return coming ? `${name(coming)}'s answer will be read` : "";
 }
+/** the words keep the widest they've been while a reading lasts, so the line, centred, doesn't change its width and
+ *  the buttons stay under the finger ("Reading aloud", then "Paused": FUN-348) */
+const measure = document.createElement("canvas").getContext("2d")!;
+function steady(words: HTMLElement, on: boolean) {
+  if (!on) { if (words.dataset.w) { delete words.dataset.w; words.style.minWidth = ""; } return; }
+  // (the words measured in their font, as they may be hidden just now (the pill behind Talk's line); and the padding
+  // when the floor counts it: the pill's words are a button)
+  const cs = getComputedStyle(words), pad = cs.boxSizing === "border-box" ? ["paddingLeft", "paddingRight", "borderLeftWidth", "borderRightWidth"].reduce((a, k) => a + (parseFloat(cs[k as "paddingLeft"]) || 0), 0) : 0;
+  measure.font = cs.font;
+  const w = Math.ceil(measure.measureText(words.textContent ?? "").width + pad), was = Number(words.dataset.w || 0);
+  // (a floor, not a basis: the line, placed fixed, takes its width from its content. Short of the screen less its
+  // buttons, so a phone can still shorten the words)
+  if (w > was) { words.dataset.w = String(w); words.style.minWidth = `min(${w}px, calc(100vw - 230px))`; }
+}
 function paintBar() {
   const r = anyReading(), coming = comingFrom();
   const show = !!(r || coming);
@@ -204,6 +220,7 @@ function paintBar() {
   barCtl.paint(r);
   if (barWho.textContent !== who) barWho.textContent = who;
   if (bar.hidden === show) bar.hidden = !show;
+  steady(barWho, show);
   if (show && !barRaf) placeBar();
 }
 // (something nearer that Esc belongs to first: a recording, a list of names in a box, and what main.ts says is open
@@ -314,6 +331,7 @@ function paint() {
   // one that leaves voice mode waits till the reply is over)
   const ctl = on && !mine && !soundRefused() && (!!reading || !!comingFrom());
   pillCtl.box.hidden = !ctl;
+  steady(stateEl, ctl);
   if (ctl) pillCtl.paint(reading ? anyReading() : null);
   xB.hidden = !(mine || on) || ctl;
   const xt = mine ? "Throw it away: nothing is sent" : "Leave voice mode";
