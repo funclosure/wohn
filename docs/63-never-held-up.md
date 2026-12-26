@@ -26,6 +26,11 @@ busy one the program waits its turn for the CPU, and every request, page and mes
   ask), at most every 3 s, and the last list is kept: the room's polls read it at once, never waiting. A process's folder
   (`lsof`) is looked up once, in the background, and kept by its pid and start. What acts on the answer (carrying a Pi on,
   stopping one left over) asks for a fresh list and waits for it, without holding anyone else.
+- **"Couldn't ask" isn't "not running".** When `ps` fails or takes over its 5 s (on a very busy Mac), or `lsof` does,
+  what acts on the answer is told so and leaves things as they are until the next look: a relay's note isn't cleared
+  and its Pi isn't stopped, a Pi isn't carried on as a second copy (the person is told to try again in a moment), the
+  headless page isn't closed. A folder that couldn't be asked is asked again, not remembered as none. (Found from the outside,
+  with a stand-in `ps` that took 6 s.)
 - **Read in pieces.** A transcript's model and context are read backwards from the end, 2 MB at a time, awaited, and no
   further back than 256 MB. A transcript that isn't there is no status line, quietly (it was an error in the log).
   Codex's rollouts: only their start is read for the first line.

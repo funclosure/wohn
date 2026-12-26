@@ -98,8 +98,11 @@ function terminals(list: Proc[] = processes(), cwd: (p: Proc) => string | null =
 }
 /** why it can't be carried on here: open in a terminal (null: it can). Asked fresh, as it acts on the answer */
 async function openInTerminal(f: File): Promise<string | null> {
+  // (couldn't be told, on a very busy Mac: not carried on, so it isn't opened twice)
+  const BUSY = "the Mac is too busy just now to tell whether it's open in a terminal: try again in a moment";
   const list = await freshProcesses(), dirs = new Map<number, string | null>();
-  for (const p of list) if (isPi(p.args)) dirs.set(p.pid, await cwdNow(p));
+  if (list === null) return BUSY;
+  for (const p of list) if (isPi(p.args)) { const d = await cwdNow(p); if (d === undefined) return BUSY; dirs.set(p.pid, d); }
   termsAt = 0;
   for (const t of terminals(list, (p) => dirs.get(p.pid) ?? null)) {
     if (t.file?.file === f.file) return "it's open in a terminal: carry it on there";
@@ -177,6 +180,8 @@ async function stepRelays() {
     // (each pid only if it's still the process the note names: one started after the note was written is another
     // process that got the same number, after a restart, and is never stopped: FUN-278)
     const ra = await sameProcess(meta.relay, meta.started), pa = await sameProcess(meta.pi, meta.started);
+    // (couldn't be told, on a very busy Mac: its note is left as it is, and looked at again at the next look)
+    if (ra === null || pa === null) continue;
     if (ra && pa) {
       const r: Relay = { id, relay: meta.relay, pi: meta.pi, cwd: meta.cwd, started: meta.started, conn: null, ok: true, session: null, busy: false, dialogs: [], waiting: new Map(), n: 0 };
       relays.set(id, r);
@@ -194,11 +199,13 @@ async function stepRelays() {
   // what Wohn started, kept by pid and start time (Pi 1.10 sets its title over its environment, so a mark there can't
   // be read): once, at start, one still running without its relay (its note gone too) is found
   const kept = startedRecord();
-  if (!checked) {
+  if (!checked && await freshProcesses() !== null) {
     checked = true;
     for (const [pid, k] of Object.entries(kept)) {
       if ([...relays.values()].some((r) => r.pi === Number(pid))) continue;
-      if (same(await startOf(Number(pid)), k.at)) {
+      const at = await startOf(Number(pid));
+      if (at === null) { checked = false; continue; }           // (couldn't be told: kept, looked at again next time)
+      if (same(at, k.at)) {
         report(`a Pi without its relay (pid ${pid}, ${k.cwd}): Wohn can't reach it, so it was stopped; its conversation is kept`);
         try { process.kill(Number(pid), "SIGTERM"); } catch {}
       }
@@ -217,9 +224,11 @@ async function stepRelays() {
 }
 /** whether `pid` can be the process a note written at `at` (ms) names: running, and started no later than that (ps
  *  gives the start to the second) */
-async function sameProcess(pid: unknown, at: unknown): Promise<boolean> {
+async function sameProcess(pid: unknown, at: unknown): Promise<boolean | null> {
   if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1 || typeof at !== "number" || !alive(pid)) return false;
-  const t = new Date(await startOf(pid)).getTime();
+  const started = await startOf(pid);
+  if (started === null) return null;                     // (couldn't be told)
+  const t = new Date(started).getTime();
   return Number.isFinite(t) && t <= at + 2000;
 }
 /** two starts as ps writes them, the same (a day under 10 has two spaces before it, or one) */

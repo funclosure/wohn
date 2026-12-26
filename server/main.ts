@@ -1021,7 +1021,9 @@ function oneHeadless(newest: any) {
 // wohn page finds it: a headless browser process, not a helper, on a profile folder "wohn-page-<this port>/profile")
 // (from the process list, asked fresh but awaited: FUN-369)
 async function headlessChromes(): Promise<number[]> {
-  const out = (await freshProcesses()).map((p) => `${p.pid} ${p.args}`).join("\n"), mine = new RegExp(`--user-data-dir=\\S*/wohn-page-${port}/profile(?:\\s|$)`);
+  const list = await freshProcesses();
+  if (list === null) return [];                          // (couldn't be told: nothing closed, looked at again later)
+  const out = list.map((p) => `${p.pid} ${p.args}`).join("\n"), mine = new RegExp(`--user-data-dir=\\S*/wohn-page-${port}/profile(?:\\s|$)`);
   return out.split("\n").map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => !!m)
     .filter(([, , c]) => mine.test(c) && !/ --type=/.test(` ${c}`) && /--headless|headless[-_]shell/.test(c)).map(([, id]) => Number(id));
 }

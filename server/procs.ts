@@ -30,13 +30,16 @@ export function parsePs(text: string): Proc[] {
   return out;
 }
 const EVERY_MS = 3000;
-let procs: Proc[] = [], procsAt = 0, asking: Promise<Proc[]> | null = null;
-/** ask `ps` now (one ask at a time: a second caller waits for the same one); the last list if it fails */
-export function freshProcesses(): Promise<Proc[]> {
+let procs: Proc[] = [], procsAt = 0, asking: Promise<Proc[] | null> | null = null;
+/** ask `ps` now (one ask at a time: a second caller waits for the same one). null: it couldn't be asked (it failed, or
+ *  took over 5 s on a very busy Mac), which is not the same as nothing running: what acts on the answer (stopping a
+ *  process, carrying a session on) leaves things as they are then, and looks again later */
+export function freshProcesses(): Promise<Proc[] | null> {
   return asking ??= (async () => {
     try {
       const t = await output(["ps", "-axo", "pid=,ppid=,lstart=,args="]);
-      if (t !== null) { procs = parsePs(t); procsAt = Date.now(); }
+      if (t === null) return null;
+      procs = parsePs(t); procsAt = Date.now();
       return procs;
     } finally { asking = null; }
   })();
@@ -47,9 +50,11 @@ export function processes(): Proc[] {
   if (Date.now() - procsAt > EVERY_MS && !asking) void freshProcesses();
   return procs;
 }
-/** a process's start as ps writes it ("Fri Dec 26 09:38:01 2026"), from a fresh list; "" when it isn't running */
-export async function startOf(pid: number): Promise<string> {
-  return (await freshProcesses()).find((p) => p.pid === pid)?.start ?? "";
+/** a process's start as ps writes it ("Fri Dec 26 09:38:01 2026"), from a fresh list; "" when it isn't running, null
+ *  when that couldn't be told */
+export async function startOf(pid: number): Promise<string | null> {
+  const list = await freshProcesses();
+  return list === null ? null : list.find((p) => p.pid === pid)?.start ?? "";
 }
 /** the same, from the list kept (for a process already listed: a start doesn't change) */
 export const keptStartOf = (pid: number) => procs.find((p) => p.pid === pid)?.start ?? "";
@@ -73,16 +78,24 @@ async function findCwds() {
   try {
     while (toFind.length) {
       const p = toFind.shift()!;
-      const t = await output(["lsof", "-a", "-p", String(p.pid), "-d", "cwd", "-Fn"]);
-      cwds.set(`${p.pid}@${p.start}`, t?.split("\n").find((x) => x.startsWith("n"))?.slice(1) || null);
+      const dir = await lsofCwd(p.pid);
+      if (dir !== undefined) cwds.set(`${p.pid}@${p.start}`, dir);  // (one that couldn't be asked is asked again next time)
     }
     // (those that ended are forgotten)
     if (cwds.size > 200) { const live = new Set(procs.map((p) => `${p.pid}@${p.start}`)); for (const k of cwds.keys()) if (!live.has(k)) cwds.delete(k); }
   } finally { finding = false; }
 }
-/** a process's folder, waited for (for what acts on it) */
-export async function cwdNow(p: { pid: number; start: string }): Promise<string | null> {
+/** a process's folder, waited for (for what acts on it); undefined when it couldn't be asked */
+export async function cwdNow(p: { pid: number; start: string }): Promise<string | null | undefined> {
   const k = `${p.pid}@${p.start}`;
-  if (!cwds.has(k)) { const t = await output(["lsof", "-a", "-p", String(p.pid), "-d", "cwd", "-Fn"]); cwds.set(k, t?.split("\n").find((x) => x.startsWith("n"))?.slice(1) || null); }
-  return cwds.get(k)!;
+  if (cwds.has(k)) return cwds.get(k)!;
+  const dir = await lsofCwd(p.pid);
+  if (dir !== undefined) cwds.set(k, dir);
+  return dir;
+}
+/** lsof's word on a process's folder: null when it has none (or has ended), undefined when lsof couldn't be asked */
+async function lsofCwd(pid: number): Promise<string | null | undefined> {
+  const t = await output(["lsof", "-a", "-p", String(pid), "-d", "cwd", "-Fn"], 5000, true);
+  if (t === null) return undefined;
+  return t.split("\n").find((x) => x.startsWith("n"))?.slice(1) || null;
 }

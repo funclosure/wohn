@@ -31,11 +31,22 @@ test("a program is awaited with a time limit: one that hangs is ended, and the s
 test("every process: one ask at a time, and the list kept is given at once", async () => {
   const a = freshProcesses(), b = freshProcesses();
   expect(a).toBe(b);
-  const list = await a;
+  const list = (await a)!;
   expect(list.some((p) => p.pid === process.pid)).toBe(true);
   const t0 = performance.now(), kept = processes();
   expect(performance.now() - t0).toBeLessThan(5);
   expect(kept).toBe(list);
+});
+
+test("a list that couldn't be asked is told apart from nothing running: the processes and their starts", async () => {
+  // (a stand-in ps that fails, as one that takes over its time limit on a very busy Mac does)
+  const dir = mkdtempSync(join(tmpdir(), "wohn-ps-")), f = join(dir, "ask.ts");
+  writeFileSync(join(dir, "ps"), "#!/bin/sh\nexit 1\n", { mode: 0o755 });
+  writeFileSync(f, `import { freshProcesses, startOf, processes } from ${JSON.stringify(join(import.meta.dir, "../server/procs.ts"))};
+console.log(JSON.stringify({ list: await freshProcesses(), start: await startOf(process.pid), kept: processes() }));`);
+  const p = Bun.spawn(["bun", f], { stdout: "pipe", stderr: "ignore", env: { ...process.env, PATH: `${dir}:${process.env.PATH}` } });
+  const said = JSON.parse(await new Response(p.stdout).text());
+  expect(said).toEqual({ list: null, start: null, kept: [] });
 });
 
 test("a hold is written with what the server was doing", () => {
