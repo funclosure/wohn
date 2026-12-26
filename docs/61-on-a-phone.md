@@ -393,3 +393,23 @@ the keyboard for down, so the home bar's 34 pt stayed under the message box, and
 Checked on the simulated iPhone 17 (iOS 27.2) with its real keyboard, in Safari and from a Home Screen icon: nothing of
 the room under the chat, the row one middle at 44, Return a new line, seven lines kept to five with the buttons at the
 last, 10 px (Safari) and about 12 pt (icon) to iOS's bar.
+
+## The message box over the keys, even when iOS doesn't say so (FUN-370)
+
+The person, on the iPhone from the Home Screen: "Sometimes the input box is not pushing up". Their picture: the keyboard
+up, the caret in the box, and the window full height, so the box was behind the keys.
+- **Reproduced first,** on the simulated iPhone 17 with a probe in a scratch room's page that wrote down what
+  visualViewport said, what the page had set, and each event, with its time. As an app from the Home Screen, back at the
+  front with the caret in the box: the screen is whole for a moment (said with a resize), the keyboard comes back up,
+  and one more resize, about 100 ms later, is all the page had to go by. With that one held back, as a late or missing
+  event, the window kept 812 px over a 478 px screen: their picture. Its sizes were right all along, read when asked; it's
+  only the events that can't be counted on.
+- **So it looks again:** while a field has the caret, and for a while after a focus, a resize, or the page coming back
+  to the front, ui/keyboard.ts reads the sizes five times a second and writes a property only when it changed. With the
+  events held back the box went up within 50 ms, the conversation at its end.
+- **Not a turn:** as the keyboard opens in Safari the page is for a moment 384 px tall on a phone 402 wide. Taken for a
+  turn to landscape, that forgot the page's tallest and left the keyboard taken as down, the home bar's inset under the
+  box (and on a busy phone it stayed so). A turn is now told by the width changing.
+- **Not reproduced:** their conversation also stood at the top of what was loaded. In every run here it stayed at its end
+  as the window shrank (it keeps its place only if the person had scrolled up). If it's seen again, a picture of when.
+- Tests: test/keyboard-up.test.ts, keyboard.ts in a stand-in window with the resize held back; the old one fails it.
