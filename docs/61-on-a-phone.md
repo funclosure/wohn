@@ -434,3 +434,10 @@ The person, on the iPhone with the panel open: "Can we actually support drag to 
   and back to its start, no panel), a word selected then a drag (no panel, the selection kept), and the session the same
   after every let-go over the list. A quick flick first read as no speed in Safari, where it's over in two moves: its
   speed is now taken from the touch's start.
+- **On a slow phone** (Wohn's check: a page at about 10 frames a second, where 6 of 9 ordinary drags did nothing): the
+  sums go by where the finger started (less the 10 px it takes to tell) and by the touch's own times (e.timeStamp), and
+  the let-go's place counts, so a page that sees few moves, late, still gets the whole drag: one of 160 px first seen
+  97 px along had counted 63, and slid back. No long-press rule: a finger that rests and then drags, with nothing
+  selected, brings the panel; a selection, if the press made one, is what keeps it the page's. The sums are in
+  ui/sidedrag.ts, tested in test/side-drag.test.ts with the moves a held-back page sees. Nine 160 px drags by CDP touch
+  at 402 × 812, the page held to about 10 frames a second: 9 of 9 opened (the build before: 4 of 9).

@@ -4,6 +4,7 @@
 // down the left as in an earlier hub app's desktop layout (the main session first, then those waiting for you, then those working,
 // then the rest), so you can go from one conversation to the next; F again goes back to the window over the room, and
 // Esc closes it. URL switches for screenshots: ?open=<session>&full=1&tab=conversation|terminal.
+import { decide, placeOf, letGo, type Way, type Sample } from "./sidedrag.ts";
 import { wakeIfAsleep } from "./wake.ts";
 import { Terminal } from "@xterm/xterm";
 import { FitAddon } from "@xterm/addon-fit";
@@ -479,9 +480,10 @@ scrim.onclick = closeSheet;
 // panel's from the message box or the voice's line, with a picture open, with text selected or after a long press (a
 // selection), with two fingers, or where what's under it can still scroll that way (a wide code block or table).
 // The button stays. With less movement asked for it doesn't follow, it opens or shuts.
-type Drag = { x: number; y: number; at: number; mode: "open" | "close"; on: boolean; w: number; p: number; v: { x: number; t: number }[] };
+// (its sums in sidedrag.ts: from where the finger started, by the touch's own times, so a slow phone that sees few moves,
+// late, still gets the drag it was given)
+type Drag = { x: number; y: number; mode: Way; on: boolean; w: number; p: number; v: Sample[] };
 let drag: Drag | null = null, quietUntil = 0;
-const DECIDE = 10, LONG_PRESS_MS = 450;
 const still = matchMedia("(prefers-reduced-motion: reduce)");
 const selecting = () => { const s = getSelection(); return !!s && !s.isCollapsed && !!s.toString().trim(); };
 /** something under the finger that can still scroll sideways the way it's going: it's that's */
@@ -516,7 +518,7 @@ function settle(open: boolean) {
 }
 function startDrag(e: TouchEvent, mode: "open" | "close") {
   const t = e.touches[0];
-  drag = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, at: performance.now(), mode, on: false, w: 0, p: 0, v: [{ x: t.clientX, t: performance.now() }] } : null;
+  drag = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, mode, on: false, w: 0, p: 0, v: [{ x: t.clientX, t: e.timeStamp }] } : null;
   if (drag && (selecting() || notHere(e.target))) drag = null;
 }
 function moveDrag(e: TouchEvent) {
@@ -524,32 +526,29 @@ function moveDrag(e: TouchEvent) {
   const t = e.touches[0];
   if (e.touches.length !== 1 || !t) { if (drag.on) settle(drag.mode === "close"); drag = null; return; }
   const dx = t.clientX - drag.x, dy = t.clientY - drag.y;
-  // (where the finger was, from the touch's start: a quick flick is over in two or three moves, FUN-374)
-  drag.v.push({ x: t.clientX, t: performance.now() }); if (drag.v.length > 8) drag.v.shift();
+  // (where the finger was, and when by the touch's own clock: a quick flick is over in two or three moves)
+  drag.v.push({ x: t.clientX, t: e.timeStamp }); if (drag.v.length > 8) drag.v.shift();
   if (!drag.on) {
-    if (Math.abs(dx) < DECIDE && Math.abs(dy) < DECIDE) return;
-    const way = drag.mode === "open" ? dx > 0 : dx < 0;
-    if (!way || Math.abs(dx) < 1.5 * Math.abs(dy) || performance.now() - drag.at > LONG_PRESS_MS || selecting() || scrollsThatWay(e.target, dx > 0)) { drag = null; return; }
+    const d = decide(drag.mode, dx, dy);
+    if (d === "wait") return;
+    // (a long press with nothing selected is still a drag: a selection, if it made one, is what keeps it the page's)
+    if (d === "page" || selecting() || scrollsThatWay(e.target, dx > 0)) { drag = null; return; }
     drag.on = true;
     if (drag.mode === "open") showSheet();
     sheet.classList.add("dragging");
     drag.w = side.getBoundingClientRect().width || Math.min(innerWidth * 0.86, 380);
-    drag.x = t.clientX;                            // (it follows from here: no jump by the 10 px it took to tell)
   }
   e.preventDefault();
-  const d = t.clientX - drag.x;
-  drag.p = drag.mode === "open" ? Math.max(0, Math.min(drag.w, d)) : Math.max(0, Math.min(drag.w, drag.w + d));
+  drag.p = placeOf(drag.mode, dx, drag.w);
   if (!still.matches) placePanel(drag.p, drag.w);
 }
-function endDrag() {
+function endDrag(e: TouchEvent) {
   const d = drag; drag = null;
   if (!d?.on) return;
-  // (a flick: the last tenth of a second's speed, in px per ms; to the right is +)
-  const b = d.v[d.v.length - 1], a = d.v.find((x) => b && b.t - x.t <= 100) ?? d.v[0];
-  const speed = a && b && b.t - a.t > 0 ? (b.x - a.x) / (b.t - a.t) : 0;
-  // (past a third of the way: in from the left to open, out from the right to shut)
-  const open = speed > 0.4 ? true : speed < -0.4 ? false : d.mode === "open" ? d.p > d.w / 3 : d.p > (d.w * 2) / 3;
-  settle(open);
+  // (where it was let go counts too: a slow page may not have seen the last moves)
+  const t = e.changedTouches[0];
+  if (t) { d.v.push({ x: t.clientX, t: e.timeStamp }); d.p = placeOf(d.mode, t.clientX - d.x, d.w); }
+  settle(letGo(d.mode, d.v, d.p, d.w));
   // (the finger let go over the list or the shade: no click from it)
   quietUntil = performance.now() + 450;
 }
