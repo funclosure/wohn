@@ -4,6 +4,7 @@ import { homedir } from "node:os";
 import { basename } from "node:path";
 import { readFileSync } from "node:fs";
 import { hintFrom, type HostHint } from "../../hosts.ts";
+import { output } from "../../procs.ts";
 import type { Session, Ended } from "../types.ts";
 
 const HOME = homedir();
@@ -21,7 +22,7 @@ export async function listSessions(): Promise<Session[]> {
     .filter((a) => a && a.sessionId && !a.pid && a.kind === "background" && /^[0-9a-f]{8}$/.test(a.id ?? ""))
     .map((a) => ({ key: String(a.sessionId), id: String(a.id), name: String(a.name || basename(a.cwd || "")), cwd: String(a.cwd ?? ""), startedAt: Number(a.startedAt) || 0, state: String(a.state ?? "") }));
   const live = raw.filter((a) => a && a.sessionId && a.pid);
-  const skip = oneShots(live.map((a) => Number(a.pid)));
+  const skip = await oneShots(live.map((a) => Number(a.pid)));
   return live
     .filter((a) => !skip.has(Number(a.pid)) && !SCRATCH.test(String(a.cwd ?? "")))
     .map((a) => ({
@@ -48,11 +49,12 @@ const ONE_SHOT = new Set(["-p", "--print", "--no-session-persistence"]);
 const procOf = new Map<number, { shot: boolean; hint: HostHint | null; label: string | null }>();
 // (what a plain terminal calls itself in TERM_PROGRAM, as the list shows it)
 const TERM_NAMES: Record<string, string> = { ghostty: "Ghostty", Apple_Terminal: "Terminal", "iTerm.app": "iTerm", vscode: "VS Code", WezTerm: "WezTerm", tmux: "tmux", zed: "Zed", kitty: "kitty", Hyper: "Hyper", WarpTerminal: "Warp", rex: "Rex" };
-export function oneShots(pids: number[]): Set<number> {
+// (awaited, with a time limit: asked with spawnSync, nothing else was served meanwhile, FUN-369)
+export async function oneShots(pids: number[]): Promise<Set<number>> {
   const unknown = pids.filter((p) => !procOf.has(p));
   if (unknown.length) {
-    const r = Bun.spawnSync(["ps", "-E", "-ww", "-o", "pid=,command=", "-p", unknown.join(",")], { stdout: "pipe", stderr: "ignore" });
-    for (const line of r.stdout.toString().split("\n")) {
+    const text = await output(["ps", "-E", "-ww", "-o", "pid=,command=", "-p", unknown.join(",")], 5000, true) ?? "";
+    for (const line of text.split("\n")) {
       const m = /^\s*(\d+)\s+(.*)$/.exec(line);
       if (!m) continue;
       const hint = hintFrom(m[2]);

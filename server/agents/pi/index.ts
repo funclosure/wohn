@@ -6,6 +6,7 @@
 //
 // Wohn never carries on a session that's open in a terminal (by its process: Pi takes no lock), and every Pi it starts
 // runs with PI_SKIP_VERSION_CHECK=1 and PI_TELEMETRY=0 (the relay sets them).
+import { processes, freshProcesses, startOf, keptStartOf, cwdOf, cwdNow, type Proc } from "../../procs.ts";
 import { toolPaths } from "../../workproject.ts";
 import { lineWriter, lineReader } from "./lines.ts";
 const toRelay = lineWriter();             // (whole lines, however long: a prompt with pictures)
@@ -71,23 +72,21 @@ const fileOfId = (id: string) => sessionFiles().find((f) => f.id === id) ?? null
 
 // ---------- Pi in a terminal (any `pi` that isn't under a relay of Wohn's) ----------
 interface Term { pid: number; cwd: string; started: number; file: File | null }
-let terms: Term[] = [], termsAt = 0;
-function terminals(): Term[] {
-  if (Date.now() - termsAt < 3000) return terms;
-  termsAt = Date.now();
+let terms: Term[] = [], termsAt = 0, procsSeen: Proc[] | null = null;
+// (from the process list kept, and each one's folder once known: never waiting on ps or lsof, FUN-369)
+const isPi = (args: string) => args === "pi" || /^pi\s/.test(args) || /\/pi-coding-agent\/dist\/cli\.js(\s|$)/.test(args);
+function terminals(list: Proc[] = processes(), cwd: (p: Proc) => string | null = cwdOf): Term[] {
+  if (list === procsSeen && Date.now() - termsAt < 3000) return terms;
+  termsAt = Date.now(); procsSeen = list;
   const ours = new Set([...relays.values()].map((r) => r.pi));
   const out: Term[] = [];
-  for (const l of Bun.spawnSync(["ps", "-axo", "pid=,ppid=,lstart=,args="]).stdout.toString().split("\n")) {
-    const m = /^\s*(\d+)\s+(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.*)$/.exec(l);
-    if (!m) continue;
+  for (const p of list) {
     // (Pi sets its process title to "pi"; before that it's node running its cli.js)
-    const args = m[4].trim();
-    if (!(args === "pi" || /^pi\s/.test(args) || /\/pi-coding-agent\/dist\/cli\.js(\s|$)/.test(args))) continue;
-    const pid = Number(m[1]);
-    if (ours.has(pid) || [...relays.values()].some((r) => r.relay === Number(m[2]))) continue;
-    const cwd = Bun.spawnSync(["lsof", "-a", "-p", String(pid), "-d", "cwd", "-Fn"]).stdout.toString().split("\n").find((x) => x.startsWith("n"))?.slice(1);
-    if (!cwd) continue;
-    out.push({ pid, cwd, started: new Date(m[3]).getTime() || 0, file: null });
+    if (!isPi(p.args)) continue;
+    if (ours.has(p.pid) || [...relays.values()].some((r) => r.relay === p.ppid)) continue;
+    const dir = cwd(p);
+    if (!dir) continue;                                  // (its folder not known yet: it shows at the next look)
+    out.push({ pid: p.pid, cwd: dir, started: p.started, file: null });
   }
   // each with the newest session for its folder written since it started (none until its first message)
   const taken = new Set<string>();
@@ -97,10 +96,12 @@ function terminals(): Term[] {
   }
   return (terms = out);
 }
-/** why it can't be carried on here: open in a terminal (null: it can) */
-function openInTerminal(f: File): string | null {
+/** why it can't be carried on here: open in a terminal (null: it can). Asked fresh, as it acts on the answer */
+async function openInTerminal(f: File): Promise<string | null> {
+  const list = await freshProcesses(), dirs = new Map<number, string | null>();
+  for (const p of list) if (isPi(p.args)) dirs.set(p.pid, await cwdNow(p));
   termsAt = 0;
-  for (const t of terminals()) {
+  for (const t of terminals(list, (p) => dirs.get(p.pid) ?? null)) {
     if (t.file?.file === f.file) return "it's open in a terminal: carry it on there";
     // (a Pi in its folder that hasn't written yet may have resumed it)
     if (t.cwd === f.cwd && !t.file) return "a Pi in its folder may have it open: carry it on there, or close that one first";
@@ -175,7 +176,7 @@ async function stepRelays() {
     try { meta = JSON.parse(readFileSync(`${dir}/${n}`, "utf8")); } catch { continue; }
     // (each pid only if it's still the process the note names: one started after the note was written is another
     // process that got the same number, after a restart, and is never stopped: FUN-278)
-    const ra = sameProcess(meta.relay, meta.started), pa = sameProcess(meta.pi, meta.started);
+    const ra = await sameProcess(meta.relay, meta.started), pa = await sameProcess(meta.pi, meta.started);
     if (ra && pa) {
       const r: Relay = { id, relay: meta.relay, pi: meta.pi, cwd: meta.cwd, started: meta.started, conn: null, ok: true, session: null, busy: false, dialogs: [], waiting: new Map(), n: 0 };
       relays.set(id, r);
@@ -197,26 +198,32 @@ async function stepRelays() {
     checked = true;
     for (const [pid, k] of Object.entries(kept)) {
       if ([...relays.values()].some((r) => r.pi === Number(pid))) continue;
-      if (startOf(Number(pid)) === k.at) {
+      if (same(await startOf(Number(pid)), k.at)) {
         report(`a Pi without its relay (pid ${pid}, ${k.cwd}): Wohn can't reach it, so it was stopped; its conversation is kept`);
         try { process.kill(Number(pid), "SIGTERM"); } catch {}
       }
       delete kept[pid];
     }
   }
-  for (const r of relays.values()) if (!kept[r.pi]) { const at = startOf(r.pi); if (at) kept[r.pi] = { at, cwd: r.cwd }; }
-  for (const pid of Object.keys(kept)) if (!startOf(Number(pid))) delete kept[pid];
+  // (from the list kept, a few seconds old at most: one not in it yet is noted at the next look)
+  if (Object.keys(kept).length || relays.size) {
+    const list = processes();
+    if (list.length) {
+      for (const r of relays.values()) if (!kept[r.pi]) { const at = keptStartOf(r.pi); if (at) kept[r.pi] = { at, cwd: r.cwd }; }
+      for (const pid of Object.keys(kept)) if (!keptStartOf(Number(pid))) delete kept[pid];
+    }
+  }
   saveStarted(kept);
 }
 /** whether `pid` can be the process a note written at `at` (ms) names: running, and started no later than that (ps
  *  gives the start to the second) */
-function sameProcess(pid: unknown, at: unknown): boolean {
+async function sameProcess(pid: unknown, at: unknown): Promise<boolean> {
   if (typeof pid !== "number" || !Number.isInteger(pid) || pid <= 1 || typeof at !== "number" || !alive(pid)) return false;
-  const t = new Date(startOf(pid)).getTime();
+  const t = new Date(await startOf(pid)).getTime();
   return Number.isFinite(t) && t <= at + 2000;
 }
-/** a process's start, as ps says it ("" when it isn't running) */
-const startOf = (pid: number) => Bun.spawnSync(["ps", "-o", "lstart=", "-p", String(pid)]).stdout.toString().trim();
+/** two starts as ps writes them, the same (a day under 10 has two spaces before it, or one) */
+const same = (a: string, b: string) => !!a && a.replace(/\s+/g, " ").trim() === String(b ?? "").replace(/\s+/g, " ").trim();
 const STARTED = () => `${RUN()}/started.json`;
 function startedRecord(): Record<string, { at: string; cwd: string }> {
   try { return JSON.parse(readFileSync(STARTED(), "utf8")); } catch { return {}; }
@@ -396,7 +403,7 @@ export const pi: AgentAdapter = {
     if (o.resume) {
       const f = fileOfId(o.resume.replace(/^pi:/, ""));
       if (!f) return { ok: false, out: "its conversation isn't there any more" };
-      const why = openInTerminal(f);
+      const why = await openInTerminal(f);
       if (why) return { ok: false, out: why };
       if (relayOf(f.id)) return { ok: true, out: f.id };
       args = [...args, "--session", f.file];

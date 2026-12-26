@@ -6,6 +6,7 @@
 // works its last line says so; while it waits for you, a card above the line says on what, and where to answer.
 //
 // One Chat is shared by the session's window and its full-screen view, so going full screen keeps your place.
+import { sendingWords } from "./sending.ts";
 import { splitRefs, withChips } from "../mention.ts";
 import { api, paneName, typedIn, messaged, type Status, type Dialog, type Topic } from "../../api.ts";
 import { el, sessionOf, state, toast } from "../common.ts";
@@ -85,7 +86,7 @@ function linkify(text: string) {
   return f;
 }
 
-interface Sending { text: string; pics: Pic[]; state: "sending" | "sent" | "failed"; el: HTMLElement; why?: string; at: number; held?: string }
+interface Sending { text: string; pics: Pic[]; state: "sending" | "sent" | "failed"; el: HTMLElement; why?: string; at: number; held?: string; sentAt?: number; tEl?: HTMLElement }
 interface End { day: string | null; who: Who | null }
 
 export class Chat {
@@ -503,7 +504,7 @@ export class Chat {
     this.toBottom(true);
     try {
       const r = await api.say(key, text, pics.map((p) => ({ type: p.type, data: p.data })), skip, this.about?.id, spoken);
-      it.state = "sent";
+      it.state = "sent"; it.sentAt = Date.now();
       if (spoken) voiceHooks.follow(key, r.from, text);
       if (r.held) { it.held = r.held; this.heldSig = "-"; }   // (its failure can come before this answer: drawn again below)
       this.turnAt = Date.now();
@@ -531,9 +532,19 @@ export class Chat {
         putBack(this.key!, { text: v.text, pics: it.pics, vids: v.vids }, { inPrompt: stillInPrompt(it.why) });
         this.composer.focus();
       }));
-    } else st.textContent = it.state === "sending" ? "Sending…" : "Sent";
+    } else { st.textContent = sendingWords(it.state, Date.now(), it.at, it.sentAt); it.tEl = st; this.tickSending(); }
     m.append(st);
     it.el.replaceWith(m); it.el = m;
+  }
+  /** the waiting ones' words, once a second while any waits */
+  private sendingT: ReturnType<typeof setInterval> | undefined;
+  private tickSending() {
+    if (this.sendingT !== undefined) return;
+    this.sendingT = setInterval(() => {
+      const waiting = this.sending.filter((x) => (x.state === "sending" || x.state === "sent") && x.tEl?.isConnected);
+      if (!waiting.length) { clearInterval(this.sendingT); this.sendingT = undefined; return; }
+      for (const x of waiting) { const w = sendingWords(x.state as "sending" | "sent", Date.now(), x.at, x.sentAt); if (x.tEl!.textContent !== w) x.tEl!.textContent = w; }
+    }, 1000);
   }
   // ---------- on their way (FUN-293) ----------
   private drawOuts() {

@@ -4,6 +4,7 @@
 // Each new build is noted with the commit it went out at (~/.wohn/builds.json), so a page can be told what's new since
 // its own: the commits after it, by their tickets.
 
+import { output } from "./procs.ts";
 import { WOHN_HOME } from "./world.ts";
 
 // (WOHN_DIST: a test room served from another build of the page)
@@ -20,9 +21,9 @@ async function loadLog(): Promise<Built[]> {
   try { log = (await Bun.file(LOG).json()) as Built[]; } catch { log = []; }
   return log!;
 }
-function head(): string | null {
-  const r = Bun.spawnSync(["git", "-C", REPO, "rev-parse", "HEAD"]);
-  return r.exitCode === 0 ? r.stdout.toString().trim() : null;
+// (git awaited, with a time limit: FUN-369)
+async function head(): Promise<string | null> {
+  return (await output(["git", "-C", REPO, "rev-parse", "HEAD"]))?.trim() || null;
 }
 
 /** the build that's out now (its script's name), noting it if it's new; null when there's no built page (dev) */
@@ -35,7 +36,7 @@ export async function buildNow(): Promise<string | null> {
   if (id) {
     const l = await loadLog();
     if (!l.some((b) => b.id === id)) {
-      l.push({ id, at: Date.now(), commit: head() });
+      l.push({ id, at: Date.now(), commit: await head() });
       if (l.length > 60) l.splice(0, l.length - 60);
       await Bun.write(LOG, JSON.stringify(l, null, 1));
     }
@@ -47,9 +48,9 @@ export async function buildNow(): Promise<string | null> {
 export async function newsSince(since: string): Promise<{ id: string | null; text: string }[]> {
   const from = (await loadLog()).find((b) => b.id === since)?.commit;
   if (!from) return [];
-  const r = Bun.spawnSync(["git", "-C", REPO, "log", "--format=%s", "-n", "12", `${from}..HEAD`]);
-  if (r.exitCode !== 0) return [];
-  return r.stdout.toString().split("\n").filter(Boolean).map((s) => {
+  const log = await output(["git", "-C", REPO, "log", "--format=%s", "-n", "12", `${from}..HEAD`]);
+  if (log === null) return [];
+  return log.split("\n").filter(Boolean).map((s) => {
     const id = /\((FUN-\d+)\)\s*$/.exec(s)?.[1] ?? null;
     let text = s.replace(/\s*\(FUN-\d+\)\s*$/, "");
     const cut = text.search(/[:;]\s/);

@@ -2,27 +2,26 @@
 // inside itself, which nobody else can reach. The room still shows them, read only, from what Codex stores: a running
 // `codex` process, its folder, and the newest thread stored for that folder since it started
 // (CODEX_HOME/sessions/YYYY/MM/DD/rollout-*.jsonl). No process is started and nothing of Codex's is written.
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, statSync, openSync, readSync, closeSync } from "node:fs";
 import type { Entry } from "./said.ts";
+import { processes, cwdOf } from "../../procs.ts";
 
 export interface Stored { pid: number; id: string; cwd: string; name: string; path: string; busy: boolean; at: number }
 
 const NOT_A_SESSION = ["exec", "app-server", "mcp", "mcp-server", "login", "logout", "proxy", "features", "completion", "debug", "apply", "sandbox", "cloud"];
-/** the interactive `codex` processes running now, with their folders (not its app-server, daemon, exec or tools) */
+/** the interactive `codex` processes running now, with their folders (not its app-server, daemon, exec or tools): from
+ *  the process list kept, and each one's folder once known, never waiting on ps or lsof (FUN-369) */
 function terminals(): { pid: number; cwd: string; started: number }[] {
-  const ps = Bun.spawnSync(["ps", "-axo", "pid=,lstart=,args="]).stdout.toString().split("\n");
   const out: { pid: number; cwd: string; started: number }[] = [];
-  for (const l of ps) {
-    const m = /^\s*(\d+)\s+(\w{3}\s+\w{3}\s+\d+\s+[\d:]+\s+\d{4})\s+(.*)$/.exec(l);
-    if (!m) continue;
-    const args = m[3].trim().split(/\s+/);
+  for (const p of processes()) {
+    const args = p.args.split(/\s+/);
     // (the binary itself, or the npm package's launcher run by node)
     const i = /(^|\/)codex$/.test(args[0]) ? 0 : /(^|\/)node$/.test(args[0]) && /\/codex(\.js)?$/.test(args[1] ?? "") ? 1 : -1;
     if (i < 0) continue;
     const sub = args.slice(i + 1).find((a) => !a.startsWith("-"));
     if (sub && NOT_A_SESSION.includes(sub)) continue;
-    const cwd = Bun.spawnSync(["lsof", "-a", "-p", m[1], "-d", "cwd", "-Fn"]).stdout.toString().split("\n").find((x) => x.startsWith("n"))?.slice(1);
-    if (cwd) out.push({ pid: Number(m[1]), cwd, started: new Date(m[2]).getTime() || 0 });
+    const cwd = cwdOf(p);
+    if (cwd) out.push({ pid: p.pid, cwd, started: p.started });
   }
   return out;
 }
@@ -41,7 +40,15 @@ function rollouts(home: string): { path: string; mtime: number }[] {
   return out.sort((a, b) => b.mtime - a.mtime);
 }
 
-const firstLine = (path: string) => { try { const s = readFileSync(path, "utf8"); return s.slice(0, s.indexOf("\n")); } catch { return ""; } };
+// (its start only, not the whole file: a rollout grows to many MB, and this is asked of each recent one: FUN-369)
+function firstLine(path: string): string {
+  let fd = -1;
+  try {
+    fd = openSync(path, "r");
+    const buf = Buffer.alloc(256 << 10), n = readSync(fd, buf, 0, buf.length, 0), s = buf.subarray(0, n).toString("utf8"), i = s.indexOf("\n");
+    return i >= 0 ? s.slice(0, i) : "";
+  } catch { return ""; } finally { if (fd >= 0) closeSync(fd); }
+}
 
 let cache: { at: number; list: Stored[] } = { at: 0, list: [] };
 /** the terminal sessions running now, each with its stored thread (at most every 3 s) */

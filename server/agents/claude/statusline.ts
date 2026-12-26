@@ -9,8 +9,11 @@
 // It runs only when a session's transcript has changed (and not more than every few seconds for a busy one), one at a
 // time, with a timeout. `rate_limits` is left out of what it's given, so a command that records those (the person's does)
 // doesn't write anything when the room runs it. The person's settings.json is only read, never written.
-import { statSync, openSync, readSync, closeSync, readFileSync } from "node:fs";
+import { mark } from "../../held.ts";
+import { statSync, readFileSync } from "node:fs";
+import { open } from "node:fs/promises";
 import { CC } from "./find.ts";
+import { output } from "../../procs.ts";
 import { talkPath } from "./conversation.ts";
 import type { Session } from "../types.ts";
 
@@ -47,6 +50,7 @@ export async function stepStatusLines(list: Pick<Session, "key" | "cwd" | "name"
     busy.add(s.key);
     queue = queue.then(async () => {
       try {
+        mark(`status line: ${s.name}`);
         const line = await make(path, s.key, s.cwd);
         const was = JSON.stringify(known.get(s.key)?.line ?? null);
         known.set(s.key, { sig, at: Date.now(), line });
@@ -66,28 +70,49 @@ interface Usage { model: string; used: number }
  *  didn't refresh the statusline"). Read from the end; what was found is kept per transcript, so the next look reads only
  *  what's new, and a long run of big entries with no reply in it (a busy turn's requests) doesn't lose it. */
 const seen = new Map<string, { size: number; model: string | null; used: number | null }>();
-function lastUsage(path: string): Usage | null {
-  const fd = openSync(path, "r");
+// (FUN-369: read awaited, in pieces from the end, never the whole of a transcript at once: the first look at one used to
+// read it all in a single synchronous call, 1.9 GB for one of them, and nothing else was served meanwhile. A transcript
+// that isn't there (yet, or any more) is no line, quietly)
+const PIECE = 2 << 20, AT_MOST = 256 << 20;
+type Fh = Awaited<ReturnType<typeof open>>;
+export async function lastUsage(path: string): Promise<Usage | null> {
+  let fh: Fh;
+  try { fh = await open(path, "r"); } catch { return null; }
   try {
-    const size = statSync(path).size, was = seen.get(path);
-    const fromNew = was && was.size <= size ? Math.max(was.size, size - TAIL) : size - TAIL;
-    let { model, used } = scan(fd, Math.max(0, fromNew), size);
-    // (nothing new said it: what was known; nothing known yet, the whole of it once)
-    if (model === null) model = was && was.size <= size ? was.model : null;
-    if (used === null) used = was && was.size <= size ? was.used : null;
-    if ((model === null || used === null) && !(was && was.size <= size) && fromNew > 0) {
-      const all = scan(fd, 0, fromNew);
-      model ??= all.model; used ??= all.used;
+    const size = (await fh.stat()).size, was = seen.get(path), kept = !!was && was.size <= size;
+    // (from where it was read to last, or from the end; nothing found there, further back, piece by piece)
+    const to = kept ? was!.size : 0;
+    let { model, used } = await scanBack(fh, Math.max(to, size - TAIL), size);
+    if (model === null) model = kept ? was!.model : null;
+    if (used === null) used = kept ? was!.used : null;
+    if ((model === null || used === null) && !kept && size > TAIL) {
+      const more = await scanBack(fh, Math.max(0, size - AT_MOST), size - TAIL, { model, used });
+      model ??= more.model; used ??= more.used;
     }
     seen.set(path, { size, model, used });
     for (const k of seen.keys()) if (seen.size > 200) seen.delete(k); else break;
     return model ? { model, used: used ?? 0 } : null;
-  } finally { closeSync(fd); }
+  } finally { await fh.close(); }
 }
-function scan(fd: number, from: number, to: number): { model: string | null; used: number | null } {
-  const buf = Buffer.alloc(to - from);
-  readSync(fd, buf, 0, buf.length, from);
-  const lines = buf.toString("utf8").split("\n");
+/** what the lines between `from` and `to` say, the newest first: read backwards a piece at a time (a line cut by a
+ *  piece's start goes with the piece before), until both are found */
+async function scanBack(fh: Fh, from: number, to: number, have: { model: string | null; used: number | null } = { model: null, used: null }) {
+  let model: string | null = have.model, used: number | null = have.used, end = to, carry = Buffer.alloc(0);
+  while (end > from && (model === null || used === null)) {
+    const start = Math.max(from, end - PIECE), buf = Buffer.alloc(end - start);
+    await fh.read(buf, 0, buf.length, start);
+    const all = Buffer.concat([buf, carry]);
+    // (the first line may be cut, unless this is where the reading starts)
+    const cut = start > from ? all.indexOf(10) : -1;
+    carry = cut >= 0 ? Buffer.from(all.subarray(0, cut)) : Buffer.alloc(0);
+    const r = scan(all.subarray(cut + 1).toString("utf8"));
+    model ??= r.model; used ??= r.used;
+    end = start;
+  }
+  return { model: have.model === null ? model : null, used: have.used === null ? used : null };
+}
+function scan(text: string): { model: string | null; used: number | null } {
+  const lines = text.split("\n");
   let model: string | null = null, used: number | null = null;
   for (let i = lines.length - 1; i >= 0 && (model === null || used === null); i--) {
     const l = lines[i];
@@ -147,7 +172,7 @@ function command(): string | null {
   } catch { return null; }
 }
 async function make(path: string, key: string, cwd: string): Promise<StatusLine | null> {
-  const u = lastUsage(path);
+  const u = await lastUsage(path);
   if (!u) return null;
   const model = displayName(u.model), size = windowOf(u.model, u.used);
   const pct = Math.max(0, Math.min(100, (u.used / size) * 100));
@@ -240,14 +265,15 @@ function branchIn(segs: Seg[], model: string): { branch?: string } {
 }
 
 // ---------- Wohn's own, when there's no command ----------
-function own(model: string, pct: number, cwd: string): StatusLine {
+async function own(model: string, pct: number, cwd: string): Promise<StatusLine> {
   const p = Math.round(pct), filled = Math.round(p / 10), level = p >= 80 ? "red" : p >= 50 ? "amber" : "ok";
   const c = level === "red" ? BASIC[1] : level === "amber" ? BASIC[3] : BASIC[2];
-  const branch = git(cwd, ["branch", "--show-current"]) || git(cwd, ["rev-parse", "--short", "HEAD"]);
+  const branch = (await git(cwd, ["branch", "--show-current"])) || (await git(cwd, ["rev-parse", "--short", "HEAD"]));
   const segs: Seg[] = [{ t: model, c: BASIC[6], b: true }, { t: " | ", c: BRIGHT[0] }, { t: `${"█".repeat(filled)}${"░".repeat(10 - filled)} ${p}%`, c }];
   if (branch) segs.push({ t: " | ", c: BRIGHT[0] }, { t: branch, c: BASIC[5] });
   return { segs, level, pct: p, model, ...(branch ? { branch } : {}), own: true };
 }
-function git(cwd: string, args: string[]) {
-  try { const r = Bun.spawnSync(["git", "--no-optional-locks", "-C", cwd, ...args], { stderr: "ignore" }); return r.exitCode === 0 ? r.stdout.toString().trim() : ""; } catch { return ""; }
+// (awaited, with a time limit: FUN-369)
+async function git(cwd: string, args: string[]) {
+  return ((await output(["git", "--no-optional-locks", "-C", cwd, ...args], 4000)) ?? "").trim();
 }

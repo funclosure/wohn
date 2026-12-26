@@ -1,5 +1,6 @@
 // The agents Wohn knows (FUN-244, docs/48-agents.md): one adapter per tool. Claude Code, Codex and Pi.
 // The room asks here, never a tool's own files or commands.
+import { mark } from "../held.ts";
 import type { AgentAdapter, Session, Ended } from "./types.ts";
 import { claude } from "./claude/index.ts";
 import { codex } from "./codex/index.ts";
@@ -17,7 +18,7 @@ export const agentOf = (s: Pick<Session, "key">): AgentAdapter => {
 
 /** every agent's sessions running now */
 export async function listSessions(): Promise<Session[]> {
-  return (await Promise.all(agents.map((a) => a.list()))).flat();
+  return (await Promise.all(agents.map((a) => { mark(`poll: ${a.name}'s sessions`); return a.list(); }))).flat();
 }
 /** what went wrong, by any agent, lately (each said once by the page) */
 export const agentProblems = (): string[] => agents.flatMap((a) => (a.problems?.() ?? []).map((p) => `${a.name}: ${p}`));

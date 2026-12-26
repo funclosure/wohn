@@ -34,6 +34,8 @@
 //   GET  /api/book-isbn?isbn= · /api/book-cover?title=&author= · /api/cover/<n>   Open Library, through here (server/books.ts)
 //   POST /api/books {add: {isbn?, title, author?, line?, link?}} | {remove}   the books on the shelf (FUN-192)
 //   /api/ink…                      the whiteboard on its stand (FUN-161): its lines and notes, `wohn ink`, `wohn note` (server/ink.ts)
+import { mark } from "./held.ts";
+import { freshProcesses } from "./procs.ts";
 import { running, newLoop, loopText, handoverText, type Loop, type Leg } from "./loop.ts";
 import { listSessions, endedSessions, retiredSessions, transcriptEnd, hasTalk, lastCwd, carriedFrom, readPage, readTail, NoTranscript, activeAt, pending, picture, saveVideo, say, sayFiles, savePictures, startBackground, stopBackground, askOf, dialog, dismiss, answer, answerTyped, answerMany, type Session, type Ended, type Ask, paneOfSession, askTrust, answerTrust, trustState, trustsNow, untrusted, watched, stepStatusLines, statusLineOf, defaultAgent, agentFor, agentOf, reachFor, agents, agentProblems } from "./sessions.ts";
 import { mdPage } from "./mdpage.ts";
@@ -268,9 +270,19 @@ function publish(force = false) {
   lastSent = text;
   server.publish("events", text);
 }
+// (one poll at a time: on a busy Mac one can take longer than the 1.5 s between them, and they piled up, each with its
+// own listing and ps: FUN-369)
+let polling = false;
 async function poll() {
+  if (polling) return;
+  polling = true;
+  try { await pollOnce(); } finally { polling = false; }
+}
+async function pollOnce() {
   try {
+    mark("poll: listing the sessions");
     const list = await listSessions();
+    mark("poll: what waiting ones ask");
     // what each waiting session asks, and whether Wohn can answer it: a background one by attaching, one in a terminal's
     // pane through that terminal (FUN-162: Rex; FUN-242: Herdr)
     const found = await Promise.all(list.filter((s) => s.status === "waiting").map(async (s) => {
@@ -280,12 +292,16 @@ async function poll() {
     }));
     sessions = list;
     asks = new Map(found.filter((x): x is readonly [string, Ask] => !!x[1]));
+    mark("poll: carrying on");
     await carryOn();
     renameWhenIdle();
     void stepWatches();
     stepLoop();
+    mark("poll: the build");
     build = await buildNow().catch(() => build);
+    mark("poll: telling the pages");
     publish();
+    mark("poll: status lines, projects, sites");
     // (each one's status line, the person's own command run on it, when its transcript changed: FUN-219)
     void stepStatusLines([...sessions, ...asleep], () => publish());
     void stepWorkProjects();
@@ -1003,18 +1019,19 @@ function oneHeadless(newest: any) {
 }
 // (Chrome 159 headless stays up with no tab once its page closes: so the Chrome of an idle one is ended too, found as
 // wohn page finds it: a headless browser process, not a helper, on a profile folder "wohn-page-<this port>/profile")
-function headlessChromes(): number[] {
-  const out = Bun.spawnSync(["ps", "-ax", "-o", "pid=,command="]).stdout.toString(), mine = new RegExp(`--user-data-dir=\\S*/wohn-page-${port}/profile(?:\\s|$)`);
+// (from the process list, asked fresh but awaited: FUN-369)
+async function headlessChromes(): Promise<number[]> {
+  const out = (await freshProcesses()).map((p) => `${p.pid} ${p.args}`).join("\n"), mine = new RegExp(`--user-data-dir=\\S*/wohn-page-${port}/profile(?:\\s|$)`);
   return out.split("\n").map((l) => /^\s*(\d+)\s+(.*)$/.exec(l)).filter((m): m is RegExpExecArray => !!m)
     .filter(([, , c]) => mine.test(c) && !/ --type=/.test(` ${c}`) && /--headless|headless[-_]shell/.test(c)).map(([, id]) => Number(id));
 }
-setInterval(() => {
+setInterval(async () => {
   const idle = [...pages as Set<any>].filter((x) => x.data.seen?.headless && Date.now() - (x.data.used ?? 0) > HEADLESS_IDLE_MS);
   if (!idle.length) return;
   for (const x of idle) { try { x.send(JSON.stringify({ type: "close", why: "unused for two hours" })); } catch {} }
   // (no other headless page in use: its Chrome goes too)
   if ([...pages as Set<any>].some((x) => x.data.seen?.headless && !idle.includes(x))) return;
-  const ids = headlessChromes(), why = `unused for ${Math.round(HEADLESS_IDLE_MS / 60_000)} min`;
+  const ids = await headlessChromes(), why = `unused for ${Math.round(HEADLESS_IDLE_MS / 60_000)} min`;
   for (const id of ids) { try { process.kill(id, "SIGTERM"); console.error(`wohn: closed the headless page's Chrome (pid ${id}): ${why}`); } catch {} }
   // (noted beside its pid file, so wohn page status says the room closed it, not that it closed by itself)
   if (ids.length) try { writeFileSync(`${tmpdir()}/wohn-page-${port}/closed`, `the room closed it: ${why}\n`); } catch {}
@@ -1065,6 +1082,7 @@ const server = Bun.serve<WsData>({
   hostname: "127.0.0.1",
   async fetch(req, server) {
     const url = new URL(req.url);
+    mark(`${req.method} ${url.pathname}`);
     const refused = await guard(req, url);
     if (refused) return refused;
     const p = url.pathname;
