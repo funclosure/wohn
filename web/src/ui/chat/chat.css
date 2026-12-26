@@ -759,6 +759,8 @@ body.rich .w-trayb .ib-lbl, body.rich .w-stopb .ib-lbl { display: inline; font: 
   padding: env(safe-area-inset-top, 0px) 0 var(--foot, 0px) env(safe-area-inset-left, 0px); border-right: 0;
   background: var(--w-paper); box-shadow: 4px 0 28px rgba(0, 0, 0, 0.22); transform: translateX(-102%); transition: transform .22s ease; }
 .side-sheet.in > .w-side { transform: none; }
+/* (while a finger drags it in or out it follows the finger, with no glide: FUN-374) */
+.side-sheet.dragging > .w-side, .side-sheet.dragging .side-scrim { transition: none; }
 @media (prefers-reduced-motion: reduce) { .side-scrim, .side-sheet > .w-side { transition: none; } }
 .side-sheet .w-row { min-height: 44px; box-sizing: border-box; padding-top: 9px; padding-bottom: 9px; }
 .side-sheet .w-find { min-height: 40px; }

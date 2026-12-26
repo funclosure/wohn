@@ -413,3 +413,24 @@ up, the caret in the box, and the window full height, so the box was behind the 
 - **Not reproduced:** their conversation also stood at the top of what was loaded. In every run here it stayed at its end
   as the window shrank (it keeps its place only if the person had scrolled up). If it's seen again, a picture of when.
 - Tests: test/keyboard-up.test.ts, keyboard.ts in a stand-in window with the resize held back; the old one fails it.
+
+## The sessions panel dragged in under the finger (FUN-374)
+
+The person, on the iPhone with the panel open: "Can we actually support drag to show the menu".
+- **In:** in a full-screen conversation on a touch screen, a drag to the right from anywhere in it (not only the edge:
+  in Safari the left edge is its own "back") brings the panel in under the finger, the shade darkening with it. Let go
+  past a third of its width, or with a flick, and it opens; else it slides back. The keyboard goes down as it opens.
+- **Out:** a drag to the left on the panel or the shade takes it out the same way: past a third, or a flick, shuts it.
+- **The page's own first:** a touch is the page's until it has gone 10 px. Sideways, clearly more than up or down
+  (1.5 times), it's the panel's from then on, and only then is the page kept from scrolling. Never from the message box
+  or the voice's line, with a picture open, with text selected or after a long press, with two fingers, or where what's
+  under the finger can still scroll that way (a wide code block or table: dragged right it scrolls back to its start,
+  and only a drag from there brings the panel). Not in the room, where a drag turns the view.
+- **Let go over the list:** no click comes from it, so it doesn't open a session.
+- The button stays. With less movement asked for, it doesn't follow: it opens or shuts.
+- Checked on the simulated iPhone 17, in Safari and from a Home Screen icon, with a probe noting the panel's place every
+  30 ms: a slow drag in and out (the panel 10 px further every 33 ms at 300 px/s), a flick each way, a short drag that
+  slides back, a slanted scroll (the conversation scrolled, no panel), the wide code block both ways (scrolled 400 px
+  and back to its start, no panel), a word selected then a drag (no panel, the selection kept), and the session the same
+  after every let-go over the list. A quick flick first read as no speed in Safari, where it's over in two moves: its
+  speed is now taken from the touch's start.

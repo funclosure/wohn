@@ -450,13 +450,17 @@ roomB.onclick = () => openSheet();
 roomCorner.append(roomB);
 document.body.append(sheet, roomCorner);
 let sheetOpen = false;
+/** the list moved into the panel and shown, still out of sight (opened, or brought in by a drag) */
+function showSheet() {
+  find.value = ""; sheet.append(side); sheet.hidden = false;
+  sideSig = ""; renderSide();
+  list.querySelector(".w-row.on")?.scrollIntoView({ block: "nearest" });
+}
 function openSheet() {
   if (sheetOpen) return;
   sheetOpen = true;
-  find.value = ""; sheet.append(side); sheet.hidden = false;
-  sideSig = ""; renderSide();
+  showSheet();
   void sheet.offsetWidth; sheet.classList.add("in");
-  list.querySelector(".w-row.on")?.scrollIntoView({ block: "nearest" });
 }
 function closeSheet() {
   if (!sheetOpen) return;
@@ -466,14 +470,101 @@ function closeSheet() {
   setTimeout(() => { if (!sheetOpen) { sheet.hidden = true; win.prepend(side); } }, 230);
 }
 scrim.onclick = closeSheet;
-// (a swipe to the left closes it: by its touches, which go on where the list, scrolling, takes the pointer's)
-let swipe: { x: number; y: number } | null = null;
-sheet.addEventListener("touchstart", (e) => { const t = e.touches[0]; swipe = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY } : null; }, { passive: true });
-sheet.addEventListener("touchmove", (e) => {
+// ---------- dragged in and out under the finger (FUN-374) ----------
+// The person: "Can we actually support drag to show the menu". In a full-screen conversation on a touch screen a drag
+// to the right, from anywhere in it (Safari's left edge is its own "back"), brings the panel in under the finger, the
+// shade darkening with it; let go past a third of its width, or with a flick, and it opens, else it slides back. A
+// drag to the left on the panel or the shade takes it out the same way. A touch is the page's until it has gone 10 px:
+// sideways, clearly more than up or down, it's the panel's from then on; otherwise it scrolls as ever. It's never the
+// panel's from the message box or the voice's line, with a picture open, with text selected or after a long press (a
+// selection), with two fingers, or where what's under it can still scroll that way (a wide code block or table).
+// The button stays. With less movement asked for it doesn't follow, it opens or shuts.
+type Drag = { x: number; y: number; at: number; mode: "open" | "close"; on: boolean; w: number; p: number; v: { x: number; t: number }[] };
+let drag: Drag | null = null, quietUntil = 0;
+const DECIDE = 10, LONG_PRESS_MS = 450;
+const still = matchMedia("(prefers-reduced-motion: reduce)");
+const selecting = () => { const s = getSelection(); return !!s && !s.isCollapsed && !!s.toString().trim(); };
+/** something under the finger that can still scroll sideways the way it's going: it's that's */
+function scrollsThatWay(t: EventTarget | null, right: boolean): boolean {
+  for (let n = t instanceof Element ? t : null; n && n !== document.body; n = n.parentElement) {
+    if (n.scrollWidth <= n.clientWidth + 1) continue;
+    const ox = getComputedStyle(n).overflowX;
+    if (ox !== "auto" && ox !== "scroll") continue;
+    if (right ? n.scrollLeft > 0 : n.scrollLeft + n.clientWidth < n.scrollWidth - 1) return true;
+  }
+  return false;
+}
+const notHere = (t: EventTarget | null) => t instanceof Element && !!t.closest("textarea, input, select, [contenteditable=true], .c-compose, .vstop, #say");
+/** where the panel stands: p px of its width in (0 out, w all in) */
+function placePanel(p: number, w: number) {
+  side.style.transform = `translateX(${Math.round(p - w)}px)`;
+  scrim.style.opacity = String(Math.max(0, Math.min(1, p / w)));
+}
+/** let go: to open or to shut, gliding from where it stands */
+function settle(open: boolean) {
+  sheet.classList.remove("dragging");
+  void sheet.offsetWidth;
+  side.style.transform = ""; scrim.style.opacity = "";
+  if (open) {
+    sheetOpen = true; sheet.classList.add("in");
+    // (the keyboard goes down as it opens)
+    if (document.activeElement instanceof HTMLElement && !side.contains(document.activeElement)) document.activeElement.blur();
+  } else {
+    sheetOpen = true;                              // (closeSheet's own way out: the list back in the window after)
+    sheet.classList.add("in"); closeSheet();
+  }
+}
+function startDrag(e: TouchEvent, mode: "open" | "close") {
   const t = e.touches[0];
-  if (swipe && t && t.clientX - swipe.x < -60 && Math.abs(t.clientY - swipe.y) < 60) { swipe = null; closeSheet(); }
+  drag = e.touches.length === 1 && t ? { x: t.clientX, y: t.clientY, at: performance.now(), mode, on: false, w: 0, p: 0, v: [{ x: t.clientX, t: performance.now() }] } : null;
+  if (drag && (selecting() || notHere(e.target))) drag = null;
+}
+function moveDrag(e: TouchEvent) {
+  if (!drag) return;
+  const t = e.touches[0];
+  if (e.touches.length !== 1 || !t) { if (drag.on) settle(drag.mode === "close"); drag = null; return; }
+  const dx = t.clientX - drag.x, dy = t.clientY - drag.y;
+  // (where the finger was, from the touch's start: a quick flick is over in two or three moves, FUN-374)
+  drag.v.push({ x: t.clientX, t: performance.now() }); if (drag.v.length > 8) drag.v.shift();
+  if (!drag.on) {
+    if (Math.abs(dx) < DECIDE && Math.abs(dy) < DECIDE) return;
+    const way = drag.mode === "open" ? dx > 0 : dx < 0;
+    if (!way || Math.abs(dx) < 1.5 * Math.abs(dy) || performance.now() - drag.at > LONG_PRESS_MS || selecting() || scrollsThatWay(e.target, dx > 0)) { drag = null; return; }
+    drag.on = true;
+    if (drag.mode === "open") showSheet();
+    sheet.classList.add("dragging");
+    drag.w = side.getBoundingClientRect().width || Math.min(innerWidth * 0.86, 380);
+    drag.x = t.clientX;                            // (it follows from here: no jump by the 10 px it took to tell)
+  }
+  e.preventDefault();
+  const d = t.clientX - drag.x;
+  drag.p = drag.mode === "open" ? Math.max(0, Math.min(drag.w, d)) : Math.max(0, Math.min(drag.w, drag.w + d));
+  if (!still.matches) placePanel(drag.p, drag.w);
+}
+function endDrag() {
+  const d = drag; drag = null;
+  if (!d?.on) return;
+  // (a flick: the last tenth of a second's speed, in px per ms; to the right is +)
+  const b = d.v[d.v.length - 1], a = d.v.find((x) => b && b.t - x.t <= 100) ?? d.v[0];
+  const speed = a && b && b.t - a.t > 0 ? (b.x - a.x) / (b.t - a.t) : 0;
+  // (past a third of the way: in from the left to open, out from the right to shut)
+  const open = speed > 0.4 ? true : speed < -0.4 ? false : d.mode === "open" ? d.p > d.w / 3 : d.p > (d.w * 2) / 3;
+  settle(open);
+  // (the finger let go over the list or the shade: no click from it)
+  quietUntil = performance.now() + 450;
+}
+document.addEventListener("click", (e) => { if (performance.now() < quietUntil) { e.stopPropagation(); e.preventDefault(); } }, true);
+win.addEventListener("touchstart", (e) => {
+  if (sheetOpen || !full || tab !== "conversation" || !coarse() || !narrow.matches || viewerOpen()) { drag = null; return; }
+  startDrag(e, "open");
 }, { passive: true });
-sheet.addEventListener("touchend", () => { swipe = null; });
+win.addEventListener("touchmove", moveDrag, { passive: false });
+win.addEventListener("touchend", endDrag);
+win.addEventListener("touchcancel", () => { if (drag?.on) settle(false); drag = null; });
+sheet.addEventListener("touchstart", (e) => { if (sheetOpen) startDrag(e, "close"); }, { passive: true });
+sheet.addEventListener("touchmove", moveDrag, { passive: false });
+sheet.addEventListener("touchend", endDrag);
+sheet.addEventListener("touchcancel", () => { if (drag?.on) settle(true); drag = null; });
 addEventListener("keydown", (e) => { if (sheetOpen && e.key === "Escape") { e.preventDefault(); e.stopImmediatePropagation(); closeSheet(); } }, true);
 narrow.addEventListener("change", () => { if (!narrow.matches) closeSheet(); });
 /** the buttons' dot: another session waits on you */
